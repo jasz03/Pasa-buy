@@ -1,0 +1,15 @@
+{
+  "name": "PasaBuy Trento",
+  "short_name": "PasaBuy",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#007c56",
+  "background_color": "#fafbf9",
+  "icons": [
+    {
+      "src": "/mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

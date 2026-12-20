@@ -1,0 +1,220 @@
+import React, { useState } from 'react'
+import {
+  Bike,
+  ChartNoAxesCombined,
+  ClipboardList,
+  Download,
+  MapPinned,
+  RefreshCw,
+  SlidersHorizontal,
+  Utensils,
+} from 'lucide-react'
+import { money, stamp } from './ui'
+import { ZoneEditor } from './Map'
+import { closed, History, Queue } from './OpsOrders'
+import { Fees, Riders, Menu } from './OpsSettings'
+import './operations.css'
+
+const day = (time) => new Date(time + 8 * 3600000).toISOString().slice(0, 10)
+const totals = (orders) => {
+  const amounts = { food: 0, fee: 0, total: 0, platform: 0, riderPay: 0 }
+  for (const order of orders) for (const key of Object.keys(amounts)) amounts[key] += order[key]
+  return amounts
+}
+
+function exportReport(orders) {
+  // Only export server-generated UUIDs, dates and numeric amounts, never untrusted free text.
+  const rows = [
+    [
+      'Order ID',
+      'Completed date PHT',
+      'Net COD PHP',
+      'Food recovery PHP',
+      'Delivery PHP',
+      'Rider pay PHP',
+      'Platform PHP',
+    ],
+  ]
+  for (const o of orders)
+    rows.push([
+      o.id,
+      day(o.completedAt),
+      ...[o.total, o.food, o.fee, o.riderPay, o.platform].map((v) => (v / 100).toFixed(2)),
+    ])
+  const link = document.createElement('a')
+  link.download = 'pasabuy-completed.csv'
+  link.href = URL.createObjectURL(
+    new Blob([rows.map((r) => r.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  )
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+function Metrics({ entries }) {
+  return (
+    <div className="ops-totals">
+      {entries.map(([title, value, hint]) => (
+        <div key={title} className="panel">
+          <b>{title}</b>
+          <strong>{money(value)}</strong>
+          <small>{hint}</small>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Revenue({ orders, now }) {
+  const [range, setRange] = useState('all')
+  const [from, setFrom] = useState(day(now))
+  const [to, setTo] = useState(day(now))
+  const start =
+    range === 'all' ? '' : range === 'custom' ? from : day(now - (Number(range) - 1) * 86400000)
+  const end = range === 'custom' ? to : day(now)
+  const invalidRange = range === 'custom' && (!from || !to || to < from)
+  const completed = (invalidRange ? [] : orders)
+    .filter((o) => o.status === 'completed' && day(o.completedAt) >= start && day(o.completedAt) <= end)
+    .sort((a, b) => b.completedAt - a.completedAt)
+  const sum = totals(completed)
+  return (
+    <>
+      <div className="ops-header">
+        <div>
+          <h2>Delivery revenue</h2>
+          <p>Completed orders only · Philippine time</p>
+        </div>
+        <div className="ops-range">
+          <select aria-label="Report period" value={range} onChange={(e) => setRange(e.target.value)}>
+            <option value="all">All time</option>
+            <option value="1">Today</option>
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+            <option value="custom">Custom dates</option>
+          </select>
+          {range === 'custom' && (
+            <>
+              <label>
+                From
+                <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+              </label>
+              <label>
+                To
+                <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+              </label>
+            </>
+          )}
+          <button className="soft" disabled={!completed.length} onClick={() => exportReport(completed)}>
+            <Download size={17} /> Export CSV
+          </button>
+        </div>
+      </div>
+      {invalidRange && (
+        <p className="warning">Choose a valid start and end date.</p>
+      )}
+      <Metrics
+        entries={[
+          ['Platform revenue', sum.platform, 'Share of delivery charges'],
+          ['Rider pay', sum.riderPay, 'Excludes food recovery'],
+          ['Food recovery', sum.food, 'Personal advances repaid'],
+          ['Net COD collected', sum.total, 'Cash received less change'],
+        ]}
+      />
+      <section className="stack">
+        <div className="ops-header">
+          <h2>
+            Completed orders <small>({completed.length})</small>
+          </h2>
+          <span>
+            Delivery charges · <strong>{money(sum.fee)}</strong>
+          </span>
+        </div>
+        <History orders={completed} admin />
+      </section>
+    </>
+  )
+}
+
+function Rider({ orders, now, refresh }) {
+  const active = orders.filter((o) => !closed(o) && o.status !== 'open')
+  const history = orders.filter(closed)
+  const done = history.filter((o) => o.status === 'completed')
+  const earned = totals(done)
+  const advanced = totals(active.filter((o) => o.status === 'purchased'))
+  return (
+    <>
+      <Metrics
+        entries={[
+          ['My earnings', earned.riderPay, done.length + ' completed · All time'],
+          ['Cash to recover', advanced.food, 'Purchases still in transit'],
+          ['Food recovered', earned.food, 'Repaid on delivery'],
+          ['Net COD collected', earned.total, 'Includes ' + money(earned.platform) + ' platform share'],
+        ]}
+      />
+      {active.length > 0 && <Queue title="My deliveries" orders={active} now={now} refresh={refresh} />}
+      <Queue
+        title="Available orders"
+        orders={orders.filter((o) => o.status === 'open')}
+        now={now}
+        refresh={refresh}
+      />
+      <section className="stack">
+        <h2>Delivery history</h2>
+        <History orders={history} />
+      </section>
+    </>
+  )
+}
+
+const tabs = [
+  ['Revenue', ChartNoAxesCombined],
+  ['Orders', ClipboardList],
+  ['Fees', SlidersHorizontal],
+  ['Zones', MapPinned],
+  ['Menu', Utensils],
+  ['Riders', Bike],
+]
+
+export default function Operations({ state, refresh }) {
+  const [tab, setTab] = useState('Revenue')
+  const { user, orders, serverTime: now } = state
+  const admin = user.role === 'admin'
+  const active = orders.filter((o) => !closed(o))
+  return (
+    <div className="ops">
+      <div className="ops-header">
+        <h1>{admin ? 'Admin dashboard' : 'Rider dashboard'}</h1>
+        <button className="link" onClick={refresh} aria-label="Refresh orders">
+          <RefreshCw size={15} />
+          {stamp(now)} PHT
+        </button>
+      </div>
+      {admin && (
+        <>
+          <nav className="ops-nav" aria-label="Admin tools">
+            {tabs.map(([name, Icon]) => (
+              <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+                <Icon size={17} />
+                {name}
+              </button>
+            ))}
+          </nav>
+          {tab === 'Revenue' && <Revenue orders={orders} now={now} />}
+          {tab === 'Orders' && (
+            <>
+              <Queue title="Active orders" orders={active} admin now={now} refresh={refresh} />
+              <section className="stack">
+                <h2>Order history</h2>
+                <History orders={orders.filter(closed)} admin />
+              </section>
+            </>
+          )}
+          {tab === 'Zones' && <ZoneEditor settings={state.settings} />}
+          {tab === 'Fees' && <Fees settings={state.settings} refresh={refresh} />}
+          {tab === 'Menu' && <Menu menu={state.menu} refresh={refresh} />}
+          {tab === 'Riders' && <Riders />}
+        </>
+      )}
+      {user.role === 'rider' && <Rider orders={orders} now={now} refresh={refresh} />}
+    </div>
+  )
+}

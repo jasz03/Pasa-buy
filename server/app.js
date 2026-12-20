@@ -1,0 +1,252 @@
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
+import serve from '@fastify/static';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { z } from 'zod';
+import { defaults, resolveArea, quote, isValidQuote, validateSettings } from './pricing.js';
+import { openDatabase, passwordHash, transaction } from './db.js';
+import { createOrder, transition, subtotal, price, requireCondition as check } from './orders.js';
+import boundaries from './areas.json' with { type: 'json' };
+
+const local = file => fileURLToPath(new URL('../' + file, import.meta.url));
+const string = max => z.string().trim().min(1).max(max);
+const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
+const credentials = z.object({ email, password: z.string().min(8).max(256) });
+const phone = string(24).regex(/^\+?[\d ()-]{7,24}$/).refine(s => s.replace(/\D/g, '').length >= 7);
+const area = z.enum(defaults.rates.map(r => r.area));
+const pin = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
+const zones = z.array(z.object({
+  area, points: z.array(pin).min(3).max(500).refine(simpleRing, 'Draw a boundary without repeated corners or crossing edges.'),
+})).max(100);
+const menu = z.array(z.object({
+  id: string(80), name: string(100), shop: string(100), price, category: string(60),
+  image: z.int().min(0), minutes: z.int().min(1).max(1440), available: z.boolean(),
+})).max(1000);
+const basket = z.object({
+  items: z.array(z.object({ id: string(80), qty: z.int().min(1).max(99) })).min(1).max(100),
+  area, pin, phone, address: string(300), notes: z.string().trim().max(500).default(''),
+});
+
+function simpleRing(points) {
+  const n = points.length;
+  if (n < 3 || n > 500 || new Set(points.map(p => [p.lat, p.lng].join(','))).size !== n) return false;
+  const side = (a, b, p) => (b.lng - a.lng) * (p.lat - a.lat) - (b.lat - a.lat) * (p.lng - a.lng);
+  const separate = (a, b, c, d) => Math.max(a, b) < Math.min(c, d) || Math.max(c, d) < Math.min(a, b);
+  for (let i = 0; i < n; i++) {
+    const a = points[i], b = points[(i + 1) % n];
+    if (!side(a, b, points[(i + 2) % n])) return false;
+    for (let j = i + 2; j < n; j++) {
+      const c = points[j], d = points[(j + 1) % n];
+      if (a === d || separate(a.lng, b.lng, c.lng, d.lng) || separate(a.lat, b.lat, c.lat, d.lat)) continue;
+      if (side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0) return false;
+    }
+  }
+  return true;
+}
+
+function candidates(point, custom) {
+  const features = custom.map(({ area, points }) => {
+    const ring = points.map(({ lat, lng }) => [lng, lat]);
+    return { type: 'Feature', properties: { areas: [area] },
+      geometry: { type: 'Polygon', coordinates: [[...ring, ring[0]]] } };
+  });
+  // resolveArea deduplicates tariffs. Count individual custom boundaries first.
+  const matches = features.flatMap(feature => resolveArea(point, { features: [feature] }));
+  if (matches.length) return matches.length === 1 ? matches : [];
+  const areas = resolveArea(point, boundaries);
+  if (areas.length === 2 && areas.includes('Crossing Cuevas') && areas.includes('Centro Cuevas')) return areas;
+  return areas.length === 1 ? areas : [];
+}
+
+function unique(items) {
+  check(new Set(items.map(i => i.id)).size === items.length, 'Duplicate menu entries.', 400);
+  return items;
+}
+
+function catalogItems(items, catalog) {
+  const result = unique(items).map(item => {
+    const current = catalog.find(i => i.id === item.id);
+    check(current?.available && (item.price === undefined ||
+      (current.price === item.price && current.shop === item.shop && current.name === item.name)),
+    'The menu changed. Please check your basket and request a fresh quote.', 409);
+    return { ...current, qty: item.qty };
+  });
+  check(result.every(i => i.shop === result[0].shop), 'Choose items from one shop.', 400);
+  return result;
+}
+
+export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now } = {}) {
+  const db = await openDatabase(dbPath);
+  const app = Fastify();
+  app.addHook('onClose', async () => db.close());
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
+  const sensitive = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+  const config = key => JSON.parse(db.prepare('SELECT value FROM config WHERE key=?').get(key).value);
+  const record = (user, action, data) => db.prepare('INSERT INTO events(actor, at, action, snapshot) VALUES (?, ?, ?, ?)')
+    .run(user.id, now(), action, JSON.stringify(data));
+  const persist = (key, value, user) => transaction(db, () => {
+    db.prepare('UPDATE config SET value=? WHERE key=?').run(JSON.stringify(value), key);
+    record(user, key, value);
+    return { [key]: value };
+  });
+  app.setErrorHandler((error, req, reply) => {
+    if (error instanceof z.ZodError) {
+      const { path, message } = error.issues[0];
+      return reply.code(400).send({ error: [path.join('.'), message].filter(Boolean).join(' · ') });
+    }
+    const code = error.statusCode || 500;
+    if (code >= 500) req.log.error(error);
+    return reply.code(code).send({ error: code >= 500 ? 'Could not complete this request.' : error.message });
+  });
+  app.decorateRequest('user', null);
+  app.addHook('onRequest', async (req, reply) => {
+    if (!req.url.startsWith('/api/')) return;
+    reply.header('Cache-Control', 'no-store');
+    if (req.method !== 'GET' && req.headers.origin) {
+      check(req.headers.origin === req.protocol + '://' + req.host, 'Invalid request origin.');
+    }
+    if (req.cookies.session) {
+      req.user = db.prepare(`SELECT u.id, name, email, role, phone FROM sessions s JOIN users u ON u.id=s.userId
+        WHERE token=? AND expires>?`).get(req.cookies.session, now()) || null;
+    }
+  });
+  const auth = role => ({ preHandler: async req => {
+    check(req.user, 'Please sign in.', 401);
+    check(!role || req.user.role === role);
+  } });
+  const admin = auth('admin');
+  const customer = auth('customer');
+  const signOut = req => db.prepare('DELETE FROM sessions WHERE token=? OR expires<=?').run(req.cookies.session || '', now());
+  function signIn(req, reply, user) {
+    signOut(req);
+    const token = randomBytes(32).toString('hex');
+    const maxAge = 86400;
+    db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(token, user.id, now() + maxAge * 1000);
+    reply.setCookie('session', token, {
+      httpOnly: true, sameSite: 'strict', secure: req.protocol === 'https', path: '/', maxAge,
+    });
+    return { user };
+  }
+  async function createUser(body, role) {
+    const schema = credentials.extend({ name: string(80), phone: role === 'customer' ? phone : phone.optional() });
+    const { password, ...input } = schema.parse(body);
+    const user = { id: randomUUID(), role, phone: '', ...input };
+    const hash = await passwordHash(password);
+    const result = db.prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
+      .run(user.id, user.name, user.email, role, user.phone, hash);
+    check(result.changes, 'This email is already registered.', 409);
+    return user;
+  }
+  app.post('/api/register', sensitive, async (req, reply) =>
+    signIn(req, reply, await createUser(req.body, 'customer')));
+  app.post('/api/login', sensitive, async (req, reply) => {
+    const { email, password, role } = credentials.extend({ role: string(30) }).parse(req.body);
+    const row = db.prepare('SELECT * FROM users WHERE email=?').get(email);
+    const hash = await passwordHash(password, row?.hash.split(':')[0]);
+    check(row && timingSafeEqual(Buffer.from(row.hash), Buffer.from(hash)) && row.role === role,
+      'Check your role, email and password.', 401);
+    const { hash: hidden, ...user } = row;
+    return signIn(req, reply, user);
+  });
+  app.post('/api/logout', async (req, reply) => {
+    signOut(req);
+    reply.clearCookie('session', { path: '/', httpOnly: true, sameSite: 'strict' });
+    return { user: null };
+  });
+  app.get('/api/staff', admin, async () => ({
+    riders: db.prepare("SELECT id, name, email FROM users WHERE role='rider' ORDER BY name").all(),
+  }));
+  app.post('/api/staff', { ...admin, ...sensitive }, async req => {
+    const user = await createUser(req.body, 'rider');
+    record(req.user, 'staff', user);
+    return { user };
+  });
+  app.put('/api/settings', admin, async req => {
+    try { validateSettings(req.body); }
+    catch (error) { check(false, error instanceof TypeError ? 'Invalid settings.' : error.message, 400); }
+    const amounts = [
+      ...req.body.rates.flatMap(r => [r.day, r.night]),
+      ...Object.values(req.body.charges).map(c => c?.amount),
+    ];
+    check(amounts.every(a => price.safeParse(a).success), 'Invalid tariff amount.', 400);
+    return persist('settings', req.body, req.user);
+  });
+  app.put('/api/menu', admin, async req => persist('menu', unique(menu.parse(req.body?.items)), req.user));
+  app.get('/api/zones', admin, async () => ({ zones: config('zones') }));
+  app.put('/api/zones', admin, async req => persist('zones', zones.parse(req.body?.zones), req.user));
+
+  function visibleOrders(user) {
+    if (!user) return [];
+    const where = user.role === 'admin' ? '' : user.role === 'rider'
+      ? "WHERE status='open' OR riderId=?" : 'WHERE customerId=?';
+    const rows = db.prepare('SELECT snapshot FROM orders ' + where + ' ORDER BY rowid DESC')
+      .all(...(where ? [user.id] : []));
+    return rows.map(row => {
+      const order = JSON.parse(row.snapshot);
+      if (user.role === 'rider' && order.status === 'open') {
+        for (const key of ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId']) delete order[key];
+      }
+      return order;
+    });
+  }
+  app.get('/api/state', async ({ user }) => ({
+    user, menu: config('menu'), settings: config('settings'), orders: visibleOrders(user), serverTime: now(),
+  }));
+  app.get('/api/revenue', admin, async () => {
+    const totals = { food: 0, fee: 0, total: 0, platform: 0, riderPay: 0 };
+    const rows = db.prepare("SELECT snapshot FROM orders WHERE status='completed'").all();
+    for (const row of rows) {
+      const order = JSON.parse(row.snapshot);
+      for (const key of Object.keys(totals)) totals[key] += order[key];
+    }
+    return { ...totals, count: rows.length };
+  });
+  app.post('/api/locate', async ({ body }) => {
+    const areas = candidates(body, config('zones'));
+    const area = areas.includes(body?.area) ? body.area : areas.length === 1 ? areas[0] : null;
+    return { areas, estimate: area ? quote({ area, food: 0 }, config('settings'), now()) : null };
+  });
+  app.post('/api/quotes', customer, async ({ user, body }) => {
+    const input = basket.parse(body);
+    check(candidates(input.pin, config('zones')).includes(input.area), 'Confirm a supported destination.', 400);
+    const items = catalogItems(input.items, config('menu'));
+    const settings = config('settings');
+    const amounts = quote({ area: input.area, food: subtotal(items) }, settings, now());
+    const q = { ...input, ...amounts, id: randomUUID(), items };
+    db.prepare('INSERT INTO quotes VALUES (?, ?, ?, ?)').run(q.id, user.id, JSON.stringify(q), JSON.stringify(settings));
+    return q;
+  });
+  app.post('/api/orders', customer, async ({ user, body }) => transaction(db, () => {
+    const quoteId = string(80).parse(body?.quoteId);
+    const row = db.prepare('SELECT * FROM quotes WHERE id=? AND customerId=?').get(quoteId, user.id);
+    check(row, 'Quote not found.', 404);
+    const retry = db.prepare('SELECT snapshot FROM orders WHERE quoteId=?').get(quoteId);
+    if (retry) return JSON.parse(retry.snapshot);
+    const q = JSON.parse(row.snapshot);
+    const at = now();
+    check(isValidQuote(q, at), 'Quote expired. Request a new quote.', 409);
+    catalogItems(q.items, config('menu'));
+    check(candidates(q.pin, config('zones')).includes(q.area), 'Delivery zone changed. Check your pin.', 409);
+    const order = createOrder(q, user, JSON.parse(row.settings), at);
+    const result = db.prepare('INSERT INTO orders(id, quoteId, snapshot) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+      .run(order.id, quoteId, JSON.stringify(order));
+    check(result.changes, 'Complete or cancel your current COD order first.', 409);
+    record(user, 'place', order);
+    return order;
+  }));
+  app.post('/api/orders/:id/:action', auth(), async ({ user, params, body }) => transaction(db, () => {
+    const row = db.prepare('SELECT o.snapshot, q.settings FROM orders o JOIN quotes q ON o.quoteId=q.id WHERE o.id=?')
+      .get(params.id);
+    check(row, 'Order not found.', 404);
+    const order = transition(JSON.parse(row.snapshot), params.action, body, user, JSON.parse(row.settings), now());
+    db.prepare('UPDATE orders SET snapshot=? WHERE id=?').run(JSON.stringify(order), order.id);
+    record(user, params.action, order);
+    return order;
+  }));
+  if (existsSync(local('dist'))) await app.register(serve, { root: local('dist') });
+  return app;
+}

@@ -1,0 +1,162 @@
+[
+  {
+    "name": "Crispy Chicken Burger",
+    "shop": "Bun & Co.",
+    "id": "item1",
+    "price": 9000,
+    "category": "Burgers",
+    "image": 9,
+    "minutes": 15,
+    "available": true
+  },
+  {
+    "name": "Pepperoni Pizza",
+    "shop": "Dough District",
+    "id": "item2",
+    "price": 34900,
+    "category": "Pizza",
+    "image": 1,
+    "minutes": 25,
+    "available": true
+  },
+  {
+    "name": "Fried Chicken",
+    "shop": "Kusina Trento",
+    "id": "item3",
+    "price": 14500,
+    "category": "Chicken",
+    "image": 3,
+    "minutes": 20,
+    "available": true
+  },
+  {
+    "name": "Iced Coffee",
+    "shop": "Bun & Co.",
+    "id": "item4",
+    "price": 5000,
+    "category": "Drinks",
+    "image": 2,
+    "minutes": 5,
+    "available": true
+  },
+  {
+    "name": "Garlic Parmesan Fries",
+    "shop": "Bun & Co.",
+    "id": "item5",
+    "price": 4500,
+    "category": "Snacks",
+    "image": 4,
+    "minutes": 10,
+    "available": true
+  },
+  {
+    "name": "Pancit Canton",
+    "shop": "Kusina Trento",
+    "id": "item6",
+    "price": 11900,
+    "category": "Noodles",
+    "image": 5,
+    "minutes": 15,
+    "available": true
+  },
+  {
+    "name": "Double Cheeseburger",
+    "shop": "Bun & Co.",
+    "id": "item7",
+    "price": 15900,
+    "category": "Burgers",
+    "image": 0,
+    "minutes": 15,
+    "available": true
+  },
+  {
+    "name": "Chicken Fried Rice",
+    "shop": "Kusina Trento",
+    "id": "item8",
+    "price": 11000,
+    "category": "Rice",
+    "image": 6,
+    "minutes": 10,
+    "available": true
+  },
+  {
+    "name": "Chocolate Sundae",
+    "shop": "Dough District",
+    "id": "item9",
+    "price": 8900,
+    "category": "Desserts",
+    "image": 8,
+    "minutes": 8,
+    "available": true
+  },
+  {
+    "name": "Chicken Burger & Fries",
+    "shop": "Dough District",
+    "id": "item10",
+    "price": 15500,
+    "category": "Burgers",
+    "image": 10,
+    "minutes": 18,
+    "available": true
+  },
+  {
+    "name": "BBQ Ribs",
+    "shop": "Kusina Trento",
+    "id": "item11",
+    "price": 23900,
+    "category": "Meals",
+    "image": 7,
+    "minutes": 25,
+    "available": true
+  },
+  {
+    "name": "Bacon Cheeseburger",
+    "shop": "Dough District",
+    "id": "item12",
+    "price": 17500,
+    "category": "Burgers",
+    "image": 11,
+    "minutes": 15,
+    "available": true
+  },
+  {
+    "name": "Iced Coffee",
+    "shop": "Dough District",
+    "id": "item13",
+    "price": 6900,
+    "category": "Drinks",
+    "image": 2,
+    "minutes": 8,
+    "available": true
+  },
+  {
+    "name": "Large Pepperoni Pizza",
+    "shop": "Bun & Co.",
+    "id": "item14",
+    "price": 39000,
+    "category": "Pizza",
+    "image": 1,
+    "minutes": 30,
+    "available": true
+  },
+  {
+    "name": "Fried Chicken Bucket",
+    "shop": "Bun & Co.",
+    "id": "item15",
+    "price": 42500,
+    "category": "Chicken",
+    "image": 3,
+    "minutes": 25,
+    "available": true
+  },
+  {
+    "name": "Chicken Burger",
+    "shop": "Kusina Trento",
+    "id": "item16",
+    "price": 10500,
+    "category": "Burgers",
+    "image": 9,
+    "minutes": 20,
+    "available": true
+  }
+]
