@@ -1,6 +1,7 @@
 # PASA-BUY — Backup, restore and migration recovery
 
-**Applies to:** the SQLite pilot (`data/pasa-buy.sqlite`, WAL mode) and the automatic migration runner in `server/migrations.js`.  
+**Applies to:** the SQLite pilot (`data/pasa-buy.sqlite`, WAL mode) and the automatic migration runner in `server/migrations.js`.
+
 **Last verified:** 20 December 2026 on Windows, Node v24.15.0.
 
 This runbook is written for the single-host pilot. No public deployment exists yet, and no scheduled backup is configured — these are manual operator procedures until automated, off-host backups are added.
