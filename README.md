@@ -14,6 +14,8 @@ npm.cmd start
 
 Open [PasaBuy](http://127.0.0.1:3000/). With dependencies installed, `npm.cmd run dev` builds and starts the same service. Stop the foreground server with Ctrl+C. Rebuild after client changes. The server binds to loopback by default. Set PORT to change the port.
 
+**Database upgrades.** Schema migrations in `server/migrations.js` run automatically at startup, before seeding or accepting requests, and are recorded in `schema_migrations`. Existing pilot databases upgrade in place. Read [docs/BACKUP-AND-RECOVERY.md](docs/BACKUP-AND-RECOVERY.md) before upgrading, restoring or recovering a real database.
+
 **First sign-in.** Choose Log in and then Customer, Rider or Admin. Customers register with a name, email, phone number and password. The server creates two random staff passwords on the first launch. Read **data/accounts.txt** locally. Each line contains the role's email and password. Store the credentials privately in a password manager, then remove the plaintext copy once safely stored. The app never serves this file. Do not share or commit the data directory. Use distinct browser profiles or devices for simultaneous sessions.
 
 **Phone testing.** For a trusted private Wi-Fi network with synthetic accounts only, stop the loopback instance and run the following in a new PowerShell window.
@@ -50,12 +52,12 @@ Map tiles use [OpenStreetMap contributors](https://www.openstreetmap.org/copyrig
 
 - Replace sample menu data. Verify service boundaries and schedules with dispatch, staff permissions and rider cash limits. Pilot ordering is one shop per delivery with manual kitchen coordination. No restaurant login, automatic merchant acceptance, continuous rider GPS, push notifications or payment gateway. Online and additional pickup rules are priced and tested for future use.
 - Agree on a platform share, allocation of extras, dispute handling and recovery of money already advanced when a customer cannot pay. This version records a receipt reference and purchase details. It does not independently verify a merchant bill or resolve a failed delivery after purchase. Decline or escalate unsafe jobs outside the pilot.
-- Review HTTPS, identity verification, privileged MFA, recovery and credential rotation, retention and backups before using real customer data. Isolate SQLite and staff credentials. Back up SQLite consistently including active WAL data. Move to managed PostgreSQL/PostGIS with migrations and background jobs for multiple service instances.
+- Review HTTPS, identity verification, privileged MFA, recovery and credential rotation, retention and backups before using real customer data. Isolate SQLite and staff credentials. Back up SQLite consistently including active WAL data using the procedure in [docs/BACKUP-AND-RECOVERY.md](docs/BACKUP-AND-RECOVERY.md). Move to managed PostgreSQL/PostGIS with background jobs for multiple service instances.
 - Real reporting starts empty. Only the QA scripts create test buyers and test orders, in separate databases. Seed menu edits in server/menu.json only apply to new databases. Use admin settings for ongoing operations.
 
 ## Project status
 
-See [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md) for the takeover review, verification results, gaps against the blueprint and the development roadmap.
+See [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md) for the takeover review, verification results, gaps against the blueprint and the development roadmap. [docs/handoffs/OPENCODE-HANDOFF.md](docs/handoffs/OPENCODE-HANDOFF.md) is the latest verified handoff state for the next coding agent.
 
 ## Checks
 

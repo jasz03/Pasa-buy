@@ -14,6 +14,7 @@ The existing PASA-BUY pilot is a working, coherent single-host COD application. 
 - **Found and fixed:** a rider could claim several active deliveries at once. The blueprint requires at most one active trip per pilot rider. This is now enforced by an API guard and a database unique index, with a new API test (suite now 18 tests).
 - **Found:** gaps between the Codex summary and the actual implementation, most notably there is **no customer management**, rider management is **create + list only**, there is **no restaurant/merchant entity** (only a `shop` text field on menu items), receipt evidence is a **text reference only**, and there are no merchant, kitchen, dispatcher or finance roles. Details are in section 5.
 - **Repository:** there was no Git repository. A local repository was initialised on branch `main` with a baseline commit of the verified Codex code before any change (`5076255`), followed by the fix commit (`ab07243`).
+- **Priority 1 complete (versioned migrations):** SQLite schema changes now run through `server/migrations.js` with a `schema_migrations` history table, checksums and per-migration transactions. Legacy and fresh databases both upgrade safely; backup and recovery procedures are in `docs/BACKUP-AND-RECOVERY.md`; 7 new migration tests bring the suite to **25/25**. The latest handoff is `docs/handoffs/OPENCODE-HANDOFF.md`.
 
 Priorities for continued development are in section 12.
 
@@ -34,6 +35,11 @@ Environment: Windows, Node v24.15.0, Chrome installed, `npm ls --depth=0` clean 
 | Customer mobile journey QA | `node qa/customer.mjs` | **Pass** — signup, pin, quote, order, price approval, completed receipt download, address reuse, revenue reconciliation |
 | Automated tests (after fix) | `npm test` | **18/18 pass** |
 | Browser QA after fix | `qa/ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs` | **All pass** |
+| Migration tests (Priority 1) | `node --test test/migrations.test.js` | **7/7 pass** — fresh DB, legacy upgrade + app login, existing-index adoption, duplicate-trip conflict + recovery, rollback/retry, drift/tamper guards, duplicate-execution prevention |
+| Full suite (Priority 1) | `npm test` | **25/25 pass** |
+| Production build (Priority 1) | `npm run build` | **Pass** |
+| Live DB upgrade on restart | restarted `server/index.js` and `qa/serve.mjs` after a `VACUUM INTO` backup | **Pass** — both databases adopted migrations 1–2, row counts preserved, `integrity_check` ok |
+| Browser QA (Priority 1) | `qa/ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs` | **All pass** |
 
 Additional independent probes (throwaway scripts, no project files changed):
 
@@ -55,26 +61,31 @@ All 28 tariffs × day/night (56 prices), Manila cutoffs, wraparound schedules, e
 - **Initialised now:** branch `main`.
   - `5076255` — baseline of the verified Codex code (source, tests, QA scripts, docs, public assets, build config).
   - `ab07243` — one-active-delivery-per-rider fix (`server/app.js`, `server/db.js`, `test/api.test.js`, `README.md`).
-  - This report is committed after `ab07243`.
-- **Ignored:** `node_modules/`, `data/`, `dist/`, `.superpowers/`, `.env*`, `*.sqlite*`, `*.log` (project `.gitignore`). `outputs/` and the stray Obsidian vault `PASA-BUY/` are excluded only in `.git/info/exclude` because they are not part of the app.
+  - `3b5225f` — this takeover report and roadmap.
+  - Priority 1 — `feat(db): introduce versioned migration framework` (exact hash and files in `docs/handoffs/OPENCODE-HANDOFF.md`).
+- **Ignored:** `node_modules/`, `data/`, `dist/`, `.superpowers/`, `backups/`, `.env*`, `*.sqlite*`, `*.log` (project `.gitignore`). `outputs/` and the stray Obsidian vault `PASA-BUY/` are excluded only in `.git/info/exclude` because they are not part of the app.
 - **Not tracked on purpose:** `data/` (SQLite database and plaintext staff credentials `data/accounts.txt`), `.superpowers/sdd/pilot/qa-db/` (QA database with its own accounts).
 - **Running processes:** the previous session had left `node server/index.js` on port 3000 and `node qa/serve.mjs` on port 3100 running. Both were restarted so they now serve the rebuilt frontend and the updated backend.
 
-### Schema after the fix
+### Schema after Priority 1
 
-Tables: `users`, `sessions`, `config`, `quotes`, `orders`, `events`.
+Tables: `users`, `sessions`, `config`, `quotes`, `orders`, `events`, `schema_migrations` **(new)**.
+
+`schema_migrations(id INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, appliedAt INTEGER NOT NULL)` records every executed migration version, its name, the SHA-256 checksum of its definition and when it ran.
 
 Indexes:
-- `one_active_cod` — unique partial index on `orders(customerId)` where status is not `completed`/`cancelled`.
-- `one_active_trip` **(new)** — unique partial index on `orders(riderId)` where `riderId IS NOT NULL` and status is not `completed`/`cancelled`. A cancelled or completed delivery releases the slot.
+- `one_active_cod` — unique partial index on `orders(customerId)` where status is not `completed`/`cancelled` (created by migration 1).
+- `one_active_trip` — unique partial index on `orders(riderId)` where `riderId IS NOT NULL` and status is not `completed`/`cancelled` (created by migration 2). A cancelled or completed delivery releases the slot.
 
-**Migration note:** the new index is created with `CREATE UNIQUE INDEX IF NOT EXISTS` in `server/db.js`. Both existing databases (`data/pasa-buy.sqlite`: 0 orders; QA DB: 5 completed orders) applied it cleanly. A database that already contains a rider with two active orders would fail to start until those rows are resolved; add a versioned migration when the schema evolves further (see roadmap).
+**Migration framework (Priority 1):** `server/migrations.js` owns an append-only list of migrations (`id`, `name`, optional `before(db)` preflight, `sql`). `openDatabase` calls `runMigrations(db)` after setting WAL/busy timeout and before seeding config or staff. Each pending migration runs in its own `BEGIN IMMEDIATE` transaction together with its `schema_migrations` insert; a failure rolls the migration back completely, records nothing, and stops startup with `Migration <id> (<name>) failed and was rolled back: <reason>`. Applied migrations are verified against their stored checksums and ids on every start (edited definitions, unknown ids and non-contiguous history are refused). Migration 2's preflight refuses to create the trip index while any rider holds two unfinished orders, naming the rider and order ids so they can be resolved explicitly.
+
+Both existing databases (`data/pasa-buy.sqlite`: 2 users, 0 orders; QA `pilot.sqlite`: 8 users, 6 orders) were backed up and upgraded in place on restart; both recorded migrations 1 and 2 with unchanged row counts and `integrity_check` ok. See `docs/BACKUP-AND-RECOVERY.md` for backup, restore and migration-failure procedures.
 
 ---
 
 ## 4. Architecture as implemented
 
-- **Backend:** `server/app.js` (Fastify routes, auth, validation), `server/pricing.js` (tariffs, time bands, charges, area resolution), `server/orders.js` (state machine and allocation), `server/db.js` (SQLite connection, password hashing, transactions), `server/index.js` (entry point; `HOST` default `127.0.0.1`, `PORT` default `3000`).
+- **Backend:** `server/app.js` (Fastify routes, auth, validation), `server/pricing.js` (tariffs, time bands, charges, area resolution), `server/orders.js` (state machine and allocation), `server/db.js` (SQLite connection, password hashing, seeded start), `server/migrations.js` (versioned schema migrations), `server/sqlite.js` (transaction helper re-exported by `db.js`), `server/index.js` (entry point; `HOST` default `127.0.0.1`, `PORT` default `3000`).
 - **Frontend:** `src/main.jsx` (shell, auth modal, 7-second polling), `src/Storefront.jsx` (search, menu, cart), `src/Map.jsx` (Leaflet pin picker, GPS, manual coordinates, zone editor), `src/Orders.jsx` (checkout, quote countdown, history, approval, receipt), `src/Operations.jsx`, `src/OpsOrders.jsx`, `src/OpsSettings.jsx` (admin and rider dashboards), `src/match.js` (client-side product matching), `src/ui.jsx`.
 - **Data model:** snapshot-oriented SQLite. `quotes` stores the quote JSON plus a settings snapshot; `orders` stores the full order JSON with generated columns for `customerId`, `riderId`, `status`; `events` appends an immutable actor/action/snapshot audit row for every mutation; `config` holds `settings`, `menu`, `zones`.
 - **Auth:** Argon2id via `node:crypto` (19 MiB, 2 passes, per-user salt), 256-bit random session tokens, HttpOnly `SameSite=Strict` cookies (24 h), origin check on mutating requests, rate limit (20/min) on register/login/staff creation.
@@ -121,6 +132,10 @@ Indexes:
 - All 28 destinations with day/night centavo tariffs; Asia/Manila bands with 06:00/18:00 defaults and configurable wraparound; exact 300-second lock; Rainy Day, Separate Store/Shop, Big Volume, Long Waiting Time (> 30:00 only, once), Online Payment Above ₱1,000 (food only, strictly above), Remote Areas / Rough Roads; settings validation; strict input typing.
 - Allocation: `platform = round(fee × share / 100)`, `riderPay = fee − platform`; food is always reimbursement, never platform revenue; share and rules snapshot with the quote so later settings edits cannot change an existing order.
 
+**Database operations (Priority 1)**
+- Versioned, append-only migrations applied automatically on startup before any seed or request; `schema_migrations` audit table; per-migration `BEGIN IMMEDIATE` transaction including the history row; full rollback and clear error on failure; duplicate-execution prevention (history check re-verified inside the write lock); checksum/name/id/history-prefix validation on every start; preflight guard for legacy duplicate active deliveries; tested upgrade from legacy, already-indexed and fresh databases.
+- Online backup command (`VACUUM INTO`, tested with WAL data), verification, restore and migration-failure procedures documented in `docs/BACKUP-AND-RECOVERY.md`.
+
 ### 5.2 Partially completed
 
 | Area | What exists | What is missing |
@@ -147,7 +162,7 @@ Indexes:
 - **Notifications:** no push, SMS or email; no outbox/worker; status is polled every 7 seconds.
 - **Location tracking:** no foreground rider GPS samples or customer map tracking; only the confirmed delivery pin exists.
 - **Finance:** no journal, commission terms, cash remittances, payout batches, refunds/reversals.
-- **Platform:** no DB migration framework, no health endpoint, no structured logging/alerting, no automated backups, no PostgreSQL/PostGIS path, no audit log UI.
+- **Platform:** no health endpoint, no structured logging/alerting, no automated/scheduled backups, no PostgreSQL/PostGIS path, no audit log UI.
 - **Identity:** no password recovery, email/phone verification, MFA, account suspension, active-session listing.
 
 ---
@@ -169,15 +184,21 @@ Indexes:
 - Cash tendered must be at least the current total; change = cash − total; completing twice is rejected; cancelling after purchase is rejected for admin.
 - All order writes run in `BEGIN IMMEDIATE` SQLite transactions, and every action appends an audit event.
 
-### Fixed in this increment
+### Delivered in earlier increments
 
-- **One active delivery per rider.** Previously a rider could claim any number of open orders. Now `POST /api/orders/:id/claim` returns `409` (`Finish your current delivery before claiming another order.`) while the rider holds an order that is not `completed` or `cancelled`, and the `one_active_trip` partial unique index makes the rule hold at the database level. Cancelling a claimed order (admin) or completing it releases the slot. Covered by the new test “a rider can hold only one active delivery at a time”, including persistence across restart, a second rider claiming in parallel, release by cancellation, and release by completion. README updated.
+- **One active delivery per rider.** Previously a rider could claim any number of open orders. Now `POST /api/orders/:id/claim` returns `409` (`Finish your current delivery before claiming another order.`) while the rider holds an order that is not `completed` or `cancelled`, and the `one_active_trip` partial unique index makes the rule hold at the database level. Cancelling a claimed order (admin) or completing it releases the slot. Covered by the test “a rider can hold only one active delivery at a time”, including persistence across restart, a second rider claiming in parallel, release by cancellation, and release by completion. README updated.
+
+### Delivered in Priority 1 (versioned migrations)
+
+- Replaced the inline schema block in `server/db.js` with `runMigrations` from `server/migrations.js`; the transaction helper moved to `server/sqlite.js` and is re-exported from `db.js` so existing imports are unchanged.
+- Migration 1 (`baseline pilot schema`) creates all pilot tables and `one_active_cod` with `IF NOT EXISTS`, so fresh and legacy databases both adopt it. Migration 2 (`one active trip per rider`) adds `one_active_trip` after a preflight that refuses to upgrade while any rider holds two unfinished orders.
+- `schema_migrations` tracks execution with SHA-256 checksums. Edited applied migrations, unknown ids, non-contiguous history and invalid definitions are rejected before any change. Failed migrations roll back every statement and are not recorded; retrying after a fix works. Tested against legacy, current-schema and fresh databases, plus a live upgrade of both project databases.
 
 ### Known issues / residual risks (not yet fixed)
 
 1. **Abandoned wait request.** If a rider completes delivery while a wait request is still pending, the admin can no longer confirm it (order is `completed`) and the fee is silently lost. The rider UI warns, but the server does not require resolution. Decide policy (resolve before handoff vs. void and record).
 2. **No server-side concurrency check for admin configuration.** Two admins saving settings/menu/zones simultaneously can overwrite each other; the “changed on another device” check exists only in the browser before saving. (Audit events still record both writes.)
-3. **Upgrade hazard for `one_active_trip`.** Creating the unique index will fail at startup on any pre-existing database that already has a rider holding two active orders. Current project databases are clean; handle in a versioned migration before shipping to other environments.
+3. **Legacy duplicate trips block migration 2 by design.** A pre-existing database with a rider holding two unfinished orders refuses to start with a clear error naming the rider and order ids; migration 2 rolls back and nothing is guessed. Operator resolves the duplicates then restarts (documented in `docs/BACKUP-AND-RECOVERY.md` §4). Current project databases are clean.
 4. **Collinear boundary points rejected.** `simpleRing` rejects consecutive collinear corners, so a boundary drawn with a point on a straight edge needs that point undone. Concave simple polygons are accepted.
 5. **Scope of admin adjustments.** Admin can add Big Volume to an `open` order before any rider has claimed it (server allows it; UI offers it on every active order). Confirm this is intended.
 6. **Order rows are not paginated.** `/api/state` returns full history for admin/rider every 7 seconds; fine for a pilot, not for volume.
@@ -215,12 +236,12 @@ Indexes:
 
 ## 8. Database issues
 
-- **No migration system.** Schema is applied with `CREATE TABLE/INDEX IF NOT EXISTS` on every start. Altering tables or adding constraints to existing deployments has no path; introduce a versioned migration runner (`PRAGMA user_version` or a migrations table) and record each change here.
+- **Migration system (resolved in Priority 1).** Schema changes go through `server/migrations.js` and are tracked in `schema_migrations` (see section 3). Future schema changes must append a numbered migration; never edit or delete a shipped migration.
 - **Snapshot-only model.** Orders, quotes and events are JSON blobs. It is simple and preserves history well, but there are no foreign-key/CHECK constraints (`PRAGMA foreign_keys` is not enabled), no relational line items or ledger, and every report scans and parses JSON in application code.
-- **No snapshot version field.** Adding properties to orders is safe for old rows only as long as readers tolerate missing fields; add `schemaVersion`/normalisers as the model grows.
+- **No snapshot version field** on stored order/quote JSON; readers currently tolerate missing properties. Add a schema version when the order shape next changes materially.
 - **Unbounded growth:** `events`, `sessions`, `quotes` are never pruned; `events` duplicates full snapshots (including PII).
 - **Single-writer SQLite** is appropriate for one local host; WAL + 5 s busy timeout are set. Not suitable for multiple app instances; the blueprint's target is managed PostgreSQL + PostGIS with migrations and background jobs.
-- **Backups:** none automated. If SQLite continues, back up consistently including WAL (e.g., `VACUUM INTO` / online backup API) and rehearse restore; otherwise migrate.
+- **Backups:** manual only. The verified online `VACUUM INTO` backup, verification and restore procedures are in `docs/BACKUP-AND-RECOVERY.md`; scheduling, off-host encrypted storage and regular restore rehearsals are still operator responsibilities.
 - **Indexes:** beyond primary keys and the two partial unique indexes, there are no indexes on status/date/rider/customer columns used by listing queries.
 
 ---
@@ -241,7 +262,7 @@ Indexes:
 
 1. **Hosting & TLS:** Node 24.7+ (required by `node:sqlite` and `crypto.argon2`), process manager or container, loopback-only Node behind a TLS reverse proxy; set/verify `trustProxy`, secure cookies, origin policy, HSTS and security headers. No public deployment exists today.
 2. **Secrets & accounts:** rotate seeded admin/rider passwords, store them in a password manager, delete plaintext `data/accounts.txt`, use distinct databases/credentials per environment, keep `.env` files out of source control, never expose secrets to Vite.
-3. **Database:** choose SQLite-with-disciplined-backups for a single-host pilot or migrate to managed PostgreSQL/PostGIS for scale; introduce migrations; configure encrypted backups, point-in-time recovery or scheduled consistent snapshots, and rehearse a restore; isolate the DB file from the web root.
+3. **Database:** choose SQLite-with-disciplined-backups for a single-host pilot or migrate to managed PostgreSQL/PostGIS for scale. Versioned migrations are in place (`server/migrations.js`); still needed: scheduled encrypted off-host backups, point-in-time recovery or managed snapshots, periodic restore rehearsals (see `docs/BACKUP-AND-RECOVERY.md`), and isolating the DB file from the web root.
 4. **Business decisions before live orders:** agree platform share (currently 0%), allocation of the six extras (rain, wait, volume, remote, etc.), rider pay, failed-delivery loss and dispute policy, rider cash limits, and cancellation rules. The system currently records; it does not adjudicate.
 5. **Data and zones:** replace sample menu/photos; verify all 28 tariff boundaries and aliases with dispatch; map the 10 uncovered areas and confirm Cuevas split and presumed correspondences (e.g., Pulang-lupa → Red Soil, Langkila-an → Langkilaan, town centres → Poblacion); confirm remote-area flags; decide operating windows/closure policy.
 6. **Payments:** COD only. Enabling online payment requires a hosted gateway (e.g., PayMongo/Maya evaluation), server-side webhook verification, refunds/reconciliation, and legal review of the ₱10 online charge.
@@ -263,7 +284,7 @@ Indexes:
 | “Receipt generation” | Downloadable plain-text receipt for completed customer orders; no print/HTML view |
 | “Reuse of previous delivery addresses” | Reuse of the last completed order's address only; no saved address book |
 | “Transaction records” | Admin sees order history with itemised breakdowns; no separate financial ledger/transactions API |
-| “17 automated tests passing” | Confirmed before takeover; now 18 with the new rider-trip test |
+| “17 automated tests passing” | Confirmed before takeover; 18 after the rider-trip fix; 25 after the migration framework |
 
 Everything else in the Codex summary (customer flow, rider flow, pricing engine, 28 areas, day/night, five-minute lock, six charges, backend validation) matches the code and passed verification.
 
@@ -275,9 +296,9 @@ Priority order favours transaction accuracy, security of money/data, and closing
 
 | # | Increment | Why | Acceptance criteria |
 |---|---|---|---|
-| 0 | **Baseline + one active delivery per rider** | Done this session | Git baseline, `one_active_trip` index, API 409, new test, README updated |
-| 1 | **Versioned DB migrations + safe index upgrade** | Every later schema change needs it; the new index currently assumes clean data | Migration table/`user_version`; startup applies pending migrations in a transaction; duplicate-trip data handled with an explicit error or reconciliation; tests on an old-schema DB |
-| 2 | **Server-side concurrency checks for admin config** | Prevents silent fee/menu/zone overwrites and price mistakes | `version`/`updatedAt` on settings, menu and zones; `PUT` requires matching version and returns `409` on stale writes; UI resyncs; tests for concurrent edits |
+| 0 | ✅ **Baseline + one active delivery per rider** | **Done** (`5076255`, `ab07243`) | Git baseline, `one_active_trip` index, API 409, new test, README updated |
+| 1 | ✅ **Versioned DB migrations + safe index upgrade** | **Done** (`feat(db): introduce versioned migration framework`) | `schema_migrations` table, checksummed migrations, per-migration transaction and rollback, preflight conflict error, legacy/adoption/fresh upgrade tests, backup and recovery runbook |
+| 2 | ▶ **Server-side concurrency checks for admin config** — next | Prevents silent fee/menu/zone overwrites and price mistakes | `version`/`updatedAt` on settings, menu and zones; `PUT` requires matching version and returns `409` on stale writes; UI resyncs; tests for concurrent edits |
 | 3 | **Order history fidelity + printable receipt** | Preserve original quote lines and approval trail for customers, riders and disputes | Store quoted unit prices separately from actual purchase prices; expose order events/timeline to owner, assigned rider and admin; printable HTML receipt; tests |
 | 4 | **Account management & suspension** | Claimed admin features and security (revocation) | Admin can list/search customers and riders, suspend/reactivate, revoke sessions; suspended users cannot log in and existing sessions are invalid; audit events; UI and API tests |
 | 5 | **Server-side revenue reporting** | Correctness at scale and single source of truth | `GET /api/revenue?from=&to=` with PHT date filtering, aggregation, completed-only rule, pagination for order history; tests with boundary dates; UI uses API |
@@ -297,6 +318,7 @@ Out of pilot scope for now: grouped multi-branch checkout, shared-ride multi-pic
 
 - Run `npm test` and `npm run build` after every change; run `node qa/ops.mjs` after any behaviour change; restart `node qa/serve.mjs` before `qa/browser.mjs`, `qa/accounts.mjs`, `qa/customer.mjs` when backend code changes.
 - Keep every monetary value in integer centavos, all business time in `Asia/Manila`, and all pricing/role checks on the server.
-- Never commit `data/`, `.superpowers/`, `.env*` or `dist/`; update this document and `README.md` whenever a rule, schema object or limitation changes.
+- Schema changes go through `server/migrations.js` only: append a new numbered migration, never edit/reorder/delete a shipped one, add upgrade tests, and document the change. Take a backup before upgrading a real database (`docs/BACKUP-AND-RECOVERY.md`).
+- Never commit `data/`, `.superpowers/`, `backups/`, `.env*` or `dist/`; update this document, `README.md` and `docs/handoffs/OPENCODE-HANDOFF.md` whenever a rule, schema object or limitation changes.
 - The QA scripts intentionally create test buyers and orders only in their own databases; keep the live `data/pasa-buy.sqlite` free of test data.
 - There is no public deployment; do not treat the pilot as production-ready until the requirements in section 10 are met.

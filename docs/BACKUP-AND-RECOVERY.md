@@ -1,0 +1,140 @@
+# PASA-BUY — Backup, restore and migration recovery
+
+**Applies to:** the SQLite pilot (`data/pasa-buy.sqlite`, WAL mode) and the automatic migration runner in `server/migrations.js`.  
+**Last verified:** 20 December 2026 on Windows, Node v24.15.0.
+
+This runbook is written for the single-host pilot. No public deployment exists yet, and no scheduled backup is configured — these are manual operator procedures until automated, off-host backups are added.
+
+---
+
+## 1. What to protect
+
+| Item | Location | Notes |
+|---|---|---|
+| Application database | `data/pasa-buy.sqlite` (+ `-wal`, `-shm` while running) | Users, hashed passwords, sessions, config (settings, menu, zones), quotes, orders and audit events. |
+| Staff credentials | `data/accounts.txt` | Plaintext passwords generated on first start of an empty database. Store them in a password manager; never commit, copy into tickets, or leave in shared backups. |
+| Environment configuration | `.env*` (if any) | None currently required beyond `HOST` and `PORT`. Never commit. |
+| Source code | Git repository on branch `main` | Tags/commits identify the application version. Backups are ignored by Git. |
+
+`data/`, `backups/`, `.superpowers/` and `*.sqlite*` are git-ignored. Never `git add` a database, backup or credentials file.
+
+Do **not** copy only `pasa-buy.sqlite` while the server is running: recent committed transactions can still live in `pasa-buy.sqlite-wal`. Use the online backup procedure below, which reads the database through SQLite and includes WAL content.
+
+---
+
+## 2. Online backup (safe while the app is running)
+
+SQLite's `VACUUM INTO` writes a consistent, compacted single-file copy of the live database, including uncheckpointed WAL data. It refuses to overwrite an existing file. Run this from the project folder in PowerShell:
+
+```powershell
+@'
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+
+mkdirSync('backups', { recursive: true });
+const source = 'data/pasa-buy.sqlite';
+const target = 'backups/pasa-buy-' + new Date().toISOString().replace(/[:.]/g, '-') + '.sqlite';
+const db = new DatabaseSync(source, { readOnly: true });
+db.exec("VACUUM INTO '" + target.replaceAll("'", "''") + "'");
+db.close();
+console.log('Backup written: ' + target);
+'@ | node --input-type=module -
+```
+
+Verify the backup before trusting it (replace the path with the one printed above):
+
+```powershell
+@'
+import { DatabaseSync } from 'node:sqlite';
+
+const path = 'backups/pasa-buy-REPLACE-WITH-FILENAME.sqlite';
+const db = new DatabaseSync(path, { readOnly: true });
+const count = table => db.prepare('SELECT COUNT(*) c FROM ' + table).get().c;
+console.log('integrity', db.prepare('PRAGMA integrity_check').get().integrity_check);
+console.log('tables', db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(r => r.name).join(', '));
+console.log('users', count('users'), 'orders', count('orders'), 'config', count('config'));
+if (db.prepare("SELECT COUNT(*) c FROM sqlite_master WHERE name='schema_migrations'").get().c) {
+  console.log('migrations', db.prepare('SELECT id FROM schema_migrations ORDER BY id').all().map(r => r.id).join(', '));
+}
+db.close();
+'@ | node --input-type=module -
+```
+
+Record the expected row counts, copy the backup off the machine (encrypted storage because it contains names, phones and addresses), restrict access, and keep several generations. A backup on the same disk is not disaster protection. Do not include `accounts.txt` in shared storage.
+
+### When to take a backup
+
+- Before every application upgrade or server restart that deploys new code with pending migrations.
+- Before any manual data correction.
+- On a regular schedule agreed for the pilot (not yet automated).
+
+---
+
+## 3. Restore procedure
+
+1. **Stop the app** (`Ctrl+C` in the server terminal) so no process is writing. Confirm no `node server/index.js` or `node qa/serve.mjs` process is still using the database.
+2. **Keep the failed/current data for diagnosis.** Move `data/pasa-buy.sqlite`, `data/pasa-buy.sqlite-wal` and `data/pasa-buy.sqlite-shm` (if present) into a separate folder such as `backups/failed-<timestamp>/`. Do not delete them before confirming recovery.
+3. **Verify the chosen backup** with the verification command in section 2 (`integrity ok`).
+4. **Copy the backup file** to `data/pasa-buy.sqlite`. Do not copy old `-wal` or `-shm` files next to it; SQLite rebuilds them. For example:
+   ```powershell
+   Copy-Item 'backups/pasa-buy-REPLACE-WITH-FILENAME.sqlite' 'data/pasa-buy.sqlite'
+   ```
+5. **Start the app** (`npm.cmd start`). Pending migrations run automatically before the server accepts requests.
+6. **Verify:** the startup log prints the listening address; sign in as admin; check orders, settings and the migration list:
+   ```powershell
+   @'
+   import { DatabaseSync } from 'node:sqlite';
+   const db = new DatabaseSync('data/pasa-buy.sqlite', { readOnly: true });
+   console.log('integrity', db.prepare('PRAGMA integrity_check').get().integrity_check);
+   console.log('migrations', db.prepare('SELECT id, name FROM schema_migrations ORDER BY id').all());
+   db.close();
+   '@ | node --input-type=module -
+   ```
+7. **Credentials:** restoring an older database restores the password hashes that existed at that time. `data/accounts.txt` is never recreated while any user row exists, so use the staff passwords that were valid when the backup was taken (from your password manager, or from a copy of `accounts.txt` from that time). If no staff password is known, the operator must reset credentials deliberately; that is outside this runbook.
+8. **Rehearse restores periodically** on a copy, never on the live database while staff are using it. A restore of the pre-migration backup was rehearsed in a temporary directory on 20 December 2026: opening it with the current server code applied migrations 1 and 2 and preserved all rows.
+
+---
+
+## 4. How migrations behave on startup
+
+- `server/migrations.js` holds an ordered, append-only list of migrations. Each has a positive integer `id`, a unique `name`, optional preflight `before(db)` checks and `sql`.
+- Applied migrations are recorded in `schema_migrations(id, name, checksum, appliedAt)`. The checksum is SHA-256 over the id, name and normalized SQL.
+- Every pending migration runs in its own `BEGIN IMMEDIATE ... COMMIT` transaction together with its history row. If any statement fails, the whole migration rolls back and is not recorded; the process closes the database and refuses to start with `Migration <id> (<name>) failed and was rolled back: <reason>`.
+- Already-applied migrations are skipped. Running the app again is a no-op. Two processes starting together serialize on the write lock and re-check the history row inside the transaction.
+- If an applied migration's SQL or name no longer matches its stored checksum, or the database has a migration id the code does not define, startup fails with a clear error. Down-migrations are not supported; restore from backup instead of editing `schema_migrations`.
+- Never edit, reorder or delete a migration that has shipped. Add a new migration with the next id.
+- Fresh databases and legacy databases without `schema_migrations` both work: migration 1 uses `CREATE ... IF NOT EXISTS` to adopt existing pilot tables, then migration 2 enforces the rider rule.
+
+### Migration 2 conflict: duplicate active deliveries
+
+Migration 2 adds the unique partial index `one_active_trip` (one unfinished order per rider). If an old database already has a rider holding more than one unfinished order, the preflight check refuses to guess and reports the rider and order IDs, for example:
+
+```
+Migration 2 (one active trip per rider) failed and was rolled back: Cannot enforce one active delivery per rider while these riders hold duplicate active orders: <riderId> (2 active orders: <orderA>, <orderB>). Cancel or complete the extra orders, then start the app again.
+```
+
+In that case:
+
+1. Migration 1 remains recorded; migration 2 left no index and no history row. All business data is unchanged.
+2. Resolve the duplicates explicitly with the business owner (cancel or complete the extra order). Do not edit `schema_migrations`.
+3. Start the app again; only migration 2 runs. Verify `one_active_trip` exists and `schema_migrations` lists ids 1 and 2.
+4. If the data cannot be reconciled, restore the pre-upgrade backup (section 3) and investigate on a copy.
+
+---
+
+## 5. Verified in this repository
+
+| Check | Result |
+|---|---|
+| `VACUUM INTO` from a read-only connection on a WAL database with uncheckpointed writes | Pass — backup contained all rows, `integrity_check` = `ok` |
+| Online backup of `data/pasa-buy.sqlite` before the migration upgrade | Pass — `backups/pasa-buy-2026-12-20T06-53-54-731Z.sqlite` (local, git-ignored) had 2 users, 0 orders, integrity ok |
+| Opening the pre-migration backup copy with `openDatabase` | Pass — migrations 1 and 2 applied, 2 users, 3 config rows, integrity ok |
+| Automatic upgrade of live `data/pasa-buy.sqlite` and QA `pilot.sqlite` on restart | Pass — both recorded migrations 1 and 2, indexes present, row counts preserved |
+| Automated migration tests (`test/migrations.test.js`) | 7/7 pass |
+
+## 6. Current limitations
+
+- No scheduled/automated backups and no point-in-time recovery.
+- No backup encryption or off-host rotation built in; the operator must provide both.
+- SQLite is single-host. The blueprint's PostgreSQL/PostGIS target will need its own backup tooling (e.g. `pg_dump`/managed snapshots) when that migration happens.
+- `data/accounts.txt` stays plaintext by design for first-run bootstrap; move credentials into a password manager and remove the file when operationally ready.
