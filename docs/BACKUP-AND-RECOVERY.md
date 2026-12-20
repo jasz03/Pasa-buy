@@ -92,7 +92,7 @@ Record the expected row counts, copy the backup off the machine (encrypted stora
    '@ | node --input-type=module -
    ```
 7. **Credentials:** restoring an older database restores the password hashes that existed at that time. `data/accounts.txt` is never recreated while any user row exists, so use the staff passwords that were valid when the backup was taken (from your password manager, or from a copy of `accounts.txt` from that time). If no staff password is known, the operator must reset credentials deliberately; that is outside this runbook.
-8. **Rehearse restores periodically** on a copy, never on the live database while staff are using it. A restore of the pre-migration backup was rehearsed in a temporary directory on 20 December 2026: opening it with the current server code applied migrations 1 and 2 and preserved all rows.
+8. **Rehearse restores periodically** on a copy, never on the live database while staff are using it. A restore of the pre-migration backup was rehearsed in a temporary directory on 20 December 2026: opening it with the current server code applied the pending migrations and preserved all rows.
 
 ---
 
@@ -104,7 +104,7 @@ Record the expected row counts, copy the backup off the machine (encrypted stora
 - Already-applied migrations are skipped. Running the app again is a no-op. Two processes starting together serialize on the write lock and re-check the history row inside the transaction.
 - If an applied migration's SQL or name no longer matches its stored checksum, or the database has a migration id the code does not define, startup fails with a clear error. Down-migrations are not supported; restore from backup instead of editing `schema_migrations`.
 - Never edit, reorder or delete a migration that has shipped. Add a new migration with the next id.
-- Fresh databases and legacy databases without `schema_migrations` both work: migration 1 uses `CREATE ... IF NOT EXISTS` to adopt existing pilot tables, then migration 2 enforces the rider rule.
+- Fresh databases and legacy databases without `schema_migrations` both work: migration 1 uses `CREATE ... IF NOT EXISTS` to adopt existing pilot tables, then migration 2 enforces the rider rule, and migration 3 adds the `requests` table and indexes for the personal shopping workflow.
 
 ### Migration 2 conflict: duplicate active deliveries
 
@@ -118,7 +118,7 @@ In that case:
 
 1. Migration 1 remains recorded; migration 2 left no index and no history row. All business data is unchanged.
 2. Resolve the duplicates explicitly with the business owner (cancel or complete the extra order). Do not edit `schema_migrations`.
-3. Start the app again; only migration 2 runs. Verify `one_active_trip` exists and `schema_migrations` lists ids 1 and 2.
+3. Start the app again; only pending migrations run (for example migrations 2 and 3 on an old pilot database). Verify `one_active_trip` exists and `schema_migrations` lists all migration ids defined by the code.
 4. If the data cannot be reconciled, restore the pre-upgrade backup (section 3) and investigate on a copy.
 
 ---
@@ -129,9 +129,9 @@ In that case:
 |---|---|
 | `VACUUM INTO` from a read-only connection on a WAL database with uncheckpointed writes | Pass — backup contained all rows, `integrity_check` = `ok` |
 | Online backup of `data/pasa-buy.sqlite` before the migration upgrade | Pass — `backups/pasa-buy-2026-12-20T06-53-54-731Z.sqlite` (local, git-ignored) had 2 users, 0 orders, integrity ok |
-| Opening the pre-migration backup copy with `openDatabase` | Pass — migrations 1 and 2 applied, 2 users, 3 config rows, integrity ok |
-| Automatic upgrade of live `data/pasa-buy.sqlite` and QA `pilot.sqlite` on restart | Pass — both recorded migrations 1 and 2, indexes present, row counts preserved |
-| Automated migration tests (`test/migrations.test.js`) | 7/7 pass |
+| Opening the pre-migration backup copy with `openDatabase` | Pass — migrations applied, 2 users, 3 config rows, integrity ok |
+| Automatic upgrade of live `data/pasa-buy.sqlite` and QA `pilot.sqlite` on restart | Pass — migrations recorded, indexes present, row counts preserved (see handoff for each increment) |
+| Automated migration tests (`test/migrations.test.js`) | 7/7 pass after migration 3 |
 
 ## 6. Current limitations
 

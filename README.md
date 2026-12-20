@@ -1,6 +1,8 @@
 # PasaBuy • Trento pilot
 
-Run a product-first, cash-on-delivery pilot on one host. The browser adapts to phone, tablet and desktop layouts. Customers, riders and administrators share the same API and persistent SQLite database. The app uses sample shops, products and photos. It does not contact real merchants.
+PasaBuy is a personal food-buying and delivery service with cash on delivery on one host. The customer describes what they want. A rider buys it with personal funds, records the actual purchase and delivers it. The customer pays the actual food cost plus the fixed delivery fee on handoff. The browser adapts to phone, tablet and desktop layouts. Customers, riders and administrators share the same API and persistent SQLite database.
+
+**Current milestone:** Milestone 1 (customer shopping request) is implemented. The customer homepage is a free-form shopping request form, not a restaurant catalog. Rider assignment, private messaging, customer approvals, actual purchase recording, receipt uploads, cash reconciliation and the new admin request dashboard are the next milestones in [docs/PERSONAL-SHOPPING.md](docs/PERSONAL-SHOPPING.md). The old menu/catalog configuration and staff order screens remain temporarily for legacy data and tests; they are not part of the new customer workflow.
 
 ## Start locally
 
@@ -14,7 +16,7 @@ npm.cmd start
 
 Open [PasaBuy](http://127.0.0.1:3000/). With dependencies installed, `npm.cmd run dev` builds and starts the same service. Stop the foreground server with Ctrl+C. Rebuild after client changes. The server binds to loopback by default. Set PORT to change the port.
 
-**Database upgrades.** Schema migrations in `server/migrations.js` run automatically at startup, before seeding or accepting requests, and are recorded in `schema_migrations`. Existing pilot databases upgrade in place. Read [docs/BACKUP-AND-RECOVERY.md](docs/BACKUP-AND-RECOVERY.md) before upgrading, restoring or recovering a real database.
+**Database upgrades.** Schema migrations in `server/migrations.js` run automatically at startup, before seeding or accepting requests, and are recorded in `schema_migrations`. Migration 3 adds the `requests` table for personal shopping requests. Existing pilot databases upgrade in place. Read [docs/BACKUP-AND-RECOVERY.md](docs/BACKUP-AND-RECOVERY.md) before upgrading, restoring or recovering a real database.
 
 **First sign-in.** Choose Log in and then Customer, Rider or Admin. Customers register with a name, email, phone number and password. The server creates two random staff passwords on the first launch. Read **data/accounts.txt** locally. Each line contains the role's email and password. Store the credentials privately in a password manager, then remove the plaintext copy once safely stored. The app never serves this file. Do not share or commit the data directory. Use distinct browser profiles or devices for simultaneous sessions.
 
@@ -27,18 +29,31 @@ npm.cmd start
 
 On the phone open `http://<computer-LAN-IPv4>:3000`. The computer must remain on and the network must allow the connection. This exposes the pilot to other devices on that network. Do not forward the port to the Internet. Use HTTPS for real data and browser GPS. Manual pinning works without GPS. For deployment, terminate TLS with a trusted proxy, configure and verify origin and secure cookie handling for that deployment, and restrict access to the Node service. No public service is deployed here.
 
-## Try a full delivery
+## Try a personal shopping request
 
-1. **Admin** — review sample dishes and change availability, shop names and prices in Menu. In Fees, inspect the 28 tariffs and six charge definitions, weather switch, remote areas, Manila cutoff times and platform share. Save changes before generating a new quote. Set up named rider accounts in Riders.
-2. **Customer** — search for “2 chicken burgers, 1 iced coffee”, compare each kitchen's coverage and add items. The bag keeps other shops' items for later. Choose a single shop for checkout. Tap the address control and place a pin near Trento Poblacion. Manual coordinates for testing are 8.0445, 126.0630. Enter a precise street address and optional directions. Confirm the pin, sign in and request an itemized quote. The server locks it for 300 seconds. Place the order once. A second COD order can be submitted only after the current order completes or closes.
-3. **Rider** — claim the job. A rider can hold one active delivery at a time; complete or cancel it before claiming another. The full contact and pin become available after assignment. Use Directions to navigate. Mark arrival, review quantities and check the actual bill. Request customer approval before paying for an increase. Record the actual unit prices and merchant receipt reference after paying from personal cash. Report an eligible wait once after more than 30 minutes. An admin must confirm it. Big Volume requires an explicit mark.
-4. **Customer** — review status and any price change in My orders. The app refreshes about every seven seconds. Pay the actual food bill plus applicable delivery charges at handoff.
-5. **Rider** — enter the cash received, check change and complete delivery. The customer can save the itemized receipt. The rider can see earnings and outstanding advances.
-6. **Admin** — filter completed orders by Philippine calendar date, inspect individual receipts and export CSV. Active and cancelled orders do not contribute to recognized totals.
+1. **Customer** — open the homepage, **“What would you like us to buy for you?”**. Type or paste the request, for example:
+
+   ```text
+   Please buy the following:
+   - 2 Chicken Burgers
+   - 1 Large Pepperoni Pizza
+   - 3 Iced Coffees
+   - 1 Large Fries
+
+   Please make sure the drinks have less sugar.
+   ```
+
+   The form shows editable item rows. For each item you can add an optional preferred store/restaurant, brand, size, flavor, special instructions and acceptable alternative. You do not need to know any food prices.
+2. **Location** — choose **Set delivery location** and place a pin near Trento Poblacion (manual test coordinates: 8.0445, 126.0630), use GPS, or enter coordinates. Add a street address, landmark and delivery notes. The server resolves the fixed service area and shows the day/night delivery fee.
+3. **Send** — sign in or create a customer account, then press **Send Shopping Request**. The server locks the delivery fee from a 300-second quote and creates a request with reference `PB-YYYYMMDD-XXXX`. The original text is kept verbatim and the structured items are stored separately. The request is saved with status `open` and an audit event.
+4. **My requests** — see your request reference, status, original request, structured items, delivery fee and a **Cancel request** button while the request is still open. You can have only one active request at a time. A new request can be sent after the current one is completed or cancelled.
+5. **Next milestones** — rider assignment/acceptance, private chat, customer approvals for substitutions and price changes, actual purchase recording with receipt photos, customer verification, cash/change reconciliation and the admin request dashboard are not implemented yet. See [docs/PERSONAL-SHOPPING.md](docs/PERSONAL-SHOPPING.md).
+
+**Legacy pilot screens:** Admin → Fees, Zones, Menu and Riders plus the old rider/admin order screens still use the previous menu-based order API for legacy data and regression tests. The Menu tab is deprecated and will be retired with the new admin dashboard.
 
 ### Revenue rules
 
-The rider recovers the food advance. Net customer cash equals cash tendered less change. This equals food plus delivery charges. Platform revenue is the configured percentage of the entire delivery component, rounded to a centavo. Rider earnings are the remainder. The percentage snapshots with the quote. **Default share is 0%** pending a business decision. A ₱420 food bill with ₱45 delivery and a 20% example share means ₱465 collected, ₱420 recovered, ₱36 rider earnings and ₱9 platform revenue. Reports track allocated amounts. Actual remittance, unpaid losses, accounting profit and bank settlements require separate reconciliation.
+Food is reimbursement to the rider for the actual receipt, never platform revenue. In the personal shopping model the food amount comes only from the rider's recorded actual purchase (next milestones); at request time food and total are unset and the delivery fee is fixed from the 28 service areas. Net customer cash equals cash tendered less change. Platform revenue is the configured percentage of the entire delivery component, rounded to a centavo. Rider earnings are the remainder of the delivery component. The percentage snapshots with the quote. **Default share is 0%** pending a business decision. A ₱420 food bill with ₱45 delivery and a 20% example share means ₱465 collected, ₱420 recovered, ₱36 rider earnings and ₱9 platform revenue. Reports track allocated amounts. Actual remittance, unpaid losses, accounting profit and bank settlements require separate reconciliation.
 
 ## Map coverage and limits
 
@@ -57,7 +72,7 @@ Map tiles use [OpenStreetMap contributors](https://www.openstreetmap.org/copyrig
 
 ## Project status
 
-See [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md) for the takeover review, verification results, gaps against the blueprint and the development roadmap. [docs/handoffs/OPENCODE-HANDOFF.md](docs/handoffs/OPENCODE-HANDOFF.md) is the latest verified handoff state for the next coding agent.
+See [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md) for the full review, verification results and status, and [docs/PERSONAL-SHOPPING.md](docs/PERSONAL-SHOPPING.md) for the personal shopping architecture and revised roadmap. [docs/handoffs/OPENCODE-HANDOFF.md](docs/handoffs/OPENCODE-HANDOFF.md) is the latest verified handoff state for the next coding agent.
 
 ## Checks
 
@@ -67,7 +82,7 @@ npm.cmd run build
 node qa/ops.mjs
 ```
 
-The browser checks use an installed Chrome browser. Start `node qa/serve.mjs` in another terminal on port 3100, then run `node qa/browser.mjs` and `node qa/customer.mjs`. Set LIVE_TILES to 1 to require the external map tiles to render. The test server stores its own database under .superpowers/sdd/pilot/qa-db. Keep that local test directory private. The live app uses data/pasa-buy.sqlite.
+The browser checks use an installed Chrome browser. Start `node qa/serve.mjs` in another terminal on port 3100, then run `node qa/browser.mjs`, `node qa/accounts.mjs` and `node qa/customer.mjs`. `qa/browser.mjs` and `qa/customer.mjs` now exercise the personal shopping request flow; `qa/accounts.mjs` and `qa/ops.mjs` exercise the legacy staff screens. Set LIVE_TILES to 1 to require the external map tiles to render. The test server stores its own database under .superpowers/sdd/pilot/qa-db. Keep that local test directory private. The live app uses data/pasa-buy.sqlite.
 
 ## Source credits
 

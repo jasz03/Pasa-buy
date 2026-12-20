@@ -70,6 +70,27 @@ export const migrations = [
         WHERE riderId IS NOT NULL AND status NOT IN ('completed', 'cancelled');
     `,
   },
+  {
+    id: 3,
+    name: 'personal shopping requests',
+    sql: `
+      CREATE TABLE IF NOT EXISTS requests(
+        id TEXT PRIMARY KEY,
+        quoteId TEXT UNIQUE NOT NULL REFERENCES quotes(id),
+        snapshot TEXT NOT NULL,
+        customerId TEXT GENERATED ALWAYS AS (json_extract(snapshot, '$.customerId')),
+        riderId TEXT GENERATED ALWAYS AS (json_extract(snapshot, '$.riderId')),
+        status TEXT GENERATED ALWAYS AS (json_extract(snapshot, '$.status')),
+        reference TEXT GENERATED ALWAYS AS (json_extract(snapshot, '$.reference'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS unique_request_reference ON requests(reference);
+      CREATE UNIQUE INDEX IF NOT EXISTS one_active_request ON requests(customerId)
+        WHERE status NOT IN ('completed', 'cancelled');
+      CREATE UNIQUE INDEX IF NOT EXISTS one_active_request_trip ON requests(riderId)
+        WHERE riderId IS NOT NULL AND status NOT IN ('completed', 'cancelled');
+      CREATE INDEX IF NOT EXISTS requests_status ON requests(status);
+    `,
+  },
 ];
 
 function fingerprint(migration) {

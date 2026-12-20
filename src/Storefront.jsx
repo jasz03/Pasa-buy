@@ -1,73 +1,160 @@
 import React, { useEffect, useState } from 'react'
 import {
-  LayoutGrid,
-  Hamburger,
-  Pizza,
-  Drumstick,
-  CupSoda,
-  Utensils,
-  IceCreamBowl,
-  Search,
-  Plus,
-  Minus,
-  ShoppingBag,
-  MapPin,
-  ChevronRight,
-  ChevronDown,
-  X,
-  Clock3,
-  Store,
-  SlidersHorizontal,
   ArrowRight,
   Bike,
+  ChevronRight,
+  MapPin,
+  Plus,
+  ShieldCheck,
+  Trash2,
 } from 'lucide-react'
-import { api, Modal, money } from './ui'
+import { api, Modal, money, stamp } from './ui'
 import Location from './Map'
-import { match } from './match'
-import { Checkout, History } from './Orders'
+import { parseRequestText } from '../shared/requests'
 
-const categories = [
-  ['All', LayoutGrid],
-  ['Burgers', Hamburger],
-  ['Pizza', Pizza],
-  ['Chicken', Drumstick],
-  ['Drinks', CupSoda],
-  ['Meals', Utensils],
-  ['Desserts', IceCreamBowl],
-]
-function Step({ item, qty, change }) {
+const blankItem = () => ({
+  name: '',
+  qty: 1,
+  store: '',
+  brand: '',
+  size: '',
+  flavor: '',
+  instructions: '',
+  alternatives: '',
+})
+const fromParsed = (rows) => rows.map((row) => ({ ...blankItem(), ...row }))
+const statusText = {
+  open: 'Finding a rider',
+  claimed: 'Rider assigned',
+  arrived: 'Rider at the store',
+  approval: 'Your approval is needed',
+  purchased: 'Out for delivery',
+  completed: 'Delivered',
+  cancelled: 'Cancelled',
+}
+const activeStatuses = ['open', 'claimed', 'arrived', 'approval', 'purchased']
+
+function ItemsList({ items }) {
   return (
-    <div className="step">
-      <button aria-label={'Remove one ' + item.name} onClick={() => change(item, -1)}>
-        <Minus size={15} />
-      </button>
-      <b>{qty}</b>
-      <button aria-label={'Add one ' + item.name} disabled={qty >= 99} onClick={() => change(item, 1)}>
-        <Plus size={15} />
-      </button>
+    <div className="requestLines">
+      {items.map((item, index) => {
+        const brandLine = [item.brand, item.size, item.flavor].filter(Boolean).join(' · ')
+        return (
+          <div className="requestLine" key={index}>
+            <b>{item.qty} ×</b>
+            <div>
+              <strong>{item.name}</strong>
+              {item.store && <small>Store: {item.store}</small>}
+              {brandLine && <small>{brandLine}</small>}
+              {item.instructions && <small>Instruction: {item.instructions}</small>}
+              {item.alternatives && <small>If unavailable: {item.alternatives}</small>}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
-export default function Storefront({ state, refresh, open, sheet, loc, setLoc, setAuth, setCount }) {
-  const { user, menu, orders } = state
-  const [cat, category] = useState('All'),
-    [query, setQ] = useState(''),
-    [search, commit] = useState(''),
-    [sorting, sort] = useState('Recommended')
-  const [cart, setCart] = useState(() => JSON.parse(sessionStorage.getItem('basket') || '{}'))
-  const [selected, select] = useState(''),
-    [shopFilter, filter] = useState('')
-  const lines = menu.filter((i) => cart[i.id] > 0).map((i) => ({ ...i, qty: cart[i.id] }))
-  const shops = [...new Set(lines.map((i) => i.shop))]
-  const active = shops.includes(selected) ? selected : shops[0]
-  const items = lines.filter((i) => i.shop === active)
-  const count = lines.reduce((s, i) => s + i.qty, 0)
-  const total = items.reduce((s, i) => s + i.qty * i.price, 0)
-  const live = orders.find((o) => !['completed', 'cancelled'].includes(o.status))
+
+function RequestDetails({ request: r, onCancel, busy }) {
+  return (
+    <details className="panel requestRecord" open={activeStatuses.includes(r.status)}>
+      <summary>
+        <span>
+          <b>{r.reference}</b>
+          <small>
+            {stamp(r.createdAt)} · {statusText[r.status] || r.status}
+          </small>
+        </span>
+        <b>{money(r.fee)} delivery</b>
+      </summary>
+      <div className="stack">
+        <div className="row">
+          <b className="requestStatus" data-status={r.status}>
+            {statusText[r.status] || r.status}
+          </b>
+          <small>
+            {r.area} · {r.band} rate
+          </small>
+        </div>
+        <div className="stack">
+          <small>Your original request</small>
+          <pre className="originalRequest">{r.request.text}</pre>
+        </div>
+        {r.request.items?.length > 0 && (
+          <div className="stack">
+            <small>Items for the rider to buy</small>
+            <ItemsList items={r.request.items} />
+          </div>
+        )}
+        {r.request.instructions && (
+          <div className="notice">
+            <b>Instructions</b>
+            <p>{r.request.instructions}</p>
+          </div>
+        )}
+        <div className="stack">
+          <small>Deliver to</small>
+          <b>{r.address}</b>
+          {r.notes && <p>{r.notes}</p>}
+        </div>
+        <div className="breakdown stack">
+          <div className="row">
+            <span>Food · actual receipt total</span>
+            <b>{r.food == null ? 'Paid to rider at cost' : money(r.food)}</b>
+          </div>
+          <div className="row">
+            <span>
+              {r.area} delivery · {r.band}
+            </span>
+            <b>{money(r.base)}</b>
+          </div>
+          {(r.extras ?? []).map((extra) => (
+            <div className="row" key={extra.code}>
+              <span>{extra.label}</span>
+              <b>{money(extra.amount)}</b>
+            </div>
+          ))}
+          <div className="row rule">
+            <strong>Delivery fee</strong>
+            <strong>{money(r.fee)}</strong>
+          </div>
+          {r.food != null && (
+            <div className="row rule">
+              <strong>Total · Cash on delivery</strong>
+              <strong>{money(r.fee + r.food)}</strong>
+            </div>
+          )}
+        </div>
+        {r.status === 'open' && onCancel && (
+          <button className="soft" disabled={busy} onClick={() => onCancel(r)}>
+            Cancel request
+          </button>
+        )}
+      </div>
+    </details>
+  )
+}
+
+export default function Storefront({ state, refresh, open, sheet, loc, setLoc, setAuth }) {
+  const { user, requests = [] } = state
+  const [requestText, setRequestText] = useState('')
+  const [items, setItems] = useState([])
+  const [instructions, setInstructions] = useState('')
+  const [edited, setEdited] = useState(false)
+  const [phone, setPhone] = useState('')
+  const [error, fail] = useState('')
+  const [busy, wait] = useState(false)
+  const [lastSent, setLastSent] = useState('')
+  const [reqError, failReq] = useState('')
+  const [reqBusy, waitReq] = useState(false)
+  const close = () => open('')
+  const live = requests.find((r) => activeStatuses.includes(r.status))
+  const previous = requests.find((r) => r.status === 'completed')
+
   useEffect(() => {
-    sessionStorage.setItem('basket', JSON.stringify(cart))
-    setCount(count)
-  }, [cart])
+    if (user?.phone) setPhone(user.phone)
+  }, [user?.id])
   useEffect(() => {
     if (!loc) return
     let current = true
@@ -76,7 +163,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
         const { estimate } = await api('locate', { ...loc.pin, area: loc.area })
         if (current) setLoc(estimate ? { ...loc, estimate } : null)
       } catch {
-        /* A new server quote is always required at checkout. */
+        /* A fresh server quote is always required when sending the request. */
       }
     }
     check()
@@ -86,330 +173,392 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
       clearInterval(id)
     }
   }, [loc?.pin, state.settings.rain])
-  function change(i, n) {
-    setCart((c) => ({ ...c, [i.id]: Math.max(0, Math.min(99, (c[i.id] || 0) + n)) }))
-    select(i.shop)
+
+  function syncFromText(value) {
+    setRequestText(value)
+    setLastSent('')
+    if (edited) return
+    const parsed = parseRequestText(value)
+    setItems(fromParsed(parsed.items))
+    setInstructions(parsed.instructions)
   }
-  const result = match(search, menu)
-  let list = menu.filter(
-    (i) =>
-      cat === 'All' ||
-      (cat === 'Meals'
-        ? ['Meals', 'Noodles', 'Rice', 'Snacks'].includes(i.category)
-        : i.category === cat)
-  )
-  function sorted(rows) {
-    if (sorting === 'Lowest price') return [...rows].sort((a, b) => a.price - b.price)
-    if (sorting === 'Fastest prep') return [...rows].sort((a, b) => a.minutes - b.minutes)
-    return rows
+  function rebuild() {
+    const parsed = parseRequestText(requestText)
+    setItems(fromParsed(parsed.items))
+    setInstructions(parsed.instructions)
+    setEdited(false)
   }
-  function grid(rows) {
-    return (
-      <div className="cards">
-        {sorted(rows).map((i) => (
-          <article key={i.id} className="product">
-            <div className="photo">
-              <img
-                src={'/food/' + i.image + '.jpg'}
-                alt={i.name}
-                loading="lazy"
-                onError={(e) => {
-                  e.currentTarget.src = '/mark.svg'
-                }}
-              />
-              <div className="time">
-                <Clock3 size={13} />
-                {i.minutes} min
-              </div>
-            </div>
-            <div className="productBody">
-              <h3>{i.name}</h3>
-              <button className="merchant" onClick={() => filter(i.shop)}>
-                <Store size={15} />
-                {i.shop}
-              </button>
-              <div className="row price">
-                <strong>{money(i.price)}</strong>
-                {!i.available ? (
-                  <small>Sold out</small>
-                ) : cart[i.id] ? (
-                  <Step item={i} qty={cart[i.id]} change={change} />
-                ) : (
-                  <button
-                    className="add"
-                    aria-label={'Add ' + i.name}
-                    onClick={() => change(i, i.qty || 1)}
-                  >
-                    <Plus size={19} strokeWidth={2.6} />
-                    {i.qty > 1 && i.qty}
-                  </button>
-                )}
-              </div>
-            </div>
-          </article>
-        ))}
-      </div>
-    )
+  function updateItem(index, field, value) {
+    setItems((current) => current.map((item, i) => (i === index ? { ...item, [field]: value } : item)))
+    setEdited(true)
   }
-  function checkout() {
-    if (live) return open('history')
-    if (!items.length) return
+  function addItem() {
+    setItems((current) => [...current, blankItem()])
+    setEdited(true)
+  }
+  function removeItem(index) {
+    setItems((current) => current.filter((_, i) => i !== index))
+    setEdited(true)
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    if (busy) return
+    fail('')
+    const rows = items
+      .map((item) => ({
+        name: String(item.name || '').trim(),
+        qty: Math.max(1, Math.min(99, Math.round(Number(item.qty) || 1))),
+        store: String(item.store || '').trim(),
+        brand: String(item.brand || '').trim(),
+        size: String(item.size || '').trim(),
+        flavor: String(item.flavor || '').trim(),
+        instructions: String(item.instructions || '').trim(),
+        alternatives: String(item.alternatives || '').trim(),
+      }))
+      .filter((item) => item.name)
+    const finalItems = rows.length ? rows : fromParsed(parseRequestText(requestText).items)
+    if (!finalItems.length) return fail('Tell us at least one item you want us to buy.')
     if (!user) {
       setAuth(true)
       return
     }
-    open(loc ? 'checkout' : 'location')
+    if (!loc) {
+      open('location')
+      return
+    }
+    wait(true)
+    try {
+      const quote = await api('request-quotes', {
+        pin: loc.pin,
+        area: loc.area,
+        address: loc.address,
+        notes: loc.notes || '',
+        phone: phone.trim() || user.phone,
+      })
+      const created = await api('requests', {
+        quoteId: quote.id,
+        requestText,
+        items: finalItems,
+        instructions: instructions.trim(),
+      })
+      setRequestText('')
+      setItems([])
+      setInstructions('')
+      setEdited(false)
+      setLastSent(created.reference)
+      await refresh()
+      open('requests')
+    } catch (e) {
+      fail(e.message)
+    } finally {
+      wait(false)
+    }
   }
-  function contents() {
-    return (
-      <div className="cartBody stack">
-        {!lines.length ? (
-          <div className="empty">
-            <img src="/empty.svg" alt="" />
-            <h3>Your bag is empty</h3>
-            <p>
-              Add something delicious
-              <br />
-              to get started.
-            </p>
-          </div>
-        ) : (
-          <>
-            {shops.length > 1 && <small>One shop per delivery. Other items stay in your bag.</small>}
-            {shops.map((s) => (
-              <div key={s} className="stack group">
-                <button className="shop" onClick={() => select(s)}>
-                  {shops.length > 1 && <span className={s === active ? 'dot picked' : 'dot'} />}
-                  <Store size={16} />
-                  {s}
-                </button>
-                {lines
-                  .filter((i) => i.shop === s)
-                  .map((i) => (
-                    <div className="line" key={i.id}>
-                      <img src={'/food/' + i.image + '.jpg'} alt="" />
-                      <div>
-                        <h4>{i.name}</h4>
-                        <div className="row">
-                          <Step item={i} qty={i.qty} change={change} />
-                          <b>{i.available ? money(i.price * i.qty) : 'Sold out'}</b>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            ))}
-          </>
-        )}
-        <button className="pinbox" onClick={() => open('location')}>
-          <span>
-            <MapPin size={19} />
-          </span>
-          <div>
-            <small>Deliver to</small>
-            <b>{loc?.address || 'Pin your location'}</b>
-          </div>
-          <ChevronRight size={18} />
-        </button>
-        <div className="row">
-          <p>Subtotal{shops.length > 1 ? ' · ' + active : ''}</p>
-          <b>{money(total)}</b>
-        </div>
-        <div className="row">
-          <p>Delivery fee</p>
-          <b>{loc ? money(loc.estimate.fee) : '—'}</b>
-        </div>
-        {loc && (
-          <small>
-            {loc.area} · {loc.estimate.band} estimate
-          </small>
-        )}
-        <div className="row rule">
-          <h3>Estimated total</h3>
-          <strong>{money(total + (loc && total ? loc.estimate.fee : 0))}</strong>
-        </div>
-        <button
-          className="primary confirm"
-          onClick={checkout}
-          disabled={!live && (!items.length || items.some((i) => !i.available))}
-        >
-          {live ? 'Track current order' : 'Checkout'} <ArrowRight size={17} />
-        </button>
-      </div>
-    )
+
+  async function cancelRequest(request) {
+    if (reqBusy) return
+    waitReq(true)
+    failReq('')
+    try {
+      await api('requests/' + request.id + '/cancel', {})
+      await refresh()
+    } catch (e) {
+      failReq(e.message)
+    } finally {
+      waitReq(false)
+    }
   }
-  const close = () => open('')
-  const place = () => {
-    setCart((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !items.some((i) => i.id === k))))
-    refresh()
-    open('history')
-  }
+
   return (
     <>
-      <section className="hero">
+      <section className="requestHero">
         <img src="/ride.svg" alt="" />
-        <div className="intro">
-          <h1>
-            What are you <em>craving?</em>
-          </h1>
-          <p>Find food from local favorites, delivered to your door.</p>
-          <form
-            className="search"
-            onSubmit={(e) => {
-              e.preventDefault()
-              commit(query.trim())
-              category('All')
-              filter('')
-            }}
-          >
-            <Search size={21} />
-            <input
-              type="search"
-              aria-label="Search food"
-              placeholder="Try “2 burgers, 1 iced coffee”"
-              value={query}
-              onChange={(e) => {
-                setQ(e.target.value)
-                if (!e.target.value) commit('')
-              }}
-              onPaste={(e) => {
-                const text = e.clipboardData.getData('text')
-                if (text.includes('\n')) {
-                  e.preventDefault()
-                  setQ(text.trim().split(/\r?\n/).join(', '))
-                }
-              }}
-            />
-            <button className="primary">Search</button>
-          </form>
+        <div className="intro requestIntro">
+          <span className="eyebrow">Personal shopping &amp; delivery · Trento</span>
+          <h1>What would you like us to buy for you?</h1>
+          <p>
+            Write what you want. A rider will buy it for you, ask before any substitution or price
+            change, and deliver it to your door. You do not need to know prices.
+          </p>
         </div>
       </section>
       {live && (
-        <button className="row live" onClick={() => open('history')}>
+        <button className="row live" onClick={() => open('requests')}>
           <Bike />{' '}
-          {live.status === 'approval'
-            ? 'Review updated food prices'
-            : 'Track your order · ' + live.status}{' '}
+          {live.status === 'open'
+            ? 'Your request ' + live.reference + ' is finding a rider'
+            : 'Track request ' + live.reference + ' · ' + (statusText[live.status] || live.status)}{' '}
           <ChevronRight />
         </button>
       )}
-      <div className="layout">
-        <section className="menu">
-          <div className="categories">
-            {categories.map(([key, Icon]) => (
-              <button
-                key={key}
-                className={cat === key ? 'chosen' : ''}
-                onClick={() => {
-                  category(key)
-                  commit('')
-                  setQ('')
-                  filter('')
-                }}
-              >
-                <Icon size={17} />
-                {key}
+      {lastSent && !live && (
+        <p className="notice homeNotice" role="status">
+          Request {lastSent} sent. We are finding a rider for you.{' '}
+          <button type="button" className="link" onClick={() => open('requests')}>
+            View my requests
+          </button>
+        </p>
+      )}
+      <div className="requestLayout">
+        <form className="panel stack requestForm" onSubmit={submit}>
+          <div>
+            <h2>Send a shopping request</h2>
+            <p>
+              List every item and any instructions. Food is paid at the actual store receipt, plus the
+              fixed delivery fee, when the rider hands it to you.
+            </p>
+          </div>
+          <label>
+            Your shopping request
+            <textarea
+              className="requestInput"
+              rows="7"
+              value={requestText}
+              onChange={(e) => syncFromText(e.target.value)}
+              placeholder={
+                'Please buy the following:\n- 2 Chicken Burgers\n- 1 Large Pepperoni Pizza\n- 3 Iced Coffees\n- 1 Large Fries\n\nPlease make sure the drinks have less sugar.'
+              }
+            />
+          </label>
+          <div className="row requestListHead">
+            <h3>
+              Items to buy {items.length > 0 && <small>({items.length})</small>}
+            </h3>
+            {edited && requestText.trim() && (
+              <button type="button" className="link" onClick={rebuild}>
+                Rebuild list from text
               </button>
-            ))}
+            )}
           </div>
-          <div className="row sectiontitle">
-            <h2>{shopFilter || (search ? 'Matching dishes' : 'Popular picks')}</h2>
-            <label className="sort">
-              <SlidersHorizontal size={16} />
-              {sorting}
-              <ChevronDown size={15} />
-              <select aria-label="Sort food" value={sorting} onChange={(e) => sort(e.target.value)}>
-                {['Recommended', 'Lowest price', 'Fastest prep'].map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {search || shopFilter ? (
-            <button
-              className="soft clear"
-              onClick={() => {
-                commit('')
-                setQ('')
-                filter('')
-              }}
-            >
-              {shopFilter ? 'Show all shops' : search}
-              <X size={15} />
-            </button>
-          ) : null}
-          {shopFilter ? (
-            grid(menu.filter((i) => i.shop === shopFilter))
-          ) : search ? (
-            <div className="stack">
-              {result.missing.length > 0 && (
-                <p className="warning">
-                  No available matches for {result.missing.join(', ')}. Try a different name or quantity.
-                </p>
-              )}
-              {result.groups.map((g) => (
-                <div className="stack" key={g.shop}>
-                  <div className="row">
-                    <h3>{g.shop}</h3>
-                    <small>
-                      {g.coverage} of {result.count} requests matched
-                    </small>
+          {items.length === 0 ? (
+            <p className="requestHint">
+              Your items will appear here as you type. You can also add items one by one.
+            </p>
+          ) : (
+            <div className="requestItems">
+              {items.map((item, index) => (
+                <div className="requestItem stack" key={index}>
+                  <div className="requestItemTop">
+                    <label>
+                      Qty
+                      <input
+                        aria-label={'Item ' + (index + 1) + ' quantity'}
+                        type="number"
+                        min="1"
+                        max="99"
+                        value={item.qty}
+                        onChange={(e) => updateItem(index, 'qty', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Item
+                      <input
+                        aria-label={'Item ' + (index + 1) + ' name'}
+                        value={item.name}
+                        placeholder="What should the rider buy?"
+                        onChange={(e) => updateItem(index, 'name', e.target.value)}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="icon removeItem"
+                      aria-label={'Remove item ' + (index + 1)}
+                      onClick={() => removeItem(index)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
                   </div>
-                  {grid(g.items)}
+                  <details className="itemOptions">
+                    <summary>Store, brand, size, instructions &amp; alternatives (optional)</summary>
+                    <div className="requestOptionsGrid">
+                      <label>
+                        Preferred store or restaurant
+                        <input
+                          aria-label={'Item ' + (index + 1) + ' preferred store'}
+                          value={item.store}
+                          placeholder="Optional"
+                          onChange={(e) => updateItem(index, 'store', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Brand
+                        <input
+                          aria-label={'Item ' + (index + 1) + ' brand'}
+                          value={item.brand}
+                          placeholder="Optional"
+                          onChange={(e) => updateItem(index, 'brand', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Size
+                        <input
+                          aria-label={'Item ' + (index + 1) + ' size'}
+                          value={item.size}
+                          placeholder="Optional"
+                          onChange={(e) => updateItem(index, 'size', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Flavor
+                        <input
+                          aria-label={'Item ' + (index + 1) + ' flavor'}
+                          value={item.flavor}
+                          placeholder="Optional"
+                          onChange={(e) => updateItem(index, 'flavor', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Special instructions
+                        <input
+                          aria-label={'Item ' + (index + 1) + ' instructions'}
+                          value={item.instructions}
+                          placeholder="Less sugar, no onions…"
+                          onChange={(e) => updateItem(index, 'instructions', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        If unavailable, I accept
+                        <input
+                          aria-label={'Item ' + (index + 1) + ' alternative'}
+                          value={item.alternatives}
+                          placeholder="Alternative product or brand"
+                          onChange={(e) => updateItem(index, 'alternatives', e.target.value)}
+                        />
+                      </label>
+                    </div>
+                  </details>
                 </div>
               ))}
             </div>
-          ) : (
-            grid(list)
           )}
-          {!search && !shopFilter && !list.length && <p>No dishes in this category yet.</p>}
-        </section>
-        <aside className="bag">
-          <div className="bagtitle">
-            <ShoppingBag size={21} />
-            <h2>My order</h2>
-            <b>{count}</b>
+          <button type="button" className="soft addItem" onClick={addItem}>
+            <Plus size={16} /> Add another item
+          </button>
+          <label>
+            Other instructions (optional)
+            <textarea
+              rows="2"
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              placeholder="Anything else the rider should know"
+            />
+          </label>
+          <label>
+            Contact number
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="09XX XXX XXXX"
+              disabled={!user}
+            />
+          </label>
+          {!user && <small>Sign in or create a customer account when you send your request.</small>}
+          {error && (
+            <p role="alert" className="warning">
+              {error}
+            </p>
+          )}
+          <button className="primary submitRequest" disabled={busy || !!live}>
+            {busy
+              ? 'Sending request…'
+              : live
+                ? 'You have an active request'
+                : 'Send Shopping Request'}{' '}
+            <ArrowRight size={17} />
+          </button>
+          <small className="requestAssurance">
+            <ShieldCheck size={14} /> The rider records the real receipt. You approve substitutions
+            or price changes before purchase. Pay cash on delivery for the actual food plus the
+            delivery fee.
+          </small>
+        </form>
+        <aside className="stack requestSide">
+          <div className="panel stack locationPanel">
+            <div className="row">
+              <h3>
+                <MapPin size={17} /> Delivery location
+              </h3>
+              {loc && <small>{loc.area}</small>}
+            </div>
+            {loc ? (
+              <div className="locationSummary stack">
+                <b>{loc.address}</b>
+                {loc.notes && <p>{loc.notes}</p>}
+                <div className="row locationFee">
+                  <span>
+                    {loc.area} · {loc.estimate.band} rate
+                  </span>
+                  <strong>{money(loc.estimate.fee)}</strong>
+                </div>
+                {(loc.estimate.extras ?? []).length > 0 && (
+                  <small>
+                    {loc.estimate.extras.map((x) => x.label + ' ' + money(x.amount)).join(' · ')}
+                  </small>
+                )}
+                <button type="button" className="soft" onClick={() => open('location')}>
+                  Change delivery location
+                </button>
+              </div>
+            ) : (
+              <>
+                <p>
+                  Pin where we should deliver. The fixed delivery fee comes from your service area
+                  and the time of day.
+                </p>
+                <button type="button" className="soft" onClick={() => open('location')}>
+                  <MapPin size={16} /> Set delivery location
+                </button>
+              </>
+            )}
           </div>
-          {contents()}
+          <section className="panel stack howPanel">
+            <h3>How PASA-BUY works</h3>
+            <ol>
+              <li>You describe what you want. No menu prices needed.</li>
+              <li>A rider accepts your request and opens a private chat.</li>
+              <li>The rider buys the items and records the actual receipt.</li>
+              <li>You approve any substitution or price change first.</li>
+              <li>Pay the actual food cost plus the fixed delivery fee in cash.</li>
+            </ol>
+          </section>
         </aside>
       </div>
       <footer>
-        Trento Poblacion · Sample menu &nbsp; / &nbsp; Pilot delivery areas ·{' '}
+        Trento Poblacion · Personal shopping pilot &nbsp; / &nbsp; Fixed delivery areas ·{' '}
         <a href="https://github.com/faeldon/philippines-json-maps">
           Map data from NAMRIA, PSA &amp; OCHA via faeldon
         </a>
       </footer>
-      {count > 0 && (
-        <button className="primary stickycart" onClick={() => open('cart')}>
-          <ShoppingBag size={18} />
-          View order ({count}) <ArrowRight size={18} />
-        </button>
-      )}
-      {sheet === 'cart' && (
-        <Modal title={'My order (' + count + ')'} close={close}>
-          {contents()}
-        </Modal>
-      )}
       {sheet === 'location' && (
         <Modal title="Set delivery location" wide close={close}>
           <Location
             current={loc}
-            previous={orders.find((o) => o.status === 'completed')}
+            previous={previous}
             save={(x) => {
               setLoc(x)
-              open(count ? 'cart' : '')
+              open('')
             }}
           />
         </Modal>
       )}
-      {sheet === 'checkout' && user && (
-        <Modal title="Review order" close={close}>
-          <Checkout {...{ state, items, loc }} done={place} />
-        </Modal>
-      )}
-      {sheet === 'history' && (
-        <Modal title="My orders" close={close}>
-          <History {...{ state, refresh }} />
+      {sheet === 'requests' && (
+        <Modal title="My requests" wide close={close}>
+          <div className="stack">
+            {reqError && (
+              <p role="alert" className="warning">
+                {reqError}
+              </p>
+            )}
+            {requests.length === 0 ? (
+              <p>You haven’t sent a shopping request yet.</p>
+            ) : (
+              requests.map((r) => (
+                <RequestDetails key={r.id} request={r} busy={reqBusy} onCancel={cancelRequest} />
+              ))
+            )}
+          </div>
         </Modal>
       )}
     </>

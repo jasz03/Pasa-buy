@@ -1,7 +1,7 @@
 # PASA-BUY — Takeover review, verification and roadmap
 
 **Date:** 20 December 2026  
-**Scope:** Full inspection of the Codex-built pilot, independent verification, gap analysis against `PASA-BUY-Blueprint.md`, and the first incremental fix under OpenCode.
+**Scope:** Full inspection of the Codex-built pilot, independent verification, gap analysis against `PASA-BUY-Blueprint.md`, the OpenCode incremental fixes (one-trip rule, versioned migrations), and the business-model correction to a personal shopping and rider-purchasing platform (Milestone 1). Revised roadmap: `docs/PERSONAL-SHOPPING.md` and section 12.
 
 ---
 
@@ -15,8 +15,7 @@ The existing PASA-BUY pilot is a working, coherent single-host COD application. 
 - **Found:** gaps between the Codex summary and the actual implementation, most notably there is **no customer management**, rider management is **create + list only**, there is **no restaurant/merchant entity** (only a `shop` text field on menu items), receipt evidence is a **text reference only**, and there are no merchant, kitchen, dispatcher or finance roles. Details are in section 5.
 - **Repository:** there was no Git repository. A local repository was initialised on branch `main` with a baseline commit of the verified Codex code before any change (`5076255`), followed by the fix commit (`ab07243`).
 - **Priority 1 complete (versioned migrations):** SQLite schema changes now run through `server/migrations.js` with a `schema_migrations` history table, checksums and per-migration transactions. Legacy and fresh databases both upgrade safely; backup and recovery procedures are in `docs/BACKUP-AND-RECOVERY.md`; 7 new migration tests bring the suite to **25/25**. The latest handoff is `docs/handoffs/OPENCODE-HANDOFF.md`.
-
-Priorities for continued development are in section 12.
+- **Milestone 1 complete (personal shopping request):** the business owner corrected the model to personal food buying and delivery. Migration 3 adds the `requests` table (immutable original request + structured items, locked fixed-area delivery fee, `food`/`total` null until the rider's actual purchase, separate `purchase` and `approvals` fields, one active request per customer, audit events). The customer homepage now asks **“What would you like us to buy for you?”** with a free-form request form, parsed structured item rows, map location and fixed delivery quote, and a My requests history. Catalog, cart and menu checkout are removed from the customer UI. The legacy order API and staff screens remain temporarily for legacy data and tests. Suite is now **30/30**; build and all four browser QA scripts pass. Revised roadmap: `docs/PERSONAL-SHOPPING.md` and section 12.
 
 ---
 
@@ -40,6 +39,13 @@ Environment: Windows, Node v24.15.0, Chrome installed, `npm ls --depth=0` clean 
 | Production build (Priority 1) | `npm run build` | **Pass** |
 | Live DB upgrade on restart | restarted `server/index.js` and `qa/serve.mjs` after a `VACUUM INTO` backup | **Pass** — both databases adopted migrations 1–2, row counts preserved, `integrity_check` ok |
 | Browser QA (Priority 1) | `qa/ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs` | **All pass** |
+| Request tests (Milestone 1) | `node --test test/requests.test.js` | **5/5 pass** — parser, role checks and pricing, verbatim text/structured items/fee lock/audit/restart, expiry/retry/cart-quote rejection, one active request with cancellation |
+| Full suite (Milestone 1) | `npm test` | **30/30 pass** (api 8, migrations 7, matching 2, pricing 8, requests 5) |
+| Production build (Milestone 1) | `npm run build` | **Pass** (`✓ built in 764ms`; same benign lucide-react `"use client"` warnings) |
+| Customer request QA (Milestone 1) | `node qa/browser.mjs` | **Pass** at 1440 px and 390 px — new homepage, no product cards, parsed items, map, guest sign-in prompt |
+| Customer mobile journey QA (Milestone 1) | `node qa/customer.mjs` | **Pass** — signup, free-form request, item options, map, request sent, verbatim text/structured items/fee checked in API, My requests, cancel, second request |
+| Staff QA regression (Milestone 1) | `node qa/ops.mjs`, `node qa/accounts.mjs` | **Pass** — legacy staff dashboards and custom zones unchanged |
+| UI inspection (Milestone 1) | screenshots `.superpowers/sdd/pilot/store-1440.png`, `store-390.png`, `requests.png` | Reviewed — heading, form, parsed rows, location panel, request modal and mobile layout render correctly |
 
 Additional independent probes (throwaway scripts, no project files changed):
 
@@ -63,43 +69,60 @@ All 28 tariffs × day/night (56 prices), Manila cutoffs, wraparound schedules, e
   - `ab07243` — one-active-delivery-per-rider fix (`server/app.js`, `server/db.js`, `test/api.test.js`, `README.md`).
   - `3b5225f` — this takeover report and roadmap.
   - Priority 1 — `feat(db): introduce versioned migration framework` (exact hash and files in `docs/handoffs/OPENCODE-HANDOFF.md`).
+  - Milestone 1 — `feat(requests): add personal shopping request workflow` (code, migration 3, tests, QA scripts, architecture/roadmap, README, this report) followed by a docs handoff commit; exact hashes are in `docs/handoffs/OPENCODE-HANDOFF.md`.
 - **Ignored:** `node_modules/`, `data/`, `dist/`, `.superpowers/`, `backups/`, `.env*`, `*.sqlite*`, `*.log` (project `.gitignore`). `outputs/` and the stray Obsidian vault `PASA-BUY/` are excluded only in `.git/info/exclude` because they are not part of the app.
 - **Not tracked on purpose:** `data/` (SQLite database and plaintext staff credentials `data/accounts.txt`), `.superpowers/sdd/pilot/qa-db/` (QA database with its own accounts).
-- **Running processes:** the previous session had left `node server/index.js` on port 3000 and `node qa/serve.mjs` on port 3100 running. Both were restarted so they now serve the rebuilt frontend and the updated backend.
+- **Running processes:** `node server/index.js` on port 3000 (live `data/pasa-buy.sqlite`) and `node qa/serve.mjs` on port 3100 (QA database). Both are restarted on the current code after each backend change; confirm with `netstat`/process list if unsure.
 
-### Schema after Priority 1
+### Schema after Milestone 1
 
-Tables: `users`, `sessions`, `config`, `quotes`, `orders`, `events`, `schema_migrations` **(new)**.
+Tables: `users`, `sessions`, `config`, `quotes`, `orders`, `requests` **(new in migration 3)**, `events`, `schema_migrations`.
 
 `schema_migrations(id INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, appliedAt INTEGER NOT NULL)` records every executed migration version, its name, the SHA-256 checksum of its definition and when it ran.
 
 Indexes:
 - `one_active_cod` — unique partial index on `orders(customerId)` where status is not `completed`/`cancelled` (created by migration 1).
 - `one_active_trip` — unique partial index on `orders(riderId)` where `riderId IS NOT NULL` and status is not `completed`/`cancelled` (created by migration 2). A cancelled or completed delivery releases the slot.
+- `unique_request_reference` — unique index on `requests(reference)`.
+- `one_active_request` — unique partial index on `requests(customerId)` where status is not `completed`/`cancelled` (migration 3).
+- `one_active_request_trip` — unique partial index on `requests(riderId)` where `riderId IS NOT NULL` and status is not `completed`/`cancelled` (migration 3, ready for rider assignment).
+- `requests_status` — index on `requests(status)`.
 
-**Migration framework (Priority 1):** `server/migrations.js` owns an append-only list of migrations (`id`, `name`, optional `before(db)` preflight, `sql`). `openDatabase` calls `runMigrations(db)` after setting WAL/busy timeout and before seeding config or staff. Each pending migration runs in its own `BEGIN IMMEDIATE` transaction together with its `schema_migrations` insert; a failure rolls the migration back completely, records nothing, and stops startup with `Migration <id> (<name>) failed and was rolled back: <reason>`. Applied migrations are verified against their stored checksums and ids on every start (edited definitions, unknown ids and non-contiguous history are refused). Migration 2's preflight refuses to create the trip index while any rider holds two unfinished orders, naming the rider and order ids so they can be resolved explicitly.
+**Migration framework (Priority 1):** `server/migrations.js` owns an append-only list of migrations (`id`, `name`, optional `before(db)` preflight, `sql`). `openDatabase` calls `runMigrations(db)` after setting WAL/busy timeout and before seeding config or staff. Each pending migration runs in its own `BEGIN IMMEDIATE` transaction together with its `schema_migrations` insert; a failure rolls the migration back completely, records nothing, and stops startup with `Migration <id> (<name>) failed and was rolled back: <reason>`. Applied migrations are verified against their stored checksums and ids on every start (edited definitions, unknown ids and non-contiguous history are refused). Migration 2's preflight refuses to create the trip index while any rider holds two unfinished orders, naming the rider and order ids so they can be resolved explicitly. Migration 3 (`personal shopping requests`) adds the `requests` table and its indexes; it is additive and preserves every existing row.
 
-Both existing databases (`data/pasa-buy.sqlite`: 2 users, 0 orders; QA `pilot.sqlite`: 8 users, 6 orders) were backed up and upgraded in place on restart; both recorded migrations 1 and 2 with unchanged row counts and `integrity_check` ok. See `docs/BACKUP-AND-RECOVERY.md` for backup, restore and migration-failure procedures.
+Project databases were upgraded in place on restart (QA `pilot.sqlite` during Milestone 1; the live database records migrations 1–2 from Priority 1 and applies migration 3 on its next restart). See `docs/BACKUP-AND-RECOVERY.md` for backup, restore and migration-failure procedures.
 
 ---
 
 ## 4. Architecture as implemented
 
-- **Backend:** `server/app.js` (Fastify routes, auth, validation), `server/pricing.js` (tariffs, time bands, charges, area resolution), `server/orders.js` (state machine and allocation), `server/db.js` (SQLite connection, password hashing, seeded start), `server/migrations.js` (versioned schema migrations), `server/sqlite.js` (transaction helper re-exported by `db.js`), `server/index.js` (entry point; `HOST` default `127.0.0.1`, `PORT` default `3000`).
-- **Frontend:** `src/main.jsx` (shell, auth modal, 7-second polling), `src/Storefront.jsx` (search, menu, cart), `src/Map.jsx` (Leaflet pin picker, GPS, manual coordinates, zone editor), `src/Orders.jsx` (checkout, quote countdown, history, approval, receipt), `src/Operations.jsx`, `src/OpsOrders.jsx`, `src/OpsSettings.jsx` (admin and rider dashboards), `src/match.js` (client-side product matching), `src/ui.jsx`.
-- **Data model:** snapshot-oriented SQLite. `quotes` stores the quote JSON plus a settings snapshot; `orders` stores the full order JSON with generated columns for `customerId`, `riderId`, `status`; `events` appends an immutable actor/action/snapshot audit row for every mutation; `config` holds `settings`, `menu`, `zones`.
+- **Backend:** `server/app.js` (Fastify routes, auth, validation), `server/pricing.js` (tariffs, time bands, charges, area resolution), `server/orders.js` (legacy order state machine and allocation), `server/requests.js` (request reference and personal shopping request record), `shared/requests.js` (free-form text parser shared by browser and server), `server/db.js` (SQLite connection, password hashing, seeded start), `server/migrations.js` (versioned schema migrations 1–3), `server/sqlite.js` (transaction helper re-exported by `db.js`), `server/index.js` (entry point; `HOST` default `127.0.0.1`, `PORT` default `3000`).
+- **Frontend:** `src/main.jsx` (shell, auth modal, 7-second polling, My requests button), `src/Storefront.jsx` (personal shopping request homepage, structured item rows, location panel, My requests modal), `src/Map.jsx` (Leaflet pin picker, GPS, manual coordinates, zone editor), `src/Operations.jsx`, `src/OpsOrders.jsx`, `src/OpsSettings.jsx` (legacy admin and rider dashboards, unchanged in Milestone 1), `src/match.js` (unused legacy helper with existing test), `src/ui.jsx`. `src/Orders.jsx` (old menu checkout/history) was removed.
+- **Data model:** snapshot-oriented SQLite. `quotes` stores quote JSON plus a settings snapshot (including delivery-only `kind: 'request-quote'` rows); `orders` stores legacy order JSON with generated columns for `customerId`, `riderId`, `status`; `requests` stores shopping request JSON with generated columns for `customerId`, `riderId`, `status`, `reference`; `events` appends an immutable actor/action/snapshot audit row for every mutation (`request.create`, `request.cancel` added); `config` holds `settings`, `menu`, `zones`.
 - **Auth:** Argon2id via `node:crypto` (19 MiB, 2 passes, per-user salt), 256-bit random session tokens, HttpOnly `SameSite=Strict` cookies (24 h), origin check on mutating requests, rate limit (20/min) on register/login/staff creation.
-- **API surface:** `POST /api/register`, `POST /api/login`, `POST /api/logout`, `GET /api/state`, `POST /api/locate`, `POST /api/quotes`, `POST /api/orders`, `POST /api/orders/:id/:action` (`claim`, `arrive`, `cancel`, `purchase`, `approve`, `reject`, `deliver`, `wait`, `volume`, `confirm-wait`), admin-only `GET/POST /api/staff`, `PUT /api/settings`, `PUT /api/menu`, `GET/PUT /api/zones`, `GET /api/revenue`.
-- **Order lifecycle:** `open → claimed → arrived → (approval → arrived) → purchased → completed`, plus `cancelled`. Customer may cancel only `open`; admin may cancel `open`/`claimed`/`arrived`/`approval`; nothing can cancel `purchased`.
+- **API surface:** `POST /api/register`, `POST /api/login`, `POST /api/logout`, `GET /api/state`, `POST /api/locate`, `POST /api/request-quotes`, `POST /api/requests`, `POST /api/requests/:id/:action` (`cancel` only so far), plus legacy `POST /api/quotes`, `POST /api/orders`, `POST /api/orders/:id/:action` (`claim`, `arrive`, `cancel`, `purchase`, `approve`, `reject`, `deliver`, `wait`, `volume`, `confirm-wait`), admin-only `GET/POST /api/staff`, `PUT /api/settings`, `PUT /api/menu`, `GET/PUT /api/zones`, `GET /api/revenue`.
+- **Request lifecycle (Milestone 1):** `open → cancelled` (owner or admin while `open`). `claimed`, `approval`, `purchased`, `completed` are reserved for milestones 2–7. `GET /api/state` returns role-filtered `requests`; open requests shown to riders have contact details and pin removed.
+- **Legacy order lifecycle:** `open → claimed → arrived → (approval → arrived) → purchased → completed`, plus `cancelled`. Customer may cancel only `open`; admin may cancel `open`/`claimed`/`arrived`/`approval`; nothing can cancel `purchased`.
 - **Sample data:** 16 items across 3 shops (Bun & Co., Dough District, Kusina Trento), 12 sample photos, 17 imported polygons covering 18 of the 28 tariff names.
 
 ---
 
 ## 5. Feature status
 
+**Business-model update (Milestone 1):** the customer-facing catalog, search, cart and menu checkout described in the legacy bullet below are superseded and removed from the customer UI. The legacy order API and staff screens remain temporarily for historical pilot data and existing tests until milestones 8–9 retire them. New customer work goes into the `requests` workflow described in `docs/PERSONAL-SHOPPING.md`.
+
 ### 5.1 Completed and verified
 
-**Customer**
+**Customer — personal shopping request (Milestone 1, current UI)**
+- Customer registration and login (role escalation blocked; unknown fields stripped), logout with session revocation.
+- Homepage heading **“What would you like us to buy for you?”** with a free-form request textarea, auto-parsed editable item rows (quantity, item name) and per-item optional fields: preferred store/restaurant, brand, size, flavor, special instructions, acceptable alternative.
+- Server stores the original text verbatim in `request.text` and the structured rows in `request.items`; unknown forged fields such as prices/fees/totals are stripped; requests do not depend on the menu catalog.
+- Delivery location uses the existing Leaflet map, GPS, manual coordinates, address/notes and fail-closed area resolution; delivery fee uses the existing fixed-area day/night pricing and a 300-second quote (`POST /api/request-quotes`) locked into the request.
+- **Send Shopping Request** creates a `requests` record with reference `PB-YYYYMMDD-XXXX` inside a transaction, writes a `request.create` audit event, and returns idempotently for a repeated quote. One active request per customer is enforced by `one_active_request`.
+- **My requests** modal shows reference, status, original request text, structured items, instructions, delivery address and fee breakdown; customer or admin can cancel while `open`, which writes `request.cancel` and releases the active slot.
+- Guests and staff cannot use request endpoints; guests are prompted to sign in from the form. Open requests visible to riders in `/api/state` have contact details, pin and customer identity removed until assignment.
+
+**Legacy catalog/cart/checkout (API retained; removed from customer UI)**
 - Customer registration and login (role escalation blocked; unknown fields stripped), logout with session revocation.
 - Search-first ordering: multi-line and paste support (newlines converted to commas), leading quantities, plural normalisation, prefix matching against menu names/categories, per-shop groups ranked by coverage then lowest item price, unavailable/missing requests flagged.
 - Food item and quantity entry, cart per shop with active-shop selection for checkout, other shops' items kept in the bag.
@@ -194,6 +217,14 @@ Both existing databases (`data/pasa-buy.sqlite`: 2 users, 0 orders; QA `pilot.sq
 - Migration 1 (`baseline pilot schema`) creates all pilot tables and `one_active_cod` with `IF NOT EXISTS`, so fresh and legacy databases both adopt it. Migration 2 (`one active trip per rider`) adds `one_active_trip` after a preflight that refuses to upgrade while any rider holds two unfinished orders.
 - `schema_migrations` tracks execution with SHA-256 checksums. Edited applied migrations, unknown ids, non-contiguous history and invalid definitions are rejected before any change. Failed migrations roll back every statement and are not recorded; retrying after a fix works. Tested against legacy, current-schema and fresh databases, plus a live upgrade of both project databases.
 
+### Delivered in Milestone 1 (personal shopping request)
+
+- Added migration 3 (`personal shopping requests`) creating `requests` with generated `customerId`/`riderId`/`status`/`reference` columns and indexes `unique_request_reference`, `one_active_request`, `one_active_request_trip`, `requests_status`. Migrations 1–2 were not edited; migration tests now expect three applied migrations and check the new table/indexes.
+- Added `shared/requests.js` (`parseRequestText`, limits) and `server/requests.js` (`referenceFor`, `uniqueReference`, `createRequest`). Request snapshots keep `request` (original text, structured items, instructions) separate from `purchase` (null) and `approvals` (empty); `food` and `total` stay `null` until the rider's actual purchase; `fee`, `share`, `platform`, `riderPay` are locked from the delivery quote's settings snapshot.
+- Added `POST /api/request-quotes`, `POST /api/requests` and `POST /api/requests/:id/:action` (`cancel` only), role/ownership checks, five-minute expiry, zone revalidation, quote retry idempotency and `request.create`/`request.cancel` events. `GET /api/state` now includes `requests` filtered per role with rider redaction for open requests.
+- Replaced `src/Storefront.jsx` with the personal shopping request homepage and My requests dialog; updated `src/main.jsx` (My requests replaces cart); removed `src/Orders.jsx`; added request styles; updated `qa/browser.mjs` and `qa/customer.mjs` for the new flow. `qa/ops.mjs`, `qa/accounts.mjs`, legacy APIs and staff dashboards still pass unchanged.
+- Verification details and commit hashes are in `docs/handoffs/OPENCODE-HANDOFF.md` and section 2 above.
+
 ### Known issues / residual risks (not yet fixed)
 
 1. **Abandoned wait request.** If a rider completes delivery while a wait request is still pending, the admin can no longer confirm it (order is `completed`) and the fee is silently lost. The rider UI warns, but the server does not require resolution. Decide policy (resolve before handoff vs. void and record).
@@ -237,7 +268,7 @@ Both existing databases (`data/pasa-buy.sqlite`: 2 users, 0 orders; QA `pilot.sq
 ## 8. Database issues
 
 - **Migration system (resolved in Priority 1).** Schema changes go through `server/migrations.js` and are tracked in `schema_migrations` (see section 3). Future schema changes must append a numbered migration; never edit or delete a shipped migration.
-- **Snapshot-only model.** Orders, quotes and events are JSON blobs. It is simple and preserves history well, but there are no foreign-key/CHECK constraints (`PRAGMA foreign_keys` is not enabled), no relational line items or ledger, and every report scans and parses JSON in application code.
+- **Snapshot-only model.** Orders, requests, quotes and events are JSON blobs. It is simple and preserves history well, but there are no foreign-key/CHECK constraints (`PRAGMA foreign_keys` is not enabled), no relational line items or ledger, and every report scans and parses JSON in application code. Request snapshots reserve `purchase` and `approvals` for later milestones; `request.request` must stay immutable once the purchase flow is added.
 - **No snapshot version field** on stored order/quote JSON; readers currently tolerate missing properties. Add a schema version when the order shape next changes materially.
 - **Unbounded growth:** `events`, `sessions`, `quotes` are never pruned; `events` duplicates full snapshots (including PII).
 - **Single-writer SQLite** is appropriate for one local host; WAL + 5 s busy timeout are set. Not suitable for multiple app instances; the blueprint's target is managed PostgreSQL + PostGIS with migrations and background jobs.
@@ -290,27 +321,24 @@ Everything else in the Codex summary (customer flow, rider flow, pricing engine,
 
 ---
 
-## 12. Prioritised roadmap
+## 12. Revised roadmap — personal shopping platform
 
-Priority order favours transaction accuracy, security of money/data, and closing the claimed-but-missing admin controls before larger new surfaces.
+The business owner changed the priority: personal shopping and rider purchasing is now the primary requirement. The old catalog-oriented roadmap (including Priority 2 admin config concurrency checks, better catalogue/matching, merchant/kitchen roles) is superseded. Full architecture, data-model notes, proposed future migrations and open owner decisions are in **[docs/PERSONAL-SHOPPING.md](PERSONAL-SHOPPING.md)**.
 
-| # | Increment | Why | Acceptance criteria |
-|---|---|---|---|
-| 0 | ✅ **Baseline + one active delivery per rider** | **Done** (`5076255`, `ab07243`) | Git baseline, `one_active_trip` index, API 409, new test, README updated |
-| 1 | ✅ **Versioned DB migrations + safe index upgrade** | **Done** (`feat(db): introduce versioned migration framework`) | `schema_migrations` table, checksummed migrations, per-migration transaction and rollback, preflight conflict error, legacy/adoption/fresh upgrade tests, backup and recovery runbook |
-| 2 | ▶ **Server-side concurrency checks for admin config** — next | Prevents silent fee/menu/zone overwrites and price mistakes | `version`/`updatedAt` on settings, menu and zones; `PUT` requires matching version and returns `409` on stale writes; UI resyncs; tests for concurrent edits |
-| 3 | **Order history fidelity + printable receipt** | Preserve original quote lines and approval trail for customers, riders and disputes | Store quoted unit prices separately from actual purchase prices; expose order events/timeline to owner, assigned rider and admin; printable HTML receipt; tests |
-| 4 | **Account management & suspension** | Claimed admin features and security (revocation) | Admin can list/search customers and riders, suspend/reactivate, revoke sessions; suspended users cannot log in and existing sessions are invalid; audit events; UI and API tests |
-| 5 | **Server-side revenue reporting** | Correctness at scale and single source of truth | `GET /api/revenue?from=&to=` with PHT date filtering, aggregation, completed-only rule, pagination for order history; tests with boundary dates; UI uses API |
-| 6 | **Security hardening** | Required before any non-local/LAN or real-data use | `TRUST_PROXY` config, Secure cookies behind proxy, security headers/CSP, additional rate limits, `/api/health`, session cleanup, failed-login audit; tests |
-| 7 | **Saved addresses & server-persisted list** | Closes customer gaps and makes ordering resilient across devices | Authenticated address book CRUD; list/cart persisted server-side and merged on sign-in; tests |
-| 8 | **Better catalogue & matching** | Core product promise — mixed-list coverage | Server-side match endpoint; aliases/synonyms, variants/options, stock and availability reasons, preparation windows; tests with local terms |
-| 9 | **Zone completeness & dispatcher review** | Real service coverage | Polygons for the 10 missing tariffs, multiple shapes per tariff, remote sub-areas, verified Cuevas split; pin review queue with reason and audit |
-| 10 | **Purchase evidence & rider ledger** | Cash accountability | Receipt photo upload with private storage; purchase lines linked to order lines; rider advance/remittance ledger; failed-delivery exception flow with admin resolution |
-| 11 | **Merchant/kitchen roles & dispatch** | Blueprint pilot scope | Branch records, staff logins, accept/reject with timers, ready status, dispatcher reassignment before purchase, notifications/outbox |
-| 12 | **Finance & payouts; online payments** | Later release | Commission terms, journal, remittances, payout batches; hosted payment gateway with webhook verification and refunds |
+| Milestone | Increment | Status / next acceptance criteria |
+|---|---|---|
+| 0 | ✅ Baseline, one active trip per rider, versioned migrations | Done (`5076255`, `ab07243`, `a8afc28`) |
+| **1** | ✅ **Customer shopping request** (homepage redesign + structured request records + preserved original instructions) | **Done in this increment** — migration 3, `POST /api/request-quotes`, `POST /api/requests`, cancel action, new homepage and My requests UI, 5 new tests, QA updated, roadmap and handoff refreshed |
+| **2** | ▶ **Rider assignment and request acceptance** — next | Rider dashboard for requests; rider sees reference, items, instructions, destination, est. delivery fee, date/time; accept/reject; contact/pin visible only after assignment; one active delivery per rider via `one_active_request_trip`; events; UI + tests + QA |
+| **3** | **Private, order-specific messaging** | Migration 4 for messages/attachments; customer, assigned rider and authorised admin only; text + validated private image uploads; polling notifications; tests |
+| **4** | **Customer approval for unavailable items, substitutions and price changes** | Rider asks before substitutions or material price changes; proposal IDs; explicit approval required before purchase where applicable; audit + UI + tests |
+| **5** | **Actual purchase recording and receipt image uploads** | Rider records actual items, quantities, unit prices, line totals, food subtotal, unavailable items, approved substitutions, receipt reference + photo and optional item photos; separate from original request; private storage; tests |
+| **6** | **Customer verification of actual purchased items** | Itemised actual purchase summary; customer can contact rider, report an issue and verify the purchase; audit + UI + tests |
+| **7** | **Final cash collection, change and reconciliation** | Final total = actual food + delivery fee + extras; cash received/change; completion; separate food reimbursement, delivery fee, extras, platform share, rider payout, cash; completed-only revenue includes requests; tests |
+| **8** | **Admin dashboard for request and purchasing workflow** | Requests queue/monitoring, full evidence, messaging oversight, disputes, customer/rider management, financial summary/export; retire or separate legacy menu/order screens; UI + tests + QA |
+| **9** | **Comprehensive audit trails for financial and order-status changes** | Standard event taxonomy for requests, approvals, purchases, evidence, messages, cash/change, adjustments and cancellations; append-only; authorised timeline view; retention/redaction; tests |
 
-Out of pilot scope for now: grouped multi-branch checkout, shared-ride multi-pickup customer flow, public reviews/coupons/loyalty, native rider app.
+Out of pilot scope for now: restaurant catalog/menu ordering UI, conventional cart checkout, online payment gateway, native rider app, reviews/coupons/loyalty.
 
 ---
 
@@ -321,4 +349,6 @@ Out of pilot scope for now: grouped multi-branch checkout, shared-ride multi-pic
 - Schema changes go through `server/migrations.js` only: append a new numbered migration, never edit/reorder/delete a shipped one, add upgrade tests, and document the change. Take a backup before upgrading a real database (`docs/BACKUP-AND-RECOVERY.md`).
 - Never commit `data/`, `.superpowers/`, `backups/`, `.env*` or `dist/`; update this document, `README.md` and `docs/handoffs/OPENCODE-HANDOFF.md` whenever a rule, schema object or limitation changes.
 - The QA scripts intentionally create test buyers and orders only in their own databases; keep the live `data/pasa-buy.sqlite` free of test data.
+- Personal shopping rules: never require a restaurant selection or menu prices from the customer; preserve `request.text` verbatim and keep `request.request` immutable; `food` and `total` come only from the rider's recorded actual purchase; never allow unapproved substitutions; keep food reimbursement separate from platform revenue; keep every order conversation private to its participants and authorised admins.
+- New customer features go on the `requests` workflow, not the legacy catalog/cart/order endpoints. Legacy endpoints and staff screens stay only until milestones 2–8 replace them, and must keep their existing tests passing until then.
 - There is no public deployment; do not treat the pilot as production-ready until the requirements in section 10 are met.

@@ -5,10 +5,8 @@ import {
   MapPin,
   ChevronDown,
   UserRound,
-  ReceiptText,
+  ClipboardList,
   LogOut,
-  ShoppingBag,
-  Store,
   Bike,
   ShieldCheck,
 } from 'lucide-react'
@@ -118,8 +116,7 @@ function App() {
     [auth, setAuth] = useState(false),
     [error, setError] = useState(''),
     [sheet, open] = useState(''),
-    [loc, setLoc] = useState(null),
-    [count, setCount] = useState(0)
+    [loc, setLoc] = useState(null)
   const seq = useRef(0)
   async function refresh() {
     const id = ++seq.current
@@ -170,11 +167,11 @@ function App() {
             {shop && (
               <button
                 className="ordersbtn"
-                onClick={() => (user ? open('history') : setAuth(true))}
-                aria-label="My orders"
+                onClick={() => (user ? open('requests') : setAuth(true))}
+                aria-label="My requests"
               >
-                <ReceiptText size={19} />
-                <span>My orders</span>
+                <ClipboardList size={19} />
+                <span>My requests</span>
               </button>
             )}
             {user ? (
@@ -193,12 +190,6 @@ function App() {
                 Log in
               </button>
             )}
-            {shop && (
-              <button className="cartIcon" aria-label="View order" onClick={() => open('cart')}>
-                <ShoppingBag size={20} />
-                {count > 0 && <b>{count}</b>}
-              </button>
-            )}
           </div>
         </div>
       </header>
@@ -207,7 +198,7 @@ function App() {
         {!state ? (
           <p>Loading PasaBuy…</p>
         ) : shop ? (
-          <Storefront {...{ state, refresh, open, sheet, loc, setLoc, setAuth, setCount }} />
+          <Storefront {...{ state, refresh, open, sheet, loc, setLoc, setAuth }} />
         ) : (
           <Suspense fallback={<p>Opening dashboard…</p>}>
             <Operations state={state} refresh={refresh} />

@@ -9,6 +9,8 @@ import { z } from 'zod';
 import { defaults, resolveArea, quote, isValidQuote, validateSettings } from './pricing.js';
 import { openDatabase, passwordHash, transaction } from './db.js';
 import { createOrder, transition, subtotal, price, requireCondition as check } from './orders.js';
+import { createRequest, uniqueReference } from './requests.js';
+import { parseRequestText, requestLimits } from '../shared/requests.js';
 import boundaries from './areas.json' with { type: 'json' };
 
 const local = file => fileURLToPath(new URL('../' + file, import.meta.url));
@@ -28,6 +30,27 @@ const menu = z.array(z.object({
 const basket = z.object({
   items: z.array(z.object({ id: string(80), qty: z.int().min(1).max(99) })).min(1).max(100),
   area, pin, phone, address: string(300), notes: z.string().trim().max(500).default(''),
+});
+const requestItem = z.object({
+  name: string(requestLimits.name),
+  qty: z.int().min(1).max(requestLimits.qty),
+  store: z.string().trim().max(requestLimits.store).default(''),
+  brand: z.string().trim().max(requestLimits.detail).default(''),
+  size: z.string().trim().max(requestLimits.detail).default(''),
+  flavor: z.string().trim().max(requestLimits.detail).default(''),
+  instructions: z.string().trim().max(requestLimits.note).default(''),
+  alternatives: z.string().trim().max(requestLimits.note).default(''),
+});
+const requestQuote = z.object({
+  pin, area, phone, address: string(300), notes: z.string().trim().max(500).default(''),
+});
+const shoppingRequest = z.object({
+  quoteId: string(80),
+  requestText: z.string().max(requestLimits.text).default(''),
+  items: z.array(requestItem).min(1).max(requestLimits.items).optional(),
+  instructions: z.string().trim().max(requestLimits.instructions).optional(),
+}).refine(input => input.requestText.trim().length > 0 || input.items?.length, {
+  message: 'Describe what you would like us to buy.', path: ['requestText'],
 });
 
 function simpleRing(points) {
@@ -178,6 +201,59 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   app.put('/api/menu', admin, async req => persist('menu', unique(menu.parse(req.body?.items)), req.user));
   app.get('/api/zones', admin, async () => ({ zones: config('zones') }));
   app.put('/api/zones', admin, async req => persist('zones', zones.parse(req.body?.zones), req.user));
+  app.post('/api/request-quotes', customer, async ({ user, body }) => {
+    const input = requestQuote.parse(body);
+    check(candidates(input.pin, config('zones')).includes(input.area), 'Confirm a supported destination.', 400);
+    const settings = config('settings');
+    const amounts = quote({ area: input.area, food: 0 }, settings, now());
+    const q = { ...input, ...amounts, id: randomUUID(), kind: 'request-quote' };
+    db.prepare('INSERT INTO quotes VALUES (?, ?, ?, ?)').run(q.id, user.id, JSON.stringify(q), JSON.stringify(settings));
+    return q;
+  });
+  app.post('/api/requests', customer, async ({ user, body }) => transaction(db, () => {
+    const input = shoppingRequest.parse(body);
+    const row = db.prepare('SELECT * FROM quotes WHERE id=? AND customerId=?').get(input.quoteId, user.id);
+    check(row, 'Delivery quote not found.', 404);
+    const retry = db.prepare('SELECT snapshot FROM requests WHERE quoteId=?').get(input.quoteId);
+    if (retry) return JSON.parse(retry.snapshot);
+    const q = JSON.parse(row.snapshot);
+    const at = now();
+    check(q.kind === 'request-quote', 'Request a fresh delivery quote.', 409);
+    check(isValidQuote(q, at), 'Quote expired. Request a new quote.', 409);
+    check(candidates(q.pin, config('zones')).includes(q.area), 'Delivery zone changed. Check your pin.', 409);
+    const parsed = parseRequestText(input.requestText);
+    const items = input.items?.length ? input.items : parsed.items.map(item => ({
+      name: item.name, qty: item.qty, store: '', brand: '', size: '', flavor: '',
+      instructions: '', alternatives: '',
+    }));
+    check(items.length > 0, 'List at least one item you want us to buy.', 400);
+    const request = createRequest({
+      quote: q, settings: JSON.parse(row.settings), user,
+      requestText: input.requestText, items,
+      instructions: input.instructions ?? parsed.instructions,
+      reference: uniqueReference(db, at), now: at,
+    });
+    const result = db.prepare('INSERT INTO requests(id, quoteId, snapshot) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+      .run(request.id, input.quoteId, JSON.stringify(request));
+    check(result.changes, 'Finish or cancel your current request first.', 409);
+    record(user, 'request.create', request);
+    return request;
+  }));
+  app.post('/api/requests/:id/:action', auth(), async ({ user, params }) => transaction(db, () => {
+    const row = db.prepare('SELECT snapshot FROM requests WHERE id=?').get(params.id);
+    check(row, 'Shopping request not found.', 404);
+    const request = JSON.parse(row.snapshot);
+    check(params.action === 'cancel', 'Unknown request action.', 404);
+    check(user.id === request.customerId || user.role === 'admin', 'Access denied.', 403);
+    check(request.status === 'open', 'This request can no longer be cancelled.', 409);
+    request.status = 'cancelled';
+    request.cancelledAt = now();
+    request.cancelledBy = user.id;
+    request.cancelledByRole = user.role;
+    db.prepare('UPDATE requests SET snapshot=? WHERE id=?').run(JSON.stringify(request), request.id);
+    record(user, 'request.cancel', request);
+    return request;
+  }));
 
   function visibleOrders(user) {
     if (!user) return [];
@@ -193,8 +269,23 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       return order;
     });
   }
+  function visibleRequests(user) {
+    if (!user) return [];
+    const where = user.role === 'admin' ? '' : user.role === 'rider'
+      ? "WHERE status='open' OR riderId=?" : 'WHERE customerId=?';
+    const rows = db.prepare('SELECT snapshot FROM requests ' + where + ' ORDER BY rowid DESC')
+      .all(...(where ? [user.id] : []));
+    return rows.map(row => {
+      const request = JSON.parse(row.snapshot);
+      if (user.role === 'rider' && request.status === 'open') {
+        for (const key of ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId']) delete request[key];
+      }
+      return request;
+    });
+  }
   app.get('/api/state', async ({ user }) => ({
-    user, menu: config('menu'), settings: config('settings'), orders: visibleOrders(user), serverTime: now(),
+    user, menu: config('menu'), settings: config('settings'), orders: visibleOrders(user),
+    requests: visibleRequests(user), serverTime: now(),
   }));
   app.get('/api/revenue', admin, async () => {
     const totals = { food: 0, fee: 0, total: 0, platform: 0, riderPay: 0 };
