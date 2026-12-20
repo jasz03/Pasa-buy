@@ -175,6 +175,49 @@ test('quotes expire at five minutes and retries after a cutoff consume only one 
   assert.equal((await buyer('/orders', { quoteId: q.id })).base, 6000);
 });
 
+test('a rider can hold only one active delivery at a time', async t => {
+  const { buyer, admin, login, client, account, restart } = await setup(t);
+  const other = client();
+  await other('/register', { ...account, email: 'other@buyer.test' });
+  const third = client();
+  await third('/register', { ...account, email: 'third@buyer.test' });
+  const rider = await login('rider');
+  const secondRider = { name: 'Kai', email: 'kai@riders.test', password: randomUUID() };
+  await admin('/staff', secondRider);
+  const rival = client();
+  await rival('/login', { ...secondRider, role: 'rider' });
+  const place = async who => who('/orders', { quoteId: (await who('/quotes', basket)).id });
+  const path = order => '/orders/' + order.id + '/';
+  const first = await place(buyer);
+  const second = await place(other);
+
+  await rider(path(first) + 'claim', {});
+  const blocked = await rider(path(second) + 'claim', {}, 409);
+  assert.match(blocked.error, /current delivery/i);
+  await rival(path(second) + 'claim', {});
+  await restart();
+  const thirdOrder = await place(third);
+  const blockedAfterRestart = await rival(path(thirdOrder) + 'claim', {}, 409);
+  assert.match(blockedAfterRestart.error, /current delivery/i);
+
+  // Admin cancelling a claimed order releases that rider's active-trip slot.
+  await admin(path(second) + 'cancel', {});
+  await rival(path(thirdOrder) + 'claim', {});
+  await admin(path(first) + 'cancel', {});
+  const fourth = await place(buyer);
+  await rider(path(fourth) + 'claim', {});
+  await rider(path(fourth) + 'arrive', {});
+  await rider(path(fourth) + 'purchase', { prices: [9000, 5000], receipt: 'R-1' });
+  const delivered = await rider(path(fourth) + 'deliver', { cash: 30000 });
+  assert.equal(delivered.status, 'completed');
+
+  // Completing a delivery frees the rider to claim another open order.
+  const fifth = await place(buyer);
+  await rider(path(fifth) + 'claim', {});
+  // A cancelled order itself stays closed.
+  await rider(path(second) + 'claim', {}, 409);
+});
+
 test('only the assigned rider can purchase and settle, with verified adjustments and food approvals', async t => {
   const { buyer, admin, login, client, advance, restart } = await setup(t);
   const rider = await login('rider');

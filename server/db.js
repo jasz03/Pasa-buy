@@ -54,6 +54,8 @@ export async function openDatabase(path) {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS one_active_cod ON orders(customerId)
       WHERE status NOT IN ('completed', 'cancelled');
+    CREATE UNIQUE INDEX IF NOT EXISTS one_active_trip ON orders(riderId)
+      WHERE riderId IS NOT NULL AND status NOT IN ('completed', 'cancelled');
     CREATE TABLE IF NOT EXISTS events(
       id INTEGER PRIMARY KEY, actor TEXT NOT NULL REFERENCES users(id), at INTEGER NOT NULL,
       action TEXT NOT NULL, snapshot TEXT NOT NULL

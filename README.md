@@ -29,7 +29,7 @@ On the phone open `http://<computer-LAN-IPv4>:3000`. The computer must remain on
 
 1. **Admin** — review sample dishes and change availability, shop names and prices in Menu. In Fees, inspect the 28 tariffs and six charge definitions, weather switch, remote areas, Manila cutoff times and platform share. Save changes before generating a new quote. Set up named rider accounts in Riders.
 2. **Customer** — search for “2 chicken burgers, 1 iced coffee”, compare each kitchen's coverage and add items. The bag keeps other shops' items for later. Choose a single shop for checkout. Tap the address control and place a pin near Trento Poblacion. Manual coordinates for testing are 8.0445, 126.0630. Enter a precise street address and optional directions. Confirm the pin, sign in and request an itemized quote. The server locks it for 300 seconds. Place the order once. A second COD order can be submitted only after the current order completes or closes.
-3. **Rider** — claim the job. The full contact and pin become available after assignment. Use Directions to navigate. Mark arrival, review quantities and check the actual bill. Request customer approval before paying for an increase. Record the actual unit prices and merchant receipt reference after paying from personal cash. Report an eligible wait once after more than 30 minutes. An admin must confirm it. Big Volume requires an explicit mark.
+3. **Rider** — claim the job. A rider can hold one active delivery at a time; complete or cancel it before claiming another. The full contact and pin become available after assignment. Use Directions to navigate. Mark arrival, review quantities and check the actual bill. Request customer approval before paying for an increase. Record the actual unit prices and merchant receipt reference after paying from personal cash. Report an eligible wait once after more than 30 minutes. An admin must confirm it. Big Volume requires an explicit mark.
 4. **Customer** — review status and any price change in My orders. The app refreshes about every seven seconds. Pay the actual food bill plus applicable delivery charges at handoff.
 5. **Rider** — enter the cash received, check change and complete delivery. The customer can save the itemized receipt. The rider can see earnings and outstanding advances.
 6. **Admin** — filter completed orders by Philippine calendar date, inspect individual receipts and export CSV. Active and cancelled orders do not contribute to recognized totals.
@@ -52,6 +52,10 @@ Map tiles use [OpenStreetMap contributors](https://www.openstreetmap.org/copyrig
 - Agree on a platform share, allocation of extras, dispute handling and recovery of money already advanced when a customer cannot pay. This version records a receipt reference and purchase details. It does not independently verify a merchant bill or resolve a failed delivery after purchase. Decline or escalate unsafe jobs outside the pilot.
 - Review HTTPS, identity verification, privileged MFA, recovery and credential rotation, retention and backups before using real customer data. Isolate SQLite and staff credentials. Back up SQLite consistently including active WAL data. Move to managed PostgreSQL/PostGIS with migrations and background jobs for multiple service instances.
 - Real reporting starts empty. Only the QA scripts create test buyers and test orders, in separate databases. Seed menu edits in server/menu.json only apply to new databases. Use admin settings for ongoing operations.
+
+## Project status
+
+See [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md) for the takeover review, verification results, gaps against the blueprint and the development roadmap.
 
 ## Checks
 

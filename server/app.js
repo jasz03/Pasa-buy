@@ -242,6 +242,11 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     const row = db.prepare('SELECT o.snapshot, q.settings FROM orders o JOIN quotes q ON o.quoteId=q.id WHERE o.id=?')
       .get(params.id);
     check(row, 'Order not found.', 404);
+    if (params.action === 'claim') {
+      const busy = db.prepare("SELECT 1 FROM orders WHERE riderId=? AND status NOT IN ('completed', 'cancelled') LIMIT 1")
+        .get(user.id);
+      check(!busy, 'Finish your current delivery before claiming another order.', 409);
+    }
     const order = transition(JSON.parse(row.snapshot), params.action, body, user, JSON.parse(row.settings), now());
     db.prepare('UPDATE orders SET snapshot=? WHERE id=?').run(JSON.stringify(order), order.id);
     record(user, params.action, order);
