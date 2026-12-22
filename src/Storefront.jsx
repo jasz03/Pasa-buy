@@ -179,7 +179,9 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
     async function check() {
       try {
         const { estimate } = await api('locate', { ...loc.pin, area: loc.area })
-        if (current) setLoc(estimate ? { ...loc, estimate } : null)
+        if (!current) return
+        setLoc(estimate ? { ...loc, estimate } : null)
+        if (!estimate) fail('We can no longer confirm the delivery area for your pin. Please set it again.')
       } catch {
         /* A fresh server quote is always required when sending the request. */
       }
@@ -254,6 +256,13 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
         notes: loc.notes || '',
         phone: phone.trim() || user.phone,
       })
+      // The customer must see the exact fee before sending, for example after the 6 PM night rate starts.
+      if (quote.fee !== loc.estimate.fee) {
+        setLoc({ ...loc, estimate: quote })
+        return fail(
+          'The delivery fee is now ' + money(quote.fee) + ' (' + quote.band + ' rate). Check it, then send again.'
+        )
+      }
       const created = await api('requests', {
         quoteId: quote.id,
         requestText,
@@ -504,17 +513,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
               <div className="locationSummary stack">
                 <b>{loc.address}</b>
                 {loc.notes && <p>{loc.notes}</p>}
-                <div className="row locationFee">
-                  <span>
-                    {loc.area} · {loc.estimate.band} rate
-                  </span>
-                  <strong>{money(loc.estimate.fee)}</strong>
-                </div>
-                {(loc.estimate.extras ?? []).length > 0 && (
-                  <small>
-                    {loc.estimate.extras.map((x) => x.label + ' ' + money(x.amount)).join(' · ')}
-                  </small>
-                )}
+                <FeeLines request={loc.estimate} total={loc.estimate.fee} totalLabel="Delivery fee" />
                 <button type="button" className="soft" onClick={() => open('location')}>
                   Change delivery location
                 </button>

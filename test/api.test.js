@@ -130,11 +130,11 @@ test('pin controls tariff, with explicit Cuevas selection and priority for uniqu
   assert.equal((await guest('/locate', pin)).estimate.base, 7000);
   await buyer('/quotes', basket, 400);
   await admin('/zones', { zones: [...zones, { area: 'Algon', points }] });
-  assert.deepEqual(await guest('/locate', pin), { areas: [], estimate: null });
+  assert.deepEqual(await guest('/locate', pin), { areas: [], overlap: true, estimate: null });
   await buyer('/quotes', { ...basket, area: 'Algon' }, 400);
   const overlap = points.map(p => ({ ...p, lat: p.lat + 0.001 }));
   await admin('/zones', { zones: [...zones, { area: 'Isdaon', points: overlap }] });
-  assert.deepEqual(await guest('/locate', pin), { areas: [], estimate: null });
+  assert.deepEqual(await guest('/locate', pin), { areas: [], overlap: true, estimate: null });
   await buyer('/quotes', { ...basket, area: 'Isdaon' }, 400);
 });
 

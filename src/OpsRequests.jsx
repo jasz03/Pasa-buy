@@ -343,6 +343,9 @@ function RequestTicket({ request: r, user, refresh }) {
           {r.status === 'open' ? 'Estimated delivery fee' : 'Delivery fee'} <b>{money(r.fee)}</b>
         </span>
       </div>
+      <small>
+        Rider keeps {money(r.riderPay)} · Remits {money(r.platform)} ({r.share}% of delivery)
+      </small>
       {admin && <b>{r.riderName || 'No rider yet'}</b>}
       {r.pin && (
         <div className="ops-contact">

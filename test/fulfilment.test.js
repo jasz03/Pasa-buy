@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { buildApp } from '../server/app.js';
-import { defaults } from '../server/pricing.js';
 import { parseRequestText } from '../shared/requests.js';
 
 const delivery = {
@@ -165,29 +164,30 @@ test('an unreachable customer reopens the request without exposing the earlier c
 
 test('completed bookings reconcile once, with shortages explained and carried', async t => {
   const { admin, rider, rider2, buyer, send, act, restart } = await setup(t);
-  await admin('/settings', { ...defaults, share: 20 }, 200, 'PUT');
+  // Owner's example: ₱420 food + ₱45 fee. Collect ₱465, keep ₱420 + ₱33.75, remit ₱11.25.
+  const order = { items: [{ ...list.items[0], price: 18000 }, list.items[1]] };
   const finish = async () => {
     const r = await send(buyer);
     await act(rider, r, 'accept');
-    const { proposal } = await act(rider, r, 'propose', list);
+    const { proposal } = await act(rider, r, 'propose', order);
     await act(buyer, r, 'approve', { proposalId: proposal.id });
-    await act(rider, r, 'purchase', { prices: [9000, 6000], receipt: 'OR-1', photo });
-    await act(rider, r, 'deliver', { cash: 28499 }, 400);
-    const done = await act(rider, r, 'deliver', { cash: 30000 });
+    await act(rider, r, 'purchase', { prices: [18000, 6000], receipt: 'OR-1', photo });
+    await act(rider, r, 'deliver', { cash: 46499 }, 400);
+    const done = await act(rider, r, 'deliver', { cash: 48000 });
     assert.equal(done.change, 1500);
-    await act(rider, r, 'deliver', { cash: 30000 }, 409);
+    await act(rider, r, 'deliver', { cash: 48000 }, 409);
     return done;
   };
   const a = await finish(), b = await finish();
-  assert.deepEqual(await admin('/revenue'), { food: 48000, fee: 9000, total: 57000, platform: 1800, riderPay: 7200, count: 2 });
+  assert.deepEqual(await admin('/revenue'), { food: 84000, fee: 9000, total: 93000, platform: 2250, riderPay: 6750, count: 2 });
   const remit = (body, status = 200, call = admin) => call('/remittances', { riderId: rider.user.id, requestIds: [], received: 0, ...body }, status);
-  await remit({ requestIds: [a.id], received: 900 }, 403, rider);
+  await remit({ requestIds: [a.id], received: 1125 }, 403, rider);
   await buyer('/remittances', undefined, 403);
   await remit({}, 400);
-  await remit({ requestIds: [a.id], received: 800 }, 400);
-  const saved = await remit({ requestIds: [a.id], received: 800, note: 'Short by 1 peso' });
-  assert.equal(saved.due, 900);
-  await remit({ requestIds: [a.id, b.id], received: 1800 }, 409);
+  await remit({ requestIds: [a.id], received: 1025 }, 400);
+  const saved = await remit({ requestIds: [a.id], received: 1025, note: 'Short by 1 peso' });
+  assert.equal(saved.due, 1125);
+  await remit({ requestIds: [a.id, b.id], received: 2250 }, 409);
   await remit({ received: 100, note: 'Shortage paid' });
   await restart();
   const mine = await rider('/remittances');
@@ -195,7 +195,7 @@ test('completed bookings reconcile once, with shortages explained and carried', 
   assert.equal(mine.bookings.find(x => x.id === b.id).remittanceId, null);
   assert.deepEqual(mine.bookings[0], {
     id: b.id, reference: b.reference, riderId: rider.user.id, riderName: 'Pilot Rider', completedAt: b.completedAt,
-    collected: 28500, food: 24000, riderPay: 3600, due: 900, remittanceId: null,
+    collected: 46500, food: 42000, riderPay: 3375, due: 1125, remittanceId: null,
   });
   assert.equal(mine.remittances.reduce((sum, m) => sum + m.received - m.due, 0), 0);
   assert.deepEqual(await rider2('/remittances'), { bookings: [], remittances: [] });

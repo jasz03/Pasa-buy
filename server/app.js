@@ -77,7 +77,8 @@ function simpleRing(points) {
   return true;
 }
 
-function candidates(point, custom) {
+// Areas the pin may be priced as. Overlapping boundaries never get a price.
+function locate(point, custom) {
   const features = custom.map(({ area, points }) => {
     const ring = points.map(({ lat, lng }) => [lng, lat]);
     return { type: 'Feature', properties: { areas: [area] },
@@ -85,11 +86,13 @@ function candidates(point, custom) {
   });
   // resolveArea deduplicates tariffs. Count individual custom boundaries first.
   const matches = features.flatMap(feature => resolveArea(point, { features: [feature] }));
-  if (matches.length) return matches.length === 1 ? matches : [];
+  if (matches.length) return matches.length === 1 ? { areas: matches } : { areas: [], overlap: true };
   const areas = resolveArea(point, boundaries);
-  if (areas.length === 2 && areas.includes('Crossing Cuevas') && areas.includes('Centro Cuevas')) return areas;
-  return areas.length === 1 ? areas : [];
+  if (areas.length === 2 && areas.includes('Crossing Cuevas') && areas.includes('Centro Cuevas')) return { areas };
+  return areas.length > 1 ? { areas: [], overlap: true } : { areas };
 }
+
+const candidates = (point, custom) => locate(point, custom).areas;
 
 function unique(items) {
   check(new Set(items.map(i => i.id)).size === items.length, 'Duplicate menu entries.', 400);
@@ -370,9 +373,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     return { ...totals, count: rows.length };
   });
   app.post('/api/locate', async ({ body }) => {
-    const areas = candidates(body, config('zones'));
+    const found = locate(body, config('zones'));
+    const { areas } = found;
     const area = areas.includes(body?.area) ? body.area : areas.length === 1 ? areas[0] : null;
-    return { areas, estimate: area ? quote({ area, food: 0 }, config('settings'), now()) : null };
+    return { ...found, estimate: area ? quote({ area, food: 0 }, config('settings'), now()) : null };
   });
   app.post('/api/quotes', customer, async ({ user, body }) => {
     const input = basket.parse(body);

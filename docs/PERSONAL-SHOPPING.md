@@ -73,9 +73,9 @@ The snapshot is the source of truth, matching the existing snapshot-oriented sty
   "base": 4500,
   "extras": [],
   "fee": 4500,
-  "share": 0,
-  "platform": 0,
-  "riderPay": 4500,
+  "share": 25,
+  "platform": 1125,
+  "riderPay": 3375,
   "food": null,
   "total": null,
   "request": {
@@ -174,6 +174,8 @@ Decisions made during implementation:
 
 Migration 4 adds `request_messages`, `request_receipts` (JPEG stored in the database, so backups include it), `remittances` and `remittance_items`.
 
+Migration 5 sets the share to 25% in the live settings once. `POST /api/locate` adds `overlap: true` when boundaries conflict. If the locked quote differs from the fee on screen, the customer sees the new fee and must send again.
+
 Endpoints: `GET/POST /api/requests/:id/messages`, `GET /api/requests/:id/receipt`, `GET /api/remittances` (admin: all, rider: own), `POST /api/remittances` (admin).
 
 **Remittance:** due per booking = the platform share of the delivery fee, because food repays the rider and the rest is rider pay. Rider balance = total due − total received. Legacy orders are not included.
@@ -222,7 +224,7 @@ Migrations 1–3 must never be edited or reordered. All new schema changes must 
 
 Do not invent rules for these. Record them as open questions until the owner decides:
 
-1. Platform share remains **0%** by default. Confirm the percentage and how the six additional charges (rain, separate store/shop, big volume, long waiting time, online payment above ₱1,000, remote/rough roads) are allocated between platform and rider.
+1. **Decided 22 December 2026:** the platform share is 25% of the delivery fee including extra charges; riders keep 75%. It applies to new bookings only. Still open: pins outside coverage or close to an area edge ([DELIVERY-AREAS.md](DELIVERY-AREAS.md)).
 2. Policy when a customer cannot pay on delivery or refuses the purchase after the rider already paid with personal funds.
 3. Cancellation rules after rider assignment and after purchase. Interim rule: only an admin can cancel after acceptance, with a reason, and nobody can cancel after purchase.
 4. Whether same-price or lower-price purchases still require customer approval, or only substitutions and material increases.

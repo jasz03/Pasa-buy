@@ -20,7 +20,7 @@ const labels = {
 };
 
 export const defaults = {
-  rates, dayStart: '06:00', nightStart: '18:00', rain: false, remote: [], share: 0,
+  rates, dayStart: '06:00', nightStart: '18:00', rain: false, remote: [], share: 25,
   charges: {
     rain: { enabled: true, amount: 1500 }, store: { enabled: true, amount: 1500 },
     volume: { enabled: true, amount: 2000 }, wait: { enabled: true, amount: 1500 },

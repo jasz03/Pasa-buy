@@ -114,6 +114,12 @@ export const migrations = [
       );
     `,
   },
+  {
+    id: 5,
+    name: 'platform share 25 percent',
+    // New quotes only: existing quotes and bookings keep the share in their own snapshot.
+    sql: `UPDATE config SET value=json_set(value, '$.share', 25) WHERE key='settings';`,
+  },
 ];
 
 function fingerprint(migration) {

@@ -1210,15 +1210,6 @@ details[open] > summary {
 .locationSummary {
   gap: 10px;
 }
-.locationFee {
-  background: #f5f8f5;
-  border-radius: 11px;
-  padding: 10px 12px;
-}
-.locationFee strong {
-  color: var(--green);
-  font-size: 18px;
-}
 .howPanel ol {
   margin: 0;
   padding-left: 19px;

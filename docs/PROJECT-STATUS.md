@@ -5,7 +5,7 @@
 
 ---
 
-> **Update, 22 December 2026:** the full request journey through remittance is implemented (migration 4). [PERSONAL-SHOPPING.md](PERSONAL-SHOPPING.md) sections 2.7 and 3 are the current status and replace sections 5 and 12 below. Verified: 36/36 tests, build, and five browser QA scripts including `qa/requests.mjs`. Corrections: proxy support now exists through `TRUST_PROXY` (section 7, item 1), and SQLite foreign keys are on by default in `node:sqlite` (section 8). The rest of this file is the 20 December review.
+> **Update, 22 December 2026:** the full request journey through remittance is implemented (migration 4), and the platform share is 25% (migration 5). [PERSONAL-SHOPPING.md](PERSONAL-SHOPPING.md) sections 2.7 and 3 are the current status and replace sections 5 and 12 below. Verified: 41/41 tests, build, and six browser QA scripts including `qa/requests.mjs` and `qa/pins.mjs`. Corrections: proxy support now exists through `TRUST_PROXY` (section 7, item 1), and SQLite foreign keys are on by default in `node:sqlite` (section 8). The rest of this file is the 20 December review.
 
 ## 1. Executive summary
 

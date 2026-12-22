@@ -145,9 +145,9 @@ test('a request preserves the original text and structured items and locks the q
   assert.equal(request.base, 4500);
   assert.deepEqual(request.extras, []);
   assert.equal(request.fee, 4500);
-  assert.equal(request.share, 0);
-  assert.equal(request.platform, 0);
-  assert.equal(request.riderPay, 4500);
+  assert.equal(request.share, 25);
+  assert.equal(request.platform, 1125);
+  assert.equal(request.riderPay, 3375);
   assert.equal(request.food, null);
   assert.equal(request.total, null);
   assert.equal(request.purchase, null);

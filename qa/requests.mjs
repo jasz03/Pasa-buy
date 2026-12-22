@@ -8,7 +8,11 @@ import { chromium } from 'playwright'
 import { buildApp } from '../server/app.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'pasa-requests-qa-'))
-const app = await buildApp({ dbPath: join(dir, 'qa.sqlite') })
+// Fixed at noon so the day rate applies: ₱420 food + ₱45 fee, 25% share.
+const app = await buildApp({
+  dbPath: join(dir, 'qa.sqlite'),
+  now: () => Date.parse('2026-06-01T12:00+08:00'),
+})
 let browser
 try {
   const url = await app.listen({ port: 0, host: '127.0.0.1' })
@@ -48,8 +52,6 @@ try {
 
   const admin = await staff('admin', 1300)
   const rider = await staff('rider', 390)
-  const { settings } = await (await admin.request.get(url + '/api/state')).json()
-  await post(admin, 'settings', { ...settings, share: 20 }, 'put')
   const buyer = await open(390, 'register', {
     name: 'Ana Buyer',
     email: 'ana@example.test',
@@ -78,7 +80,7 @@ try {
   await rider.getByText('Purok 3 blue gate').waitFor()
   await rider.getByLabel('Message').fill('Regular fries po?')
   await click(rider, 'Send')
-  await rider.getByLabel('Line 1 price').fill('95')
+  await rider.getByLabel('Line 1 price').fill('180')
   await rider.getByLabel('Line 2 price').fill('60')
   await shot(rider, 'rider-list')
   await fits(rider)
@@ -94,7 +96,7 @@ try {
   await click(buyer, 'Send back to rider')
   await rider.reload()
   await rider.getByText('Large fries please').waitFor()
-  assert.equal(await rider.getByLabel('Line 1 price').inputValue(), '95')
+  assert.equal(await rider.getByLabel('Line 1 price').inputValue(), '180')
   await rider.getByLabel('Line 2 note').fill('Large')
   await click(rider, 'Send list for approval')
   await shown(rider, 'Waiting for customer')
@@ -103,17 +105,17 @@ try {
   await shown(buyer, 'List agreed · Rider is buying')
 
   await rider.reload()
-  await rider.getByLabel('Paid for Burgers').fill('100')
+  await rider.getByLabel('Paid for Burgers').fill('200')
   assert(
     await rider.getByRole('button', { name: 'Record purchase' }).isDisabled(),
     'Overpriced purchase allowed'
   )
-  await rider.getByLabel('Paid for Burgers').fill('90')
+  await rider.getByLabel('Paid for Burgers').fill('180')
   await rider.getByLabel('Receipt number').fill('OR-77')
   await rider.getByLabel('Photo of the receipt').setInputFiles('public/food/9.jpg')
   await click(rider, 'Record purchase')
   await shown(rider, 'Collect from customer')
-  const total = 24000 + sent.fee
+  const total = 46500
   await rider.getByLabel('Cash from customer').fill(String(total / 100 + 5))
   await shown(rider, '₱5')
   await review()
@@ -122,19 +124,26 @@ try {
   await buyer.waitForFunction(() => document.querySelector('.receiptPhoto')?.naturalWidth > 0)
   await click(rider, 'Finish delivery')
   await rider.getByText('Request history').waitFor()
+  await shown(rider, '₱33.75')
+  await rider
+    .getByRole('region', { name: 'Remittance for Pilot Rider' })
+    .getByText('₱11.25')
+    .first()
+    .waitFor()
   await shot(rider, 'rider-done')
   await fits(rider)
 
   await admin.reload()
   await click(admin, 'Remittance')
   await shown(admin, sent.reference)
-  const due = String((sent.fee * 0.2) / 100)
-  await admin.getByLabel('Cash received').fill(due)
+  await admin.getByText(/Collected ₱465 − food ₱420 − rider pay ₱33.75/).waitFor()
+  await shown(admin, '₱11.25')
+  await admin.getByLabel('Cash received').fill('11.25')
   await shot(admin, 'admin-remit')
   await click(admin, 'Record remittance')
   await shown(admin, 'All completed bookings are remitted.')
   await click(admin, 'Revenue')
-  await shown(admin, '₱' + total / 100)
+  for (const amount of ['₱465', '₱420', '₱33.75', '₱11.25']) await shown(admin, amount)
   for (const width of [1300, 360]) {
     await admin.setViewportSize({ width, height: 800 })
     for (const tab of ['Requests', 'Remittance', 'Revenue']) {

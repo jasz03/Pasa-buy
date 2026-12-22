@@ -2,7 +2,8 @@ import React, { useRef, useEffect, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { LocateFixed, MapPin, Undo2 } from 'lucide-react'
-import { api, money } from './ui'
+import { api } from './ui'
+import { FeeLines } from './RequestParts'
 
 const center = { lat: 8.0445, lng: 126.063 }
 const marker = L.divIcon({
@@ -254,18 +255,18 @@ export default function Location({ current, previous, save }) {
         </select>
       )}
       {estimate && (
-        <div className="row notice">
+        <div className="stack notice" aria-live="polite">
           <b>
             <MapPin size={16} /> {estimate.area}
-          </b>{' '}
-          <b>
-            {money(estimate.fee)} · {estimate.band} rate
           </b>
+          <FeeLines request={estimate} total={estimate.fee} totalLabel="Delivery fee" />
         </div>
       )}
       {result && !result.areas.length && (
-        <p className="warning">
-          We can’t verify this pin in an active delivery area. Check the location or contact dispatch.
+        <p className="warning" role="alert">
+          {result.overlap
+            ? 'This pin is where two delivery areas overlap, so we can’t confirm the fee. Check that the pin is on your exact address.'
+            : 'This pin is outside the delivery areas we can confirm, so we can’t show a fee or take a request here yet.'}
         </p>
       )}
       <label>
