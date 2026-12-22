@@ -2,13 +2,24 @@
 
 **Last updated:** 22 December 2026
 **Branch:** `main` (no Git remote configured)
-**Latest code commit:** `feat(alerts): add phone alerts, online riders and unread chat`
+**Latest code commit:** `feat(support): add problem reports, support contact and service hours`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: Stage 5 of the feature roadmap
+## Latest change: Stage 6 of the feature roadmap
 
-- Built R18, C3, D1, D2 and C6. **Stage 6 and later are not approved.** The owner's four answers are in section 10 of [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md).
+- Built C11, A8, C12 and A5. **Stage 7 and later are not approved.** The owner's answers are in section 10 of [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md).
+- Reports are in their own `reports` table, not in the request snapshot, so a rider's view cannot contain them. `visibleReports()` in `server/app.js` adds them for the customer and admins. Private notes go to admins only.
+- Endpoints: `POST /api/requests/:id/report` (customer), `POST /api/reports/:id/notes` and `close` (admin), `PUT /api/service` (admin).
+- Pause, hours and support contact are the `service` entry in `config`, apart from the fees, so an old Fees form cannot undo a pause. `closedText()` in `shared/service.js` gives the message, and `state.service.closed` carries it to the screens.
+- A pause also refuses a quote that is still valid. The old menu order API is not affected; no screen uses it for new orders.
+- The support contact is kept on each phone. `public/sw.js` shows it when the page cannot be opened. This needs HTTPS (or `localhost`) and one earlier visit.
+- Reports from riders (D13) belong to Stage 8. Reports have no photo.
+- Migrations 9 and 10 run at the next server start.
+
+## Before that: Stage 5 of the feature roadmap
+
+- Built R18, C3, D1, D2 and C6. The owner's four answers are in section 10 of [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md).
 - `announce()`, `offerJob()` and `warnAdmins()` in `server/app.js` decide who is told what. `server/alerts.js` saves the alert in the same transaction and sends the push after it. A failed push is logged and never stops an action.
 - A push message has no content, so Google, Apple, Mozilla or Microsoft see only that a phone was woken. `public/sw.js` then asks `POST /api/alerts` for the text. Only those four services are accepted as addresses.
 - No package was added: the VAPID signature uses `node:crypto`.
@@ -94,7 +105,7 @@ The owner asked for the whole journey to work, so milestones 2–5 and 7 were de
 
 - `npm test`: 74/74 pass. `npm run build`: pass.
 - `qa/requests.mjs`, `navigation.mjs`, `pins.mjs`, `ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs`, `system.mjs`, `incidents.mjs`, `people.mjs`, `signal.mjs`: all pass. `browser`, `accounts` and `customer` need `node qa/serve.mjs` on port 3100, or another port through `PORT` and `URL`. The checks are independent and can run in parallel, except run `accounts` after `browser`.
-- The live database was backed up to `backups/pasa-buy-2026-12-22T10-06-51-206Z.sqlite` before Stage 5, and the upgrade to migration 9 was rehearsed on a copy of it. The live database is upgraded at its next server start.
+- The live database was backed up to `backups/pasa-buy-2026-12-22T10-12-37-090Z.sqlite` before Stage 6, and the upgrade to migrations 9 and 10 was rehearsed on a copy of it. The live database is upgraded at its next server start.
 
 ## Not built
 
@@ -114,5 +125,5 @@ Continue PASA-BUY in D:\PASA-BUY on branch main; do not rebuild it. Read docs/ha
 
 Read docs/FEATURE-ROADMAP.md and ask the owner which stage is approved. Earlier plan: if docs/DISTANCE-FEE-DECISIONS.md is filled in, build the distance fee. Otherwise finish Milestone 6 (customer verification). After purchase the customer can confirm the itemised purchase or report an issue with a reason; the rider and admin see it; admin can resolve it with a note. Do not decide refund or non-payment rules: ask the owner. Also add the Long Waiting Time charge to requests using the existing rule (over 30 minutes at the store, rider requests, admin confirms, once only).
 
-Rules: never edit migrations 1-9, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
+Rules: never edit migrations 1-10, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
 ```

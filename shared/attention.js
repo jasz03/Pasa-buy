@@ -1,3 +1,5 @@
+import { problems } from './service.js';
+
 // When the booking entered its current step. Bookings made before this field existed use their last known time.
 export const stepSince = r => r.movedAt ?? r.purchase?.at ?? r.agreed?.agreedAt ?? r.proposal?.at ?? r.claimedAt ?? r.createdAt;
 export const minutesInStep = (r, now) => Math.max(0, Math.floor((now - stepSince(r)) / 60000));
@@ -6,6 +8,8 @@ export const minutesInStep = (r, now) => Math.max(0, Math.floor((now - stepSince
 export function attention(r, { limits, riders = [], now }) {
   const waited = minutesInStep(r, now);
   const reasons = [];
+  const report = r.reports?.find(x => !x.closedAt);
+  if (report) reasons.push('Customer reported a problem: ' + problems[report.kind] + '.');
   if (r.status === 'failed') {
     if (!r.failure.settledAt) reasons.push('Delivery failed. Get the food from the rider, then confirm the repayment.');
     return reasons;

@@ -15,6 +15,7 @@ import { Modal, Unread, WeakSignal, api } from './ui'
 import { loadState, poll, readDraft, saveDraft } from './net'
 import Storefront, { isActive } from './Storefront'
 import { AlertCenter, AlertSettings, InstallApp } from './Alerts'
+import { saveSupport, Support } from './Support'
 import './style.css'
 
 const Operations = lazy(() => import('./Operations'))
@@ -86,6 +87,7 @@ function Access({ done }) {
           works for 30 minutes.
         </p>
       )}
+      {reset && <Support />}
       {signup && (
         <>
           <label>
@@ -181,6 +183,7 @@ function App() {
     try {
       const data = await loadState()
       if (id === seq.current) {
+        saveSupport(data.service)
         setState({ ...data, offset: data.serverTime - Date.now() })
         setError('')
       }
@@ -260,7 +263,12 @@ function App() {
           </div>
         </div>
       </header>
-      {error && <p className="warning wrap">{error}</p>}
+      {error && (
+        <div className="warning wrap">
+          <p>{error}</p>
+          <Support />
+        </div>
+      )}
       <main className={state && shop ? 'shop' : 'wrap'}>
         {!state ? (
           <p className="loading">Loading PasaBuy…</p>
@@ -302,6 +310,7 @@ function App() {
             </div>
             <AlertSettings />
             <InstallApp />
+            <Support />
             <button className="soft" onClick={() => logout()}>
               <LogOut size={17} /> Log out
             </button>

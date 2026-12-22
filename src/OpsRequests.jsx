@@ -318,7 +318,7 @@ function ReasonButton({ label, prompt, onReason, busy }) {
   )
 }
 
-function RequestTicket({ request: r, user, refresh, riders }) {
+export function RequestTicket({ request: r, user, refresh, riders }) {
   const [error, fail] = useState(''),
     [busy, setBusy] = useState(false),
     [revising, setRevising] = useState(false)

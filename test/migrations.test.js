@@ -107,7 +107,7 @@ test('fresh databases apply every migration once and record them', async t => {
   assert.ok(indexes.includes('one_active_request'));
   assert.ok(indexes.includes('one_active_request_trip'));
   assert.ok(indexes.includes('unique_request_reference'));
-  assert.deepEqual(column(db, 'SELECT key FROM config ORDER BY key'), ['menu', 'settings', 'zones']);
+  assert.deepEqual(column(db, 'SELECT key FROM config ORDER BY key'), ['menu', 'service', 'settings', 'zones']);
   assert.equal(column(db, "SELECT COUNT(*) FROM users WHERE role='admin'")[0], 1);
   assert.equal(column(db, "SELECT COUNT(*) FROM users WHERE role='rider'")[0], 1);
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');

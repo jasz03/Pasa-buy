@@ -850,3 +850,94 @@ test('the admin is told at once when no rider is online, and once per problem', 
   await rider('/online', { online: false }, 200, 'PUT');
   assert.equal((await admin('/state')).alert.id, alert.id);
 });
+
+test('a problem report is seen by the customer and admin only, and is answered once', async t => {
+  const { admin, rider, rider2, buyer, customer, send, act, advance } = await setup(t);
+  const r = await send(buyer), path = '/requests/' + r.id + '/report';
+  const problem = { kind: 'missing', text: 'The fries were not in the bag' };
+  await buyer(path, problem, 409);
+  await act(rider, r, 'accept');
+  const { proposal } = await act(rider, r, 'propose', list);
+  await act(buyer, r, 'approve', { proposalId: proposal.id });
+  await act(rider, r, 'purchase', { prices: [9000, 6000], receipt: 'OR-1', photo });
+  await buyer(path, problem);
+  await buyer(path, problem, 409);
+  for (const call of [rider, admin, await customer('eve')]) await call(path, problem, 403);
+  await buyer(path, { kind: 'menu', text: 'x' }, 400);
+
+  const seen = async call => (await call('/state')).requests.find(x => x.id === r.id);
+  const alert = await alertsOf(admin);
+  assert.match(alert, /reported a problem: Missing item\.$/);
+  assert.ok(!alert.includes('fries'));
+  const [report] = (await seen(admin)).reports;
+  assert.deepEqual([report.kind, report.text, report.closedAt], ['missing', problem.text, null]);
+  assert.match(attention(await seen(admin), { limits: defaults.limits, now: Date.now() })[0], /Missing item/);
+  assert.ok(!JSON.stringify(await rider('/state')).includes('fries were not'));
+
+  const close = '/reports/' + report.id + '/close', notes = '/reports/' + report.id + '/notes';
+  await admin(notes, { notes: 'Store forgot it' });
+  for (const call of [buyer, rider, rider2]) {
+    await call(notes, { notes: 'x' }, 403);
+    await call(close, { answer: 'x' }, 403);
+  }
+  assert.equal((await seen(admin)).reports[0].notes, 'Store forgot it');
+  assert.ok(!JSON.stringify(await buyer('/state')).includes('Store forgot it'));
+  // Nothing is paid yet, so nothing can be given back.
+  await admin(close, { answer: 'Sorry', refund: 100 }, 400);
+  const before = await act(rider, r, 'deliver', { cash: 30000 });
+  await admin(close, { answer: 'Sorry', refund: before.total + 1 }, 400);
+  await admin(close, { answer: 'Sorry', refund: -1 }, 400);
+  await admin(close, { answer: 'Sorry, we gave back the fries.', refund: 6000 });
+  await admin(close, { answer: 'Again', refund: 6000 }, 409);
+  await admin(notes, { notes: 'late' }, 409);
+  const [answered] = (await seen(buyer)).reports;
+  assert.deepEqual([answered.answer, answered.refund], ['Sorry, we gave back the fries.', 6000]);
+  assert.match(await alertsOf(buyer), /answered your problem report/);
+  const after = await seen(rider);
+  assert.deepEqual([after.riderPay, after.platform, after.total], [before.riderPay, before.platform, before.total]);
+
+  // A second report shares the same limit, and reporting ends after 24 hours.
+  await buyer(path, { kind: 'other', text: 'Spilled drink' });
+  const second = (await seen(admin)).reports[1];
+  await admin('/reports/' + second.id + '/close', { answer: 'No', refund: before.total - 5999 }, 400);
+  await admin('/reports/' + second.id + '/close', { answer: 'Noted' });
+  advance(24 * hour);
+  await buyer(path, problem, 409);
+});
+
+test('pausing and opening hours stop new requests only', async t => {
+  const { admin, rider, buyer, customer, send, act, advance, client } = await setup(t);
+  const base = { paused: false, message: '', opens: null, closes: null, phone: '', messenger: '' };
+  const save = (change, status = 200) => admin('/service', { ...base, ...change }, status, 'PUT');
+  const closed = async () => (await client()('/state')).service.closed;
+  assert.equal(await closed(), null);
+  await buyer('/service', base, 403, 'PUT');
+  for (const bad of [{ opens: '08:00' }, { opens: '08:00', closes: '08:00' }, { opens: '25:00', closes: '08:00' }, { phone: 'abc' },
+    { messenger: 'javascript:alert(1)' }, { messenger: 'https://m.me.evil.test/x' }, { messenger: 'http://m.me/pasabuy' }]) await save(bad, 400);
+
+  const r = await send(buyer);
+  const eve = await customer('eve');
+  const quote = await eve('/request-quotes', delivery);
+  await save({ paused: true, message: 'Heavy rain.', phone: '09170000009', messenger: 'https://m.me/pasabuy' });
+  assert.equal(await closed(), 'Heavy rain.');
+  assert.equal((await eve('/request-quotes', delivery, 409)).error, 'Heavy rain.');
+  await eve('/requests', { quoteId: quote.id, requestText: '1 Burger' }, 409);
+  // A repeat of a request that did arrive still answers, and a booking in progress continues.
+  assert.equal((await buyer('/requests', { quoteId: r.quoteId, requestText: '2 Burger\n1 Fries' })).id, r.id);
+  await act(rider, r, 'accept');
+  await act(rider, r, 'propose', list);
+
+  // It is 10:00 in Manila.
+  await save({ opens: '10:30', closes: '20:00' });
+  assert.equal(await closed(), 'PASA-BUY is closed now. Open daily from 10:30 AM to 8:00 PM.');
+  advance(hour / 2);
+  assert.equal(await closed(), null);
+  await eve('/request-quotes', delivery);
+  advance(9.5 * hour);
+  assert.match(await closed(), /closed now/);
+  // Hours past midnight.
+  await save({ opens: '18:00', closes: '02:00' });
+  assert.equal(await closed(), null);
+  advance(6 * hour);
+  assert.match(await closed(), /6:00 PM to 2:00 AM/);
+});

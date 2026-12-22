@@ -14,6 +14,7 @@ import {
   UnreadMessages,
 } from './RequestParts'
 import { AlertSettings } from './Alerts'
+import { ReportProblem, Support } from './Support'
 import { blankItem, mergeItems, parseRequestText } from '../shared/requests'
 import { minutesInStep } from '../shared/attention'
 import { notSent, poll, readDraft, saveDraft, send } from './net'
@@ -168,6 +169,7 @@ function RequestDetails({ request: r, user, act, busy, now, limits }) {
           <b>{r.reference}</b>
           <small>
             {stamp(r.createdAt)} · {statusText[r.status]}
+            {r.reports && (r.reports.at(-1).closedAt ? ' · Problem answered' : ' · Problem reported')}
           </small>
         </span>
         <b>{r.failure ? 'Not paid' : r.total == null ? money(r.fee) + ' delivery' : money(r.total)}</b>
@@ -267,6 +269,7 @@ function RequestDetails({ request: r, user, act, busy, now, limits }) {
           </button>
         )}
         <AskCancel request={r} act={act} busy={busy} />
+        <ReportProblem request={r} act={act} busy={busy} />
       </div>
     </details>
   )
@@ -292,6 +295,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
   const [reqBusy, waitReq] = useState(false)
   const close = () => open('')
   const live = requests.find(isActive)
+  const { closed } = state.service
   const previous = requests.find((r) => r.status === 'completed')
 
   useEffect(() => {
@@ -489,6 +493,11 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
             </span>
             <ChevronRight />
           </button>
+        )}
+        {closed && (
+          <p className="warning" role="status">
+            {closed}
+          </p>
         )}
         <section className="panel trip" aria-label="Store and delivery locations">
           <button
@@ -722,7 +731,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                   {error}
                 </p>
               )}
-              {!live && (
+              {!live && !closed && (
                 <p className={state.availability === 'none' ? 'warning' : ''}>
                   {availabilityText[state.availability]}
                 </p>
@@ -732,17 +741,20 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                   Your account cannot send new requests. Please contact PASA-BUY.
                 </p>
               )}
+              {closed && !live && <p className="warning">{closed}</p>}
               <button
                 type="submit"
                 form="request-form"
                 className="primary submitRequest"
-                disabled={busy || !!live || user?.blocked}
+                disabled={busy || !!live || user?.blocked || !!closed}
               >
                 {busy
                   ? 'Sending request…'
                   : live
                     ? 'You have an active request'
-                    : 'Send Shopping Request'}
+                    : closed
+                      ? 'Closed for new requests'
+                      : 'Send Shopping Request'}
               </button>
               <small className="requestAssurance">
                 <ShieldCheck size={16} />
@@ -764,6 +776,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
             </section>
           </aside>
         </div>
+        <Support />
         <footer>
           Trento Poblacion · Personal shopping pilot &nbsp; / &nbsp; Fixed delivery areas ·{' '}
           <a href="https://github.com/faeldon/philippines-json-maps">

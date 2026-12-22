@@ -1033,3 +1033,13 @@ body:has(dialog[open], .mapBox.expanded) {
   top: 4px;
   left: calc(50% + 8px);
 }
+.support {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.reportText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

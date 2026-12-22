@@ -10,7 +10,7 @@ const pesos = {
   inputMode: 'decimal',
   required: true,
 }
-const cents = (amount) => Math.round(Number(amount) * 100)
+export const cents = (amount) => Math.round(Number(amount) * 100)
 const labels = {
   rain: 'Rainy day',
   store: 'Extra shop',
@@ -415,5 +415,119 @@ export function Menu({ menu, refresh }) {
         />
       )}
     </section>
+  )
+}
+
+// Admin tab: open or close the service, daily hours and the support contact.
+export function Service({ service, refresh }) {
+  const { closed, ...saved } = service
+  const [paused, setPaused] = useState(saved.paused)
+  const [hours, setHours] = useState(!!saved.opens)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  const [error, fail] = useState('')
+  async function submit(e) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    setBusy(true)
+    fail('')
+    try {
+      await api(
+        'service',
+        {
+          paused,
+          message: f.get('message') ?? saved.message,
+          opens: hours ? f.get('opens') : null,
+          closes: hours ? f.get('closes') : null,
+          phone: f.get('phone'),
+          messenger: f.get('messenger'),
+        },
+        'PUT'
+      )
+      await refresh()
+      setDone(true)
+    } catch (e) {
+      fail(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="stack" onSubmit={submit} onChange={() => setDone(false)}>
+      <div className="ops-header">
+        <div>
+          <h2>Service</h2>
+          <p>Closing stops new requests. Bookings in progress continue.</p>
+        </div>
+        <button className="primary" disabled={busy}>
+          Save service
+        </button>
+      </div>
+      <p className={closed ? 'warning' : 'notice'} role="status">
+        {closed ? 'Customers cannot send requests now: ' + closed : 'Open for new requests.'}
+        {done && ' Saved.'}
+      </p>
+      {error && (
+        <p role="alert" className="warning">
+          {error}
+        </p>
+      )}
+      <fieldset className="ops-cols" disabled={busy}>
+        <section className="panel stack">
+          <h3>Pause and opening hours</h3>
+          <label className="ops-check">
+            <input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} />
+            Pause new requests now
+          </label>
+          {paused && (
+            <label>
+              Message to customers (optional)
+              <input
+                name="message"
+                maxLength={200}
+                defaultValue={saved.message}
+                placeholder="Heavy rain. We will open again later."
+              />
+            </label>
+          )}
+          <label className="ops-check">
+            <input type="checkbox" checked={hours} onChange={(e) => setHours(e.target.checked)} />
+            Use daily opening hours
+          </label>
+          {hours ? (
+            <div className="ops-pair">
+              <label>
+                Opens · PHT
+                <input type="time" name="opens" required defaultValue={saved.opens ?? ''} />
+              </label>
+              <label>
+                Closes · PHT
+                <input type="time" name="closes" required defaultValue={saved.closes ?? ''} />
+              </label>
+            </div>
+          ) : (
+            <small>Without hours, the service is open day and night.</small>
+          )}
+        </section>
+        <section className="panel stack">
+          <h3>Support contact</h3>
+          <small>Everyone who opens the app can see this, also without an account.</small>
+          <label>
+            Phone number
+            <input type="tel" name="phone" maxLength={24} defaultValue={saved.phone} />
+          </label>
+          <label>
+            Messenger link
+            <input
+              type="url"
+              name="messenger"
+              maxLength={200}
+              defaultValue={saved.messenger}
+              placeholder="https://m.me/yourpage"
+            />
+          </label>
+        </section>
+      </fieldset>
+    </form>
   )
 }

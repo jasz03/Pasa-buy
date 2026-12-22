@@ -18,6 +18,7 @@ import { createBackups } from './backup.js';
 import { createErrorLog } from './errors.js';
 import { checkEndpoint, createAlerts } from './alerts.js';
 import { attention, stepSince } from '../shared/attention.js';
+import { closedText, problems } from '../shared/service.js';
 import { progress } from '../shared/route.js';
 import boundaries from './areas.json' with { type: 'json' };
 
@@ -26,6 +27,14 @@ const string = max => z.string().trim().min(1).max(max);
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const credentials = z.object({ email, password: z.string().min(8).max(256) });
 const phone = string(24).regex(/^\+?[\d ()-]{7,24}$/).refine(s => s.replace(/\D/g, '').length >= 7);
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
+const service = z.object({
+  paused: z.boolean(), message: z.string().trim().max(200),
+  opens: time, closes: time,
+  phone: z.union([z.literal(''), phone]),
+  messenger: z.string().trim().max(200)
+    .regex(/^(https:\/\/(m\.me|(www\.)?messenger\.com|(www\.|m\.|web\.)?facebook\.com)\/[\w.\-/?=&%]+)?$/),
+});
 const area = z.enum(defaults.rates.map(r => r.area));
 const pin = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
 const zones = z.array(z.object({
@@ -385,7 +394,21 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   app.put('/api/menu', admin, async req => persist('menu', unique(menu.parse(req.body?.items)), req.user));
   app.get('/api/zones', admin, async () => ({ zones: config('zones') }));
   app.put('/api/zones', admin, async req => persist('zones', zones.parse(req.body?.zones), req.user));
+  app.put('/api/service', admin, async ({ user, body }) => {
+    const input = service.safeParse(body);
+    const wrong = input.error?.issues[0].path[0];
+    check(input.success, wrong === 'messenger' ? 'Use a link that starts with https://m.me/ or https://www.facebook.com/.'
+      : wrong === 'phone' ? 'Enter a valid support phone number.' : 'Check the message and hours.', 400);
+    const { opens, closes } = input.data;
+    check(!opens === !closes && (!opens || opens !== closes), 'Set two different times, or turn off opening hours.', 400);
+    return persist('service', input.data, user);
+  });
+  const checkOpen = () => {
+    const closed = closedText(config('service'), now());
+    check(!closed, closed, 409);
+  };
   app.post('/api/request-quotes', buyer, async ({ user, body }) => {
+    checkOpen();
     const input = requestQuote.parse(body);
     check(candidates(input.pin, config('zones')).includes(input.area), 'Confirm a supported destination.', 400);
     const settings = config('settings');
@@ -400,6 +423,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     check(row, 'Delivery quote not found.', 404);
     const retry = db.prepare('SELECT snapshot FROM requests WHERE quoteId=?').get(input.quoteId);
     if (retry) return JSON.parse(retry.snapshot);
+    checkOpen();
     const q = JSON.parse(row.snapshot);
     const at = now();
     check(q.kind === 'request-quote' && q.store, 'Request a fresh delivery quote.', 409);
@@ -627,6 +651,59 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       AND id>coalesce((SELECT lastId FROM chat_reads WHERE requestId=:id AND userId=:user), 0)`)
       .get({ id: r.id, user: user.id, since: user.role === 'rider' ? r.claimedAt : 0 }).n;
   }
+  // Only the customer and admins see reports. Riders are never told about them.
+  app.post('/api/requests/:id/report', auth('customer'), async ({ user, params, body, headers }) => once({ user, headers }, () => {
+    const input = z.object({ kind: z.enum(Object.keys(problems)), text: string(1000) }).parse(body);
+    const request = participant(user, params.id);
+    check(request.riderId, 'No rider has this request yet. Contact support instead.', 409);
+    check(!detailsOver(request, now()), 'Problems can be reported until 24 hours after a booking ends. Contact support instead.', 409);
+    const report = { id: randomUUID(), requestId: request.id, at: now(), ...input };
+    const { changes } = db.prepare('INSERT INTO reports(id, requestId, at, kind, text) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+      .run(report.id, report.requestId, report.at, report.kind, report.text);
+    check(changes, 'You already reported a problem with this booking. Please wait for the answer.', 409);
+    record(user, 'report.create', report);
+    for (const { id } of accounts('admin')) {
+      alerts.add(id, 'report:' + report.id, request.reference + ': Customer reported a problem: ' + problems[report.kind] + '.');
+    }
+    return { id: report.id };
+  }));
+  const openReport = id => {
+    const report = db.prepare('SELECT * FROM reports WHERE id=?').get(id);
+    check(report, 'Report not found.', 404);
+    check(!report.closedAt, 'This report is already closed.', 409);
+    return report;
+  };
+  app.post('/api/reports/:id/notes', admin, async ({ user, params, body, headers }) => once({ user, headers }, () => {
+    const { notes } = z.object({ notes: z.string().trim().max(2000) }).parse(body);
+    const { id } = openReport(params.id);
+    db.prepare('UPDATE reports SET notes=? WHERE id=?').run(notes, id);
+    record(user, 'report.notes', { id, notes });
+    return { id };
+  }));
+  // `refund` is what PASA-BUY gave back outside the app. It is a record only: earnings and remittance stay the same.
+  app.post('/api/reports/:id/close', admin, async ({ user, params, body, headers }) => once({ user, headers }, () => {
+    const { answer, refund } = z.object({ answer: string(1000), refund: price.default(0) }).parse(body);
+    const report = openReport(params.id);
+    const request = participant(user, report.requestId);
+    const paid = request.status === 'completed' ? request.total : 0;
+    const { given } = db.prepare('SELECT coalesce(sum(refund), 0) AS given FROM reports WHERE requestId=?').get(request.id);
+    check(given + refund <= paid, 'The customer paid ' + pesos(paid) + ' for this booking. You cannot give back more than that.', 400);
+    db.prepare('UPDATE reports SET answer=?, refund=?, closedAt=?, closedBy=? WHERE id=?')
+      .run(answer, refund, now(), user.id, report.id);
+    record(user, 'report.close', { id: report.id, answer, refund });
+    alerts.add(request.customerId, 'report:' + report.id, 'PASA-BUY answered your problem report. Open My requests to read it.');
+    return { id: report.id };
+  }));
+  function visibleReports(user) {
+    const found = new Map();
+    if (user.role === 'rider') return found;
+    for (const { requestId, notes, closedBy, ...report } of db.prepare(`SELECT reports.* FROM reports JOIN requests ON requests.id=requestId
+      WHERE :user IS NULL OR customerId=:user ORDER BY at`).all({ user: user.role === 'admin' ? null : user.id })) {
+      if (!found.has(requestId)) found.set(requestId, []);
+      found.get(requestId).push(user.role === 'admin' ? { ...report, notes } : report);
+    }
+    return found;
+  }
   const sendPhoto = (reply, row) => {
     check(row, 'No photo yet.', 404);
     return reply.type('image/jpeg').send(Buffer.from(row.image));
@@ -704,6 +781,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     const where = user.role === 'admin' ? '' : user.role === 'rider'
       ? "WHERE status='open' OR riderId=?" : 'WHERE customerId=?';
     const online = user.role === 'rider' && onlineUntil(user.id);
+    const reports = visibleReports(user);
     const phones = new Map(user.role === 'rider' ? [] :
       db.prepare("SELECT id, phone FROM users WHERE role='rider'").all().map(r => [r.id, r.phone]));
     return db.prepare('SELECT snapshot FROM requests ' + where + ' ORDER BY rowid DESC')
@@ -712,6 +790,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       .filter(r => !(user.role === 'rider' && r.status === 'open' && (!online || r.rejections?.some(x => x.id === user.id))))
       .map(r => {
         const view = viewRequest(r, user, now());
+        if (reports.has(r.id)) view.reports = reports.get(r.id);
         if (user.role !== 'admin' && r.riderId && !view.chatClosed) view.unread = unreadMessages(user, r);
         // The customer may call the rider from acceptance until the chat closes.
         const phone = (user.role === 'admin' || !view.chatClosed) && phones.get(r.riderId);
@@ -737,6 +816,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     ...(user?.role === 'admin' && {
       riders: activeRiders(),
     }),
+    service: { ...config('service'), closed: closedText(config('service'), now()) },
     ...(user?.role === 'rider' && { online: onlineUntil(user.id) }),
     ...((!user || user.role === 'customer') && { availability: availability() }),
     alert: user && alerts.latest(user.id),

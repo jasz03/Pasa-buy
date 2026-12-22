@@ -195,9 +195,9 @@ Each milestone is one logical increment with automated tests, a GitHub-style loc
 | **3** | 4 | **Private, order-specific messaging** | Text chat for customer, assigned rider and admin. Image messages are not built | ✅ Text done |
 | **4** | 5 | **Customer approval for unavailable items, substitutions and price changes** | Every list, substitution, omission or higher price needs explicit approval; proposal IDs block stale decisions | ✅ Done |
 | **5** | 6 | **Actual purchase recording and receipt image uploads** | Prices paid, receipt number and private JPEG receipt photo. Separate item photos are not built | ✅ Done |
-| **6** | 7 | **Customer verification of actual purchased items** | Customer sees the itemised purchase and receipt before paying and can chat. No formal verify or issue button | Partial |
+| **6** | 7 | **Customer verification of actual purchased items** | Customer sees the itemised purchase and receipt before paying and can chat. The customer can report a problem. No formal verify button | Partial |
 | **7** | 8 | **Final cash collection, change and reconciliation** | Cash, change, completed-only revenue, per-booking remittance ledger with shortages | ✅ Done |
-| **8** | 9 | **Admin dashboard** | Request monitoring, chat oversight, cancellation, remittance, revenue and CSV. Customer management, rider suspension, disputes and legacy retirement are not built | Partial |
+| **8** | 9 | **Admin dashboard** | Request monitoring, chat oversight, cancellation, remittance, revenue and CSV. Customer management, rider suspension and problem reports are built. Legacy retirement is not | Partial |
 | **9** | 10 | **Comprehensive audit trails** | Every request action and remittance is written to `events`. No timeline screen or retention rules | Partial |
 
 ### 3.1 Migration proposals from Milestone 1 (superseded by migration 4 in section 2.7)

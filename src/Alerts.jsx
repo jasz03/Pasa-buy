@@ -54,8 +54,9 @@ export function AlertCenter({ user, alert, refresh }) {
     const update = () => latest.current()
     const fromWorker = (e) => e.data === 'refresh' && update()
     addEventListener('refresh', update)
+    // Also without alerts: it shows the support contact when the server is down.
+    navigator.serviceWorker?.register('/sw.js').catch(() => {})
     if (!supported()) return () => removeEventListener('refresh', update)
-    navigator.serviceWorker.register('/sw.js').catch(() => {})
     navigator.serviceWorker.addEventListener('message', fromWorker)
     return () => {
       removeEventListener('refresh', update)

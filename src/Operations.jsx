@@ -11,17 +11,20 @@ import {
   SlidersHorizontal,
   Users,
   Utensils,
+  Clock,
+  MessageCircleWarning,
 } from 'lucide-react'
 import { api, money, stamp } from './ui'
 import { ZoneEditor } from './Map'
 import { closed, History, Queue } from './OpsOrders'
-import { Fees, Menu } from './OpsSettings'
+import { Fees, Service, Menu } from './OpsSettings'
 import { Customers, Riders } from './People'
 import { asOrder, Requests } from './OpsRequests'
 import Remittance from './Remittance'
 import SystemStatus from './SystemStatus'
 import { Attention } from './Incidents'
 import { AlertSettings } from './Alerts'
+import { Reports } from './Reports'
 import './operations.css'
 
 const day = (time) => new Date(time + 8 * 3600000).toISOString().slice(0, 10)
@@ -236,9 +239,11 @@ function Rider({ orders, requests, user, now, refresh, online }) {
 
 const tabs = [
   ['Requests', ShoppingBag],
+  ['Reports', MessageCircleWarning],
   ['Remittance', HandCoins],
   ['Revenue', ChartNoAxesCombined],
   ['Orders', ClipboardList],
+  ['Service', Clock],
   ['Fees', SlidersHorizontal],
   ['Zones', MapPinned],
   ['Menu', Utensils],
@@ -271,12 +276,20 @@ export default function Operations({ state, refresh }) {
             ))}
           </nav>
           <div className="ops-content">
-            <Attention state={state} open={() => setTab('Requests')} />
+            <Attention
+              state={state}
+              open={() => setTab('Requests')}
+              openReports={() => setTab('Reports')}
+            />
             <SystemStatus />
             <AlertSettings compact />
             {tab === 'Requests' && (
               <Requests requests={requests} user={user} refresh={refresh} riders={state.riders} />
             )}
+            {tab === 'Reports' && (
+              <Reports requests={requests} user={user} refresh={refresh} riders={state.riders} />
+            )}
+            {tab === 'Service' && <Service service={state.service} refresh={refresh} />}
             {tab === 'Remittance' && <Remittance user={user} />}
             {tab === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
             {tab === 'Orders' && (

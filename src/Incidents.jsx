@@ -10,7 +10,7 @@ const failureText = {
 }
 
 // Bookings that need the admin, shown on every tab and counted in the browser tab title.
-export function Attention({ state, open }) {
+export function Attention({ state, open, openReports }) {
   const { requests, riders, settings, serverTime: now } = state
   const waiting = requests
     .map((r) => [r, attention(r, { limits: settings.limits, riders, now })])
@@ -39,6 +39,11 @@ export function Attention({ state, open }) {
       <button className="link" onClick={open}>
         Open requests
       </button>
+      {requests.some((r) => r.reports?.some((x) => !x.closedAt)) && (
+        <button className="link" onClick={openReports}>
+          Open problem reports
+        </button>
+      )}
     </section>
   )
 }

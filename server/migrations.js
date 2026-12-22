@@ -188,6 +188,21 @@ export const migrations = [
       );
     `,
   },
+  {
+    id: 10,
+    name: 'problem reports, support contact and opening hours',
+    sql: `
+      CREATE TABLE reports(
+        id TEXT PRIMARY KEY, requestId TEXT NOT NULL REFERENCES requests(id), at INTEGER NOT NULL,
+        kind TEXT NOT NULL, text TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
+        answer TEXT, refund INTEGER NOT NULL DEFAULT 0 CHECK(refund>=0), closedAt INTEGER, closedBy TEXT REFERENCES users(id)
+      );
+      CREATE INDEX reports_request ON reports(requestId);
+      CREATE UNIQUE INDEX reports_one_open ON reports(requestId) WHERE closedAt IS NULL;
+      INSERT INTO config(key, value) VALUES
+        ('service', '{"paused":false,"message":"","opens":null,"closes":null,"phone":"","messenger":""}');
+    `,
+  },
 ];
 
 function fingerprint(migration) {

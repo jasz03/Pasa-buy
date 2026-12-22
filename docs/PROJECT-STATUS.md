@@ -5,6 +5,8 @@
 
 ---
 
+> **Update, 22 December 2026 (Stage 6):** customers can report a problem and the admin answers it, the admin can pause the service or set opening hours, and the support contact shows even when the server is down. Migration 10 is new, and 81 tests pass.
+>
 > **Update, 22 December 2026 (Stage 5):** riders go online and offline, everyone on a booking gets alerts (also with the app closed, over HTTPS), and chat has an unread mark and one-tap replies. The app can be installed on a phone. Migration 9 is new, and 79 tests pass.
 >
 > **Update, 22 December 2026 (Stage 4):** the unsent request is kept on the phone, lost replies are repeated safely and count once, and the app uses less data. Migration 8 is new, and 74 tests pass.
