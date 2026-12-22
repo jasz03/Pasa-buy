@@ -329,6 +329,8 @@ function RequestTicket({ request: r, user, refresh }) {
   const priced = r.proposal ?? r.purchase ?? r.agreed
   const lastReturn = r.status === 'claimed' && r.approvals?.at(-1)
   const props = { request: r, act, busy, fail }
+  // An active trip has its own navigation panel, so the plain links are not repeated.
+  const links = admin || !trackable(r)
   const listOpen = r.status === 'claimed' || (r.status === 'confirmed' && revising)
   return (
     <article className="panel stack" aria-label={'Request ' + r.reference}>
@@ -336,7 +338,9 @@ function RequestTicket({ request: r, user, refresh }) {
         <small>
           {r.reference} · {stamp(r.createdAt)}
         </small>
-        <b className="ops-status">{statuses[r.status]}</b>
+        <b className="ops-status" data-status={r.status}>
+          {statuses[r.status]}
+        </b>
       </div>
       <div className="row">
         <h3>{r.area}</h3>
@@ -352,18 +356,20 @@ function RequestTicket({ request: r, user, refresh }) {
         <div className="ops-contact">
           <b>Buy from: {r.store.name}</b>
           {r.store.address && <p>{r.store.address}</p>}
-          <a
-            href={
-              'https://www.google.com/maps/dir/?api=1&destination=' +
-              r.store.pin.lat +
-              ',' +
-              r.store.pin.lng
-            }
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Navigation size={15} /> Directions to store
-          </a>
+          {links && (
+            <a
+              href={
+                'https://www.google.com/maps/dir/?api=1&destination=' +
+                r.store.pin.lat +
+                ',' +
+                r.store.pin.lng
+              }
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Navigation size={15} /> Directions to store
+            </a>
+          )}
         </div>
       )}
       {r.pin && (
@@ -376,13 +382,17 @@ function RequestTicket({ request: r, user, refresh }) {
             <a href={'tel:' + r.phone}>
               <Phone size={15} /> {r.phone}
             </a>
-            <a
-              href={'https://www.google.com/maps/dir/?api=1&destination=' + r.pin.lat + ',' + r.pin.lng}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Navigation size={15} /> Directions
-            </a>
+            {links && (
+              <a
+                href={
+                  'https://www.google.com/maps/dir/?api=1&destination=' + r.pin.lat + ',' + r.pin.lng
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Navigation size={15} /> Directions
+              </a>
+            )}
           </div>
         </div>
       )}

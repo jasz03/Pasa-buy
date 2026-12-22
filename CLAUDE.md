@@ -93,6 +93,7 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 
 ## More detail
 
+- `DESIGN.md`: red theme, layout and component rules; read before changing any screen
 - `docs/PERSONAL-SHOPPING.md`: flow, roadmap, open decisions
 - `docs/handoffs/OPENCODE-HANDOFF.md`: latest state and next task
 - `docs/DISTANCE-FEE-DECISIONS.md`: distance fee decisions, map services and key, phone testing over HTTPS

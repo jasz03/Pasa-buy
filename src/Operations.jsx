@@ -56,9 +56,9 @@ function exportReport(orders) {
 
 function Metrics({ entries }) {
   return (
-    <div className="ops-totals">
+    <div className="ops-totals panel">
       {entries.map(([title, value, hint]) => (
-        <div key={title} className="panel">
+        <div key={title}>
           <b>{title}</b>
           <strong>{money(value)}</strong>
           <small>{hint}</small>
@@ -112,9 +112,7 @@ function Revenue({ orders, now }) {
           </button>
         </div>
       </div>
-      {invalidRange && (
-        <p className="warning">Choose a valid start and end date.</p>
-      )}
+      {invalidRange && <p className="warning">Choose a valid start and end date.</p>}
       <Metrics
         entries={[
           ['Platform revenue', sum.platform, 'Share of delivery charges'],
@@ -141,36 +139,43 @@ function Revenue({ orders, now }) {
 function Rider({ orders, requests, user, now, refresh }) {
   const active = orders.filter((o) => !closed(o) && o.status !== 'open')
   const history = orders.filter(closed)
+  const available = orders.filter((o) => o.status === 'open')
   const all = [...orders, ...requests.map(asOrder)]
   const done = all.filter((o) => o.status === 'completed')
   const earned = totals(done)
   const advanced = totals(all.filter((o) => o.status === 'purchased'))
   return (
     <>
-      <Metrics
-        entries={[
-          ['My earnings', earned.riderPay, done.length + ' completed · All time'],
-          ['Cash to recover', advanced.food, 'Purchases still in transit'],
-          ['Food recovered', earned.food, 'Repaid on delivery'],
-          ['Net COD collected', earned.total, 'Includes ' + money(earned.platform) + ' platform share'],
-        ]}
-      />
       <Requests requests={requests} user={user} refresh={refresh} />
+      <section className="stack">
+        <h2>My money</h2>
+        <Metrics
+          entries={[
+            ['My earnings', earned.riderPay, done.length + ' completed · All time'],
+            ['Cash to recover', advanced.food, 'Purchases still in transit'],
+            ['Food recovered', earned.food, 'Repaid on delivery'],
+            [
+              'Net COD collected',
+              earned.total,
+              'Includes ' + money(earned.platform) + ' platform share',
+            ],
+          ]}
+        />
+      </section>
       <section className="stack">
         <h2>My remittance</h2>
         <Remittance user={user} version={done.length} />
       </section>
       {active.length > 0 && <Queue title="My deliveries" orders={active} now={now} refresh={refresh} />}
-      <Queue
-        title="Available orders"
-        orders={orders.filter((o) => o.status === 'open')}
-        now={now}
-        refresh={refresh}
-      />
-      <section className="stack">
-        <h2>Delivery history</h2>
-        <History orders={history} />
-      </section>
+      {available.length > 0 && (
+        <Queue title="Available orders" orders={available} now={now} refresh={refresh} />
+      )}
+      {history.length > 0 && (
+        <section className="stack">
+          <h2>Delivery history</h2>
+          <History orders={history} />
+        </section>
+      )}
     </>
   )
 }
@@ -192,7 +197,7 @@ export default function Operations({ state, refresh }) {
   const admin = user.role === 'admin'
   const active = orders.filter((o) => !closed(o))
   return (
-    <div className="ops">
+    <div className={admin ? 'ops ops-admin' : 'ops'}>
       <div className="ops-header">
         <h1>{admin ? 'Admin dashboard' : 'Rider dashboard'}</h1>
         <button className="link" onClick={refresh} aria-label="Refresh orders">
@@ -210,22 +215,24 @@ export default function Operations({ state, refresh }) {
               </button>
             ))}
           </nav>
-          {tab === 'Requests' && <Requests requests={requests} user={user} refresh={refresh} />}
-          {tab === 'Remittance' && <Remittance user={user} />}
-          {tab === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
-          {tab === 'Orders' && (
-            <>
-              <Queue title="Active orders" orders={active} admin now={now} refresh={refresh} />
-              <section className="stack">
-                <h2>Order history</h2>
-                <History orders={orders.filter(closed)} admin />
-              </section>
-            </>
-          )}
-          {tab === 'Zones' && <ZoneEditor settings={state.settings} />}
-          {tab === 'Fees' && <Fees settings={state.settings} refresh={refresh} />}
-          {tab === 'Menu' && <Menu menu={state.menu} refresh={refresh} />}
-          {tab === 'Riders' && <Riders />}
+          <div className="ops-content">
+            {tab === 'Requests' && <Requests requests={requests} user={user} refresh={refresh} />}
+            {tab === 'Remittance' && <Remittance user={user} />}
+            {tab === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
+            {tab === 'Orders' && (
+              <>
+                <Queue title="Active orders" orders={active} admin now={now} refresh={refresh} />
+                <section className="stack">
+                  <h2>Order history</h2>
+                  <History orders={orders.filter(closed)} admin />
+                </section>
+              </>
+            )}
+            {tab === 'Zones' && <ZoneEditor settings={state.settings} />}
+            {tab === 'Fees' && <Fees settings={state.settings} refresh={refresh} />}
+            {tab === 'Menu' && <Menu menu={state.menu} refresh={refresh} />}
+            {tab === 'Riders' && <Riders />}
+          </div>
         </>
       )}
       {user.role === 'rider' && (

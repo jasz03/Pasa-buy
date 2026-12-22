@@ -6,13 +6,20 @@
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: addresses, rider navigation, live location
+## Latest change: red design and full-screen map
+
+- The customer, rider and admin screens follow a delivery-app layout with a red theme. Rules and tokens are in `DESIGN.md`.
+- Every map has Expand map. Escape closes only the large map, not the dialog. `qa/pins.mjs` checks this.
+- Customers on phones have a bottom navigation; Log out is under Account there.
+- No server, price, permission or database change. `public/ride.svg` and `public/empty.svg` are no longer used.
+
+## Before that: addresses, rider navigation, live location
 
 - `server/geoapify.js` (needs `GEOAPIFY_KEY` in `.env`), `src/Tracking.jsx`, `shared/route.js`, `qa/navigation.mjs`.
 - Endpoints: `POST` and `GET /api/requests/:id/location`, `POST /api/requests/:id/route`, `POST /api/address`.
 - Tested with stand-in services. Not yet tested with a real key or phone.
 
-## Before that: store pin and live item list
+## Earlier: store pin and live item list
 
 - Quotes and requests carry `store` (name, pin, address). Requests made before this have no `store`; screens handle that.
 - `mergeItems` in `shared/requests.js` updates item rows without losing manual edits.

@@ -1,8 +1,8 @@
 import React, { useRef, useEffect, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { LocateFixed, MapPin, Undo2 } from 'lucide-react'
-import { api } from './ui'
+import { LocateFixed, MapPin, Maximize2, Minimize2, Undo2 } from 'lucide-react'
+import { api, money } from './ui'
 import { FeeLines } from './RequestParts'
 
 const center = { lat: 8.0445, lng: 126.063 }
@@ -19,13 +19,34 @@ const storeMarker = L.divIcon({ ...marker.options, className: 'pinIcon storePin'
 const plainText = (text) => Object.assign(document.createElement('span'), { textContent: text })
 
 // `pin` is one editable pin, `points` a boundary, `pins` a fixed set of named places.
-// `line` is a route and `live` the rider's moving position.
-export function MapView({ pin, onChange, points, pins, line, live, zoom = 15 }) {
-  const node = useRef(),
+// `line` is a route and `live` the rider's moving position. `children` show below the full-screen map.
+export function MapView({ pin, onChange, points, pins, line, live, zoom = 15, children }) {
+  const box = useRef(),
+    node = useRef(),
     map = useRef(),
     change = useRef(onChange)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState(false),
+    [expanded, expand] = useState(false)
   change.current = onChange
+  useEffect(() => {
+    if (!expanded) return
+    map.current.scrollWheelZoom.enable()
+    // Escape or the phone's back button closes the large map first, not the dialog around it.
+    const dialog = box.current.closest('dialog')
+    const cancel = (e) => {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      expand(false)
+    }
+    const key = (e) => e.key === 'Escape' && cancel(e)
+    dialog?.addEventListener('cancel', cancel, true)
+    document.addEventListener('keydown', key, true)
+    return () => {
+      map.current?.scrollWheelZoom.disable()
+      dialog?.removeEventListener('cancel', cancel, true)
+      document.removeEventListener('keydown', key, true)
+    }
+  }, [expanded])
   useEffect(() => {
     const el = L.map(node.current, { scrollWheelZoom: false }).setView(
       pin || points?.[0] || center,
@@ -47,14 +68,15 @@ export function MapView({ pin, onChange, points, pins, line, live, zoom = 15 }) 
     obs.observe(node.current)
     return () => {
       obs.disconnect()
+      map.current = null
       el.remove()
     }
   }, [])
   useEffect(() => {
     const layer = L.layerGroup().addTo(map.current)
     if (points) {
-      L.polygon(points, { color: '#00845f' }).addTo(layer)
-      points.forEach((p) => L.circleMarker(p, { radius: 4, color: '#005541' }).addTo(layer))
+      L.polygon(points, { color: '#c8102e' }).addTo(layer)
+      points.forEach((p) => L.circleMarker(p, { radius: 4, color: '#7d0a1d' }).addTo(layer))
     } else if (pin) {
       const m = L.marker(pin, { icon: marker, draggable: !!onChange, title: 'Delivery pin' }).addTo(
         layer
@@ -66,7 +88,7 @@ export function MapView({ pin, onChange, points, pins, line, live, zoom = 15 }) 
         L.marker(pin, { icon: store ? storeMarker : marker, title: label })
           .bindTooltip(plainText(label), { permanent: true, direction: 'top', offset: [0, -36] })
           .addTo(layer)
-      if (line) L.polyline(line, { color: '#1a66c2', weight: 5, opacity: 0.8 }).addTo(layer)
+      if (line) L.polyline(line, { color: '#c8102e', weight: 5, opacity: 0.8 }).addTo(layer)
       map.current.fitBounds(L.latLngBounds([...pins.map((x) => x.pin), ...(line ?? [])]), {
         padding: [55, 55],
         maxZoom: 16,
@@ -92,8 +114,25 @@ export function MapView({ pin, onChange, points, pins, line, live, zoom = 15 }) 
     return () => dot.remove()
   }, [live?.lat, live?.lng])
   return (
-    <div>
+    <div ref={box} className={expanded ? 'mapBox expanded' : 'mapBox'}>
       <div ref={node} className="mapview" aria-label="Delivery map" />
+      <button
+        type="button"
+        className="mapExpand"
+        aria-expanded={expanded}
+        onClick={() => expand(!expanded)}
+      >
+        {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+        {expanded ? 'Close map' : 'Expand map'}
+      </button>
+      {expanded && children && (
+        <div className="mapSheet stack">
+          {children}
+          <button type="button" className="primary" onClick={() => expand(false)}>
+            Done
+          </button>
+        </div>
+      )}
       {failed && <p role="alert">Map tiles unavailable. Check your connection or use coordinates.</p>}
     </div>
   )
@@ -250,9 +289,15 @@ export default function Location({ current, previous, save, store = false }) {
     )
   }
   const estimate = result?.estimate
+  const locate = (
+    <button className="soft" type="button" onClick={gps} disabled={busy}>
+      <LocateFixed size={16} />
+      {busy ? 'Locating…' : 'Use my location'}
+    </button>
+  )
   return (
     <form
-      className="stack"
+      className="locationForm"
       onSubmit={(e) => {
         e.preventDefault()
         const text = address.text.trim()
@@ -274,146 +319,170 @@ export default function Location({ current, previous, save, store = false }) {
           save({ pin, address: text, ownAddress: address.own, notes, area: estimate.area, estimate })
       }}
     >
-      <div className="row">
-        <p>{store ? 'Tap the map where the store is.' : 'Tap the map or drag your pin.'}</p>
-        <button className="link" type="button" onClick={gps} disabled={busy}>
-          <LocateFixed size={16} />
-          {busy ? 'Locating…' : 'Use my location'}
-        </button>
-      </div>
-      {previous && (
-        <button
-          className="soft"
-          type="button"
-          onClick={(e) => {
-            const form = e.currentTarget.form
-            form.elements.notes.value = ''
-            setAddress({ text: previous.address, own: true })
-            set(previous.pin, false)
-            choose(previous.area)
-          }}
-        >
-          Use last delivery address
-        </button>
-      )}
-      <MapView pin={pin} onChange={set} />
-      <details>
-        <summary>{pin ? pin.lat + ', ' + pin.lng : 'Enter coordinates manually'}</summary>
+      <div className="stack">
+        <MapView pin={pin} onChange={set}>
+          <div className="row">
+            <div>
+              <b>{(store && name.text) || address.text || (pin ? 'Pin placed' : 'No pin yet')}</b>
+              <p>
+                {looking
+                  ? 'Finding address…'
+                  : estimate
+                    ? estimate.area + ' · Delivery fee ' + money(estimate.fee)
+                    : store
+                      ? 'Tap the map where the store is.'
+                      : 'Tap the map or drag your pin.'}
+              </p>
+            </div>
+            {locate}
+          </div>
+          {err && <p className="warning">{err}</p>}
+        </MapView>
         <div className="row">
-          <input
-            placeholder="Latitude, longitude"
-            aria-label="Coordinates"
-            value={coords}
-            onChange={(e) => setCoords(e.target.value)}
-          />
+          <p>{store ? 'Tap the map where the store is.' : 'Tap the map or drag your pin.'}</p>
+          {locate}
+        </div>
+      </div>
+      <div className="stack">
+        {previous && (
           <button
-            type="button"
             className="soft"
-            onClick={() => {
-              const [lat, lng] = coords.split(',').map(Number)
-              if (
-                !Number.isFinite(lat) ||
-                !Number.isFinite(lng) ||
-                Math.abs(lat) > 85 ||
-                Math.abs(lng) > 180
-              )
-                return setErr('Enter valid latitude and longitude.')
-              set({ lat, lng })
+            type="button"
+            onClick={(e) => {
+              const form = e.currentTarget.form
+              form.elements.notes.value = ''
+              setAddress({ text: previous.address, own: true })
+              set(previous.pin, false)
+              choose(previous.area)
             }}
           >
-            Locate
+            Use last delivery address
           </button>
-        </div>
-      </details>
-      {result?.areas.length > 1 && (
-        <select
-          aria-label="Service area"
-          value={choice}
-          onChange={(e) => {
-            setResult(null)
-            choose(e.target.value)
-          }}
-        >
-          <option value="">Confirm your service area</option>
-          {result.areas.map((a) => (
-            <option key={a}>{a}</option>
-          ))}
-        </select>
-      )}
-      {estimate && (
-        <div className="stack notice" aria-live="polite">
-          <b>
-            <MapPin size={16} /> {estimate.area}
-          </b>
-          <FeeLines request={estimate} total={estimate.fee} totalLabel="Delivery fee" />
-        </div>
-      )}
-      {result && !result.areas.length && (
-        <p className="warning" role="alert">
-          {result.overlap
-            ? 'This pin is where two delivery areas overlap, so we can’t confirm the fee. Check that the pin is on your exact address.'
-            : 'This pin is outside the delivery areas we can confirm, so we can’t show a fee or take a request here yet.'}
-        </p>
-      )}
-      {store && (
+        )}
+        <details>
+          <summary>{pin ? pin.lat + ', ' + pin.lng : 'Enter coordinates manually'}</summary>
+          <div className="row">
+            <input
+              placeholder="Latitude, longitude"
+              aria-label="Coordinates"
+              value={coords}
+              onChange={(e) => setCoords(e.target.value)}
+            />
+            <button
+              type="button"
+              className="soft"
+              onClick={() => {
+                const [lat, lng] = coords.split(',').map(Number)
+                if (
+                  !Number.isFinite(lat) ||
+                  !Number.isFinite(lng) ||
+                  Math.abs(lat) > 85 ||
+                  Math.abs(lng) > 180
+                )
+                  return setErr('Enter valid latitude and longitude.')
+                set({ lat, lng })
+              }}
+            >
+              Locate
+            </button>
+          </div>
+        </details>
+        {result?.areas.length > 1 && (
+          <select
+            aria-label="Service area"
+            value={choice}
+            onChange={(e) => {
+              setResult(null)
+              choose(e.target.value)
+            }}
+          >
+            <option value="">Confirm your service area</option>
+            {result.areas.map((a) => (
+              <option key={a}>{a}</option>
+            ))}
+          </select>
+        )}
+        {estimate && (
+          <div className="stack notice" aria-live="polite">
+            <b>
+              <MapPin size={16} /> {estimate.area}
+            </b>
+            <FeeLines request={estimate} total={estimate.fee} totalLabel="Delivery fee" />
+          </div>
+        )}
+        {result && !result.areas.length && (
+          <p className="warning" role="alert">
+            {result.overlap
+              ? 'This pin is where two delivery areas overlap, so we can’t confirm the fee. Check that the pin is on your exact address.'
+              : 'This pin is outside the delivery areas we can confirm, so we can’t show a fee or take a request here yet.'}
+          </p>
+        )}
+        {store && (
+          <label>
+            Store name
+            <input
+              name="storeName"
+              autoComplete="off"
+              value={name.text}
+              onChange={(e) => setName({ text: e.target.value, own: !!e.target.value })}
+              required
+              maxLength="100"
+              placeholder="Which store should the rider go to?"
+            />
+          </label>
+        )}
+        {store && name.own && found?.name && found.name !== name.text && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => setName({ text: found.name, own: false })}
+          >
+            Use “{found.name}”
+          </button>
+        )}
         <label>
-          Store name
+          {store ? 'Store address or landmark (optional)' : 'Street address or landmark'}
           <input
-            name="storeName"
-            autoComplete="off"
-            value={name.text}
-            onChange={(e) => setName({ text: e.target.value, own: !!e.target.value })}
-            required
-            maxLength="100"
-            placeholder="Which store should the rider go to?"
-          />
-        </label>
-      )}
-      {store && name.own && found?.name && found.name !== name.text && (
-        <button type="button" className="link" onClick={() => setName({ text: found.name, own: false })}>
-          Use “{found.name}”
-        </button>
-      )}
-      <label>
-        {store ? 'Store address or landmark (optional)' : 'Street address or landmark'}
-        <input
-          name="address"
-          autoComplete={store ? 'off' : 'street-address'}
-          value={address.text}
-          onChange={(e) => setAddress({ text: e.target.value, own: !!e.target.value })}
-          required={!store}
-          minLength={store ? undefined : 3}
-          maxLength="200"
-          placeholder={looking ? 'Finding address…' : 'House number, street, barangay'}
-        />
-      </label>
-      {address.own && found?.address && found.address !== address.text && (
-        <button
-          type="button"
-          className="link"
-          onClick={() => setAddress({ text: found.address, own: false })}
-        >
-          Use the address at this pin: “{found.address}”
-        </button>
-      )}
-      {found && !found.address && !address.text && (
-        <small role="status">{found.problem || 'No address found for this pin. Please type it.'}</small>
-      )}
-      {!store && (
-        <label>
-          Delivery notes (optional)
-          <input
-            name="notes"
-            defaultValue={current?.notes}
+            name="address"
+            autoComplete={store ? 'off' : 'street-address'}
+            value={address.text}
+            onChange={(e) => setAddress({ text: e.target.value, own: !!e.target.value })}
+            required={!store}
+            minLength={store ? undefined : 3}
             maxLength="200"
-            placeholder="Gate color, floor, or instructions"
+            placeholder={looking ? 'Finding address…' : 'House number, street, barangay'}
           />
         </label>
-      )}
-      {err && <p className="warning">{err}</p>}
-      <button className="primary" disabled={(store ? !pin : !estimate) || busy}>
-        {store ? 'Confirm store' : 'Confirm location'}
-      </button>
+        {address.own && found?.address && found.address !== address.text && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => setAddress({ text: found.address, own: false })}
+          >
+            Use the address at this pin: “{found.address}”
+          </button>
+        )}
+        {found && !found.address && !address.text && (
+          <small role="status">
+            {found.problem || 'No address found for this pin. Please type it.'}
+          </small>
+        )}
+        {!store && (
+          <label>
+            Delivery notes (optional)
+            <input
+              name="notes"
+              defaultValue={current?.notes}
+              maxLength="200"
+              placeholder="Gate color, floor, or instructions"
+            />
+          </label>
+        )}
+        {err && <p className="warning">{err}</p>}
+        <button className="primary" disabled={(store ? !pin : !estimate) || busy}>
+          {store ? 'Confirm store' : 'Confirm location'}
+        </button>
+      </div>
     </form>
   )
 }

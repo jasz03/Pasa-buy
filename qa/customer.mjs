@@ -28,7 +28,10 @@ try {
   await page.getByLabel('Email address').fill('qa-' + Date.now() + '@example.com')
   await page.getByLabel('Password').fill('OnlyForTesting2026')
   await click('Create customer account')
-  await page.getByLabel('Log out').waitFor()
+  // On phones, Log out is under Account in the bottom navigation.
+  await click('Account')
+  await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Log out' }).waitFor()
+  await click('Close')
 
   await page.getByLabel('Your shopping request').fill(sample)
   assert.equal(await page.getByLabel('Item 1 name').inputValue(), 'Chicken Burgers')
@@ -80,7 +83,10 @@ try {
   await page.screenshot({ path: '.superpowers/sdd/pilot/requests.png' })
 
   await click('Cancel request')
-  await page.getByText(/· Cancelled/).first().waitFor()
+  await page
+    .getByText(/· Cancelled/)
+    .first()
+    .waitFor()
   const cancelled = (await (await page.request.get('/api/state')).json()).requests[0]
   assert.equal(cancelled.status, 'cancelled')
 

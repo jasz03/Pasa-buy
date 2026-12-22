@@ -81,6 +81,27 @@ try {
   }
   await filled(shop, 'Store name', 'Minute Burger')
   await shop.getByLabel('Store name').fill('Minute Burger <b>Highway</b>')
+
+  // Full-screen map: fills the window, moves the pin, and Escape closes only the map.
+  const coordinates = await shop.locator('summary').innerText()
+  const big = shop.locator('.mapBox.expanded')
+  await shop.getByRole('button', { name: 'Expand map' }).click()
+  const box = await big.boundingBox()
+  assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 390, 850])
+  await big.getByText('Minute Burger <b>Highway</b>').waitFor()
+  await big.locator('.leaflet-container').click({ position: { x: 200, y: 500 } })
+  if (process.env.QA_SHOTS)
+    await page.screenshot({ path: join(process.env.QA_SHOTS, 'map-expanded.png') })
+  await page.keyboard.press('Escape')
+  await big.waitFor({ state: 'detached' })
+  assert(await shop.isVisible(), 'Escape closed the dialog with the map')
+  assert.notEqual(await shop.locator('summary').innerText(), coordinates, 'Pin did not move')
+  assert.equal(await value('Store name'), 'Minute Burger <b>Highway</b>')
+  await shop.getByRole('button', { name: 'Expand map' }).click()
+  await big.getByRole('button', { name: 'Done' }).click()
+  await big.waitFor({ state: 'detached' })
+  await shop.getByLabel('Coordinates').fill('8.0461, 126.0622')
+  await shop.getByRole('button', { name: 'Locate', exact: true }).click()
   await shop.getByRole('button', { name: 'Confirm store' }).click()
 
   await click('Set delivery location')

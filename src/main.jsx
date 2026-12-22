@@ -8,6 +8,7 @@ import {
   ClipboardList,
   LogOut,
   Bike,
+  House,
   ShieldCheck,
 } from 'lucide-react'
 import { Modal, api } from './ui'
@@ -150,16 +151,19 @@ function App() {
   }
   return (
     <>
-      <header className="top">
+      <header className="top" data-shop={shop}>
         <div className="wrap row">
           <a className="brand" href="/">
             <img src="/mark.svg" alt="" />
-            Pasa<span>Buy</span>
+            PasaBuy
           </a>
           {shop && (
             <button className="where" onClick={() => open('location')} aria-label="Set delivery pin">
               <MapPin size={20} />
-              <span>{loc?.address || 'Trento Poblacion'}</span>
+              <span>
+                <small>Deliver to</small>
+                <b>{loc?.address || 'Set your address'}</b>
+              </span>
               <ChevronDown size={15} />
             </button>
           )}
@@ -194,9 +198,9 @@ function App() {
         </div>
       </header>
       {error && <p className="warning wrap">{error}</p>}
-      <main className="wrap">
+      <main className={state && shop ? 'shop' : 'wrap'}>
         {!state ? (
-          <p>Loading PasaBuy…</p>
+          <p className="loading">Loading PasaBuy…</p>
         ) : shop ? (
           <Storefront {...{ state, refresh, open, sheet, loc, setLoc, setAuth }} />
         ) : (
@@ -205,6 +209,39 @@ function App() {
           </Suspense>
         )}
       </main>
+      {state && shop && (
+        <nav className="bottomNav" aria-label="Main">
+          <button aria-current={sheet === '' ? 'page' : undefined} onClick={() => open('')}>
+            <House size={21} /> Home
+          </button>
+          <button
+            aria-current={sheet === 'requests' ? 'page' : undefined}
+            onClick={() => (user ? open('requests') : setAuth(true))}
+          >
+            <ClipboardList size={21} /> My requests
+          </button>
+          <button
+            aria-current={sheet === 'account' ? 'page' : undefined}
+            onClick={() => (user ? open('account') : setAuth(true))}
+          >
+            <UserRound size={21} /> {user ? 'Account' : 'Log in'}
+          </button>
+        </nav>
+      )}
+      {user && sheet === 'account' && (
+        <Modal title="Account" close={() => open('')}>
+          <div className="stack">
+            <div>
+              <h3>{user.name}</h3>
+              <p>{user.email}</p>
+              {user.phone && <p>{user.phone}</p>}
+            </div>
+            <button className="soft" onClick={logout}>
+              <LogOut size={17} /> Log out
+            </button>
+          </div>
+        </Modal>
+      )}
       {auth && (
         <Modal title="Welcome to PasaBuy" close={() => setAuth(false)}>
           <Access

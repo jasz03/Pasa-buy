@@ -20,7 +20,7 @@ export async function api(path, body, method = body ? 'POST' : 'GET') {
   if (!res.ok) throw new Error(obj.error || obj.message || 'Please try again')
   return obj
 }
-export function Modal({ title, close, children, wide = false }) {
+export function Modal({ title, close, children, size = '' }) {
   const ref = useRef(null)
   useEffect(() => {
     const el = ref.current
@@ -29,7 +29,7 @@ export function Modal({ title, close, children, wide = false }) {
   }, [])
   return (
     <dialog
-      className={wide ? 'wide' : ''}
+      className={size}
       ref={ref}
       aria-label={title}
       onCancel={(e) => {

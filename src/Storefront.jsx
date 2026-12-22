@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ArrowRight, Bike, ChevronRight, MapPin, Plus, ShieldCheck, Store, Trash2 } from 'lucide-react'
+import { Bike, ChevronRight, MapPin, Plus, ShieldCheck, Store, Trash2 } from 'lucide-react'
 import { api, Modal, money, stamp } from './ui'
 import Location, { MapView } from './Map'
 import { RiderLocation, trackable } from './Tracking'
@@ -7,6 +7,22 @@ import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt, statusText
 import { blankItem, mergeItems, parseRequestText } from '../shared/requests'
 
 const isActive = (r) => !['completed', 'cancelled'].includes(r.status)
+
+// The four stages after sending, as shown while tracking a request.
+function Steps({ status }) {
+  const names = ['Find rider', 'Agree list', 'Buy', 'Deliver']
+  const done = { open: 0, claimed: 1, approval: 1, confirmed: 2, purchased: 3, completed: 4 }[status]
+  if (done === undefined) return null
+  return (
+    <span className="steps" role="img" aria-label={done + ' of 4 steps done'}>
+      {names.map((name, i) => (
+        <span key={name} data-state={i < done ? 'done' : i === done ? 'now' : undefined}>
+          {name}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 function Decision({ request: r, act, busy }) {
   const [changing, setChanging] = useState(false)
@@ -75,6 +91,7 @@ function RequestDetails({ request: r, user, act, busy }) {
           </b>
           <small>{r.riderName ? 'Rider: ' + r.riderName : r.area + ' · ' + r.band + ' rate'}</small>
         </div>
+        <Steps status={r.status} />
         {r.status === 'approval' && <Decision request={r} act={act} busy={busy} key={r.proposal.id} />}
         {r.cancelReason && <p className="warning">Cancelled: {r.cancelReason}</p>}
         {trackable(r) && <RiderLocation request={r} />}
@@ -95,13 +112,13 @@ function RequestDetails({ request: r, user, act, busy }) {
           </div>
         )}
         {r.store && (
-          <div className="stack">
+          <div className="place">
             <small>Buy from</small>
             <b>{r.store.name}</b>
             {r.store.address && <p>{r.store.address}</p>}
           </div>
         )}
-        <div className="stack">
+        <div className="place">
           <small>Deliver to</small>
           <b>{r.address}</b>
           {r.notes && <p>{r.notes}</p>}
@@ -309,281 +326,302 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
 
   return (
     <>
-      <section className="requestHero">
-        <img src="/ride.svg" alt="" />
-        <div className="intro requestIntro">
-          <span className="eyebrow">Personal shopping &amp; delivery · Trento</span>
+      <section className="band">
+        <div className="wrap">
           <h1>What would you like us to buy for you?</h1>
           <p>
-            Write what you want. A rider will buy it for you, ask before any substitution or price
-            change, and deliver it to your door. You do not need to know prices.
+            Write what you want. A rider buys it, asks before any substitution or price change, and
+            delivers it to your door. You do not need to know prices.
           </p>
         </div>
       </section>
-      {live && (
-        <button className="row live" data-status={live.status} onClick={() => open('requests')}>
-          <Bike />{' '}
-          {live.status === 'open'
-            ? 'Your request ' + live.reference + ' is finding a rider'
-            : 'Track request ' + live.reference + ' · ' + (statusText[live.status] || live.status)}{' '}
-          <ChevronRight />
-        </button>
-      )}
-      {lastSent && !live && (
-        <p className="notice homeNotice" role="status">
-          Request {lastSent} sent. We are finding a rider for you.{' '}
-          <button type="button" className="link" onClick={() => open('requests')}>
-            View my requests
+      <div className="wrap shopBody">
+        {live && (
+          <button className="live" data-status={live.status} onClick={() => open('requests')}>
+            <Bike />
+            <span>
+              <b>
+                {live.status === 'open'
+                  ? 'Your request ' + live.reference + ' is finding a rider'
+                  : 'Track request ' + live.reference + ' · ' + (statusText[live.status] || live.status)}
+              </b>
+              <Steps status={live.status} />
+            </span>
+            <ChevronRight />
           </button>
-        </p>
-      )}
-      <div className="requestLayout">
-        <form className="panel stack requestForm" onSubmit={submit}>
-          <div>
-            <h2>Send a shopping request</h2>
-            <p>
-              List every item and any instructions. Food is paid at the actual store receipt, plus the
-              fixed delivery fee, when the rider hands it to you.
-            </p>
-          </div>
-          <label>
-            Your shopping request
-            <textarea
-              className="requestInput"
-              rows="7"
-              value={requestText}
-              onChange={(e) => syncFromText(e.target.value)}
-              placeholder={
-                'Please buy the following:\n- 2 Chicken Burgers\n- 1 Large Pepperoni Pizza\n- 3 Iced Coffees\n- 1 Large Fries\n\nPlease make sure the drinks have less sugar.'
-              }
-            />
-          </label>
-          <div className="row requestListHead">
-            <h3>Items to buy {shownItems.length > 0 && <small>({shownItems.length})</small>}</h3>
-            {edited && requestText.trim() && (
-              <button type="button" className="link" onClick={rebuild}>
-                Rebuild list from text
-              </button>
-            )}
-          </div>
-          {shownItems.length === 0 ? (
-            <p className="requestHint">
-              Your items will appear here as you type. You can also add items one by one.
-            </p>
-          ) : (
-            <div className="requestItems">
-              {shownItems.map((item, index) => (
-                <div className="requestItem stack" key={index}>
-                  <div className="requestItemTop">
-                    <label>
-                      Qty
-                      <input
-                        aria-label={'Item ' + (index + 1) + ' quantity'}
-                        type="number"
-                        min="1"
-                        max="99"
-                        value={item.qty}
-                        onChange={(e) => updateItem(item, 'qty', e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Item
-                      <input
-                        aria-label={'Item ' + (index + 1) + ' name'}
-                        value={item.name}
-                        placeholder="What should the rider buy?"
-                        onChange={(e) => updateItem(item, 'name', e.target.value)}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="icon removeItem"
-                      aria-label={'Remove item ' + (index + 1)}
-                      onClick={() => removeItem(item)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                  <details className="itemOptions">
-                    <summary>Store, brand, size, instructions &amp; alternatives (optional)</summary>
-                    <div className="requestOptionsGrid">
-                      <label>
-                        Preferred store or restaurant
-                        <input
-                          aria-label={'Item ' + (index + 1) + ' preferred store'}
-                          value={item.store}
-                          placeholder="Optional"
-                          onChange={(e) => updateItem(item, 'store', e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        Brand
-                        <input
-                          aria-label={'Item ' + (index + 1) + ' brand'}
-                          value={item.brand}
-                          placeholder="Optional"
-                          onChange={(e) => updateItem(item, 'brand', e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        Size
-                        <input
-                          aria-label={'Item ' + (index + 1) + ' size'}
-                          value={item.size}
-                          placeholder="Optional"
-                          onChange={(e) => updateItem(item, 'size', e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        Flavor
-                        <input
-                          aria-label={'Item ' + (index + 1) + ' flavor'}
-                          value={item.flavor}
-                          placeholder="Optional"
-                          onChange={(e) => updateItem(item, 'flavor', e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        Special instructions
-                        <input
-                          aria-label={'Item ' + (index + 1) + ' instructions'}
-                          value={item.instructions}
-                          placeholder="Less sugar, no onions…"
-                          onChange={(e) => updateItem(item, 'instructions', e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        If unavailable, I accept
-                        <input
-                          aria-label={'Item ' + (index + 1) + ' alternative'}
-                          value={item.alternatives}
-                          placeholder="Alternative product or brand"
-                          onChange={(e) => updateItem(item, 'alternatives', e.target.value)}
-                        />
-                      </label>
-                    </div>
-                  </details>
-                </div>
-              ))}
-            </div>
-          )}
-          <button type="button" className="soft addItem" onClick={addItem}>
-            <Plus size={16} /> Add another item
+        )}
+        <section className="panel trip" aria-label="Store and delivery locations">
+          <button
+            type="button"
+            className="tripRow storePanel"
+            aria-label={shop ? 'Change store' : 'Set store location'}
+            aria-describedby="trip-store"
+            onClick={() => open('store')}
+          >
+            <span className="tripIcon">
+              <Store size={19} />
+            </span>
+            <span id="trip-store">
+              <small>Buy from</small>
+              <b>{shop ? shop.name : 'Which store?'}</b>
+              <small>{shop ? shop.address : 'Pin the actual store'}</small>
+            </span>
+            <ChevronRight size={18} />
           </button>
-          <label>
-            Other instructions (optional)
-            <textarea
-              rows="2"
-              value={instructions}
-              onChange={(e) => {
-                setInstructions(e.target.value)
-                setOwnInstructions(true)
-              }}
-              placeholder="Anything else the rider should know"
-            />
-          </label>
-          <label>
-            Contact number
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="09XX XXX XXXX"
-              disabled={!user}
-            />
-          </label>
-          {!user && <small>Sign in or create a customer account when you send your request.</small>}
-          {error && (
-            <p role="alert" className="warning">
-              {error}
-            </p>
-          )}
-          <button className="primary submitRequest" disabled={busy || !!live}>
-            {busy ? 'Sending request…' : live ? 'You have an active request' : 'Send Shopping Request'}{' '}
-            <ArrowRight size={17} />
+          <button
+            type="button"
+            className="tripRow"
+            aria-label={loc ? 'Change delivery location' : 'Set delivery location'}
+            aria-describedby="trip-home"
+            onClick={() => open('location')}
+          >
+            <span className="tripIcon to">
+              <MapPin size={19} />
+            </span>
+            <span id="trip-home">
+              <small>Deliver to</small>
+              <b>{loc ? loc.address : 'Where should we deliver?'}</b>
+              <small>{loc ? loc.area : 'Pin your address to see the fee'}</small>
+            </span>
+            <ChevronRight size={18} />
           </button>
-          <small className="requestAssurance">
-            <ShieldCheck size={14} /> The rider records the real receipt. You approve substitutions or
-            price changes before purchase. Pay cash on delivery for the actual food plus the delivery
-            fee.
-          </small>
-        </form>
-        <aside className="stack requestSide">
-          <div className="panel stack locationPanel storePanel">
-            <h3>
-              <Store size={17} /> Store to buy from
-            </h3>
-            {shop ? (
-              <div className="stack">
-                <b>{shop.name}</b>
-                {shop.address && <p>{shop.address}</p>}
-              </div>
-            ) : (
-              <p>Pin the actual store where the rider should buy your items.</p>
-            )}
-            <button type="button" className="soft" onClick={() => open('store')}>
-              {shop ? 'Change store' : 'Set store location'}
+        </section>
+        {lastSent && !live && (
+          <p className="notice homeNotice" role="status">
+            Request {lastSent} sent. We are finding a rider for you.{' '}
+            <button type="button" className="link" onClick={() => open('requests')}>
+              View my requests
             </button>
-          </div>
-          <div className="panel stack locationPanel">
-            <div className="row">
-              <h3>
-                <MapPin size={17} /> Delivery location
-              </h3>
-              {loc && <small>{loc.area}</small>}
+          </p>
+        )}
+        <div className="requestLayout">
+          <form id="request-form" className="panel stack requestForm" onSubmit={submit}>
+            <div>
+              <h2>Your list</h2>
+              <p>
+                List every item and any instructions. Food is paid at the actual store receipt, plus the
+                fixed delivery fee, when the rider hands it to you.
+              </p>
             </div>
-            {loc ? (
-              <div className="locationSummary stack">
-                <b>{loc.address}</b>
-                {loc.notes && <p>{loc.notes}</p>}
-                <FeeLines request={loc.estimate} total={loc.estimate.fee} totalLabel="Delivery fee" />
-                <button type="button" className="soft" onClick={() => open('location')}>
-                  Change delivery location
+            <label>
+              Your shopping request
+              <textarea
+                className="requestInput"
+                rows="7"
+                value={requestText}
+                onChange={(e) => syncFromText(e.target.value)}
+                placeholder={
+                  'Please buy the following:\n- 2 Chicken Burgers\n- 1 Large Pepperoni Pizza\n- 3 Iced Coffees\n- 1 Large Fries\n\nPlease make sure the drinks have less sugar.'
+                }
+              />
+            </label>
+            <div className="row requestListHead">
+              <h3>Items to buy {shownItems.length > 0 && <small>({shownItems.length})</small>}</h3>
+              {edited && requestText.trim() && (
+                <button type="button" className="link" onClick={rebuild}>
+                  Rebuild list from text
                 </button>
-              </div>
+              )}
+            </div>
+            {shownItems.length === 0 ? (
+              <p className="requestHint">
+                Your items will appear here as you type. You can also add items one by one.
+              </p>
             ) : (
-              <>
+              <div className="requestItems">
+                {shownItems.map((item, index) => (
+                  <div className="requestItem stack" key={index}>
+                    <div className="requestItemTop">
+                      <label>
+                        Qty
+                        <input
+                          aria-label={'Item ' + (index + 1) + ' quantity'}
+                          type="number"
+                          min="1"
+                          max="99"
+                          value={item.qty}
+                          onChange={(e) => updateItem(item, 'qty', e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Item
+                        <input
+                          aria-label={'Item ' + (index + 1) + ' name'}
+                          value={item.name}
+                          placeholder="What should the rider buy?"
+                          onChange={(e) => updateItem(item, 'name', e.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="icon removeItem"
+                        aria-label={'Remove item ' + (index + 1)}
+                        onClick={() => removeItem(item)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                    <details className="itemOptions">
+                      <summary>Store, brand, size, instructions &amp; alternatives (optional)</summary>
+                      <div className="requestOptionsGrid">
+                        <label>
+                          Preferred store or restaurant
+                          <input
+                            aria-label={'Item ' + (index + 1) + ' preferred store'}
+                            value={item.store}
+                            placeholder="Optional"
+                            onChange={(e) => updateItem(item, 'store', e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          Brand
+                          <input
+                            aria-label={'Item ' + (index + 1) + ' brand'}
+                            value={item.brand}
+                            placeholder="Optional"
+                            onChange={(e) => updateItem(item, 'brand', e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          Size
+                          <input
+                            aria-label={'Item ' + (index + 1) + ' size'}
+                            value={item.size}
+                            placeholder="Optional"
+                            onChange={(e) => updateItem(item, 'size', e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          Flavor
+                          <input
+                            aria-label={'Item ' + (index + 1) + ' flavor'}
+                            value={item.flavor}
+                            placeholder="Optional"
+                            onChange={(e) => updateItem(item, 'flavor', e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          Special instructions
+                          <input
+                            aria-label={'Item ' + (index + 1) + ' instructions'}
+                            value={item.instructions}
+                            placeholder="Less sugar, no onions…"
+                            onChange={(e) => updateItem(item, 'instructions', e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          If unavailable, I accept
+                          <input
+                            aria-label={'Item ' + (index + 1) + ' alternative'}
+                            value={item.alternatives}
+                            placeholder="Alternative product or brand"
+                            onChange={(e) => updateItem(item, 'alternatives', e.target.value)}
+                          />
+                        </label>
+                      </div>
+                    </details>
+                  </div>
+                ))}
+              </div>
+            )}
+            <button type="button" className="soft addItem" onClick={addItem}>
+              <Plus size={16} /> Add another item
+            </button>
+            <label>
+              Other instructions (optional)
+              <textarea
+                rows="2"
+                value={instructions}
+                onChange={(e) => {
+                  setInstructions(e.target.value)
+                  setOwnInstructions(true)
+                }}
+                placeholder="Anything else the rider should know"
+              />
+            </label>
+            <label>
+              Contact number
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="09XX XXX XXXX"
+                disabled={!user}
+              />
+            </label>
+            {!user && <small>Sign in or create a customer account when you send your request.</small>}
+          </form>
+          <aside className="stack requestSide">
+            <section className="panel stack">
+              <h2>Summary</h2>
+              {loc ? (
+                <div className="locationSummary stack">
+                  <div>
+                    <b>{loc.address}</b>
+                    {loc.notes && <p>{loc.notes}</p>}
+                  </div>
+                  <FeeLines request={loc.estimate} total={loc.estimate.fee} totalLabel="Delivery fee" />
+                </div>
+              ) : (
                 <p>
                   Pin where we should deliver. The fixed delivery fee comes from your service area and
                   the time of day.
                 </p>
-                <button type="button" className="soft" onClick={() => open('location')}>
-                  <MapPin size={16} /> Set delivery location
-                </button>
-              </>
-            )}
-          </div>
-          {shop && loc && (
-            <div className="panel stack">
-              <h3>Store and delivery pins</h3>
-              <MapView
-                pins={[
-                  { pin: shop.pin, label: 'Store: ' + shop.name, store: true },
-                  { pin: loc.pin, label: 'Deliver: ' + loc.address },
-                ]}
-              />
-            </div>
-          )}
-          <section className="panel stack howPanel">
-            <h3>How PASA-BUY works</h3>
-            <ol>
-              <li>You list what you want, then pin the store and your address.</li>
-              <li>A rider accepts, checks your list and can chat or call you.</li>
-              <li>You approve the final list and its highest price. Changes need your OK again.</li>
-              <li>The rider buys everything and records the actual receipt with a photo.</li>
-              <li>Pay the actual food cost plus the fixed delivery fee in cash.</li>
-            </ol>
-          </section>
-        </aside>
+              )}
+              {shop && loc && (
+                <MapView
+                  pins={[
+                    { pin: shop.pin, label: 'Store: ' + shop.name, store: true },
+                    { pin: loc.pin, label: 'Deliver: ' + loc.address },
+                  ]}
+                />
+              )}
+              {error && (
+                <p role="alert" className="warning">
+                  {error}
+                </p>
+              )}
+              <button
+                type="submit"
+                form="request-form"
+                className="primary submitRequest"
+                disabled={busy || !!live}
+              >
+                {busy
+                  ? 'Sending request…'
+                  : live
+                    ? 'You have an active request'
+                    : 'Send Shopping Request'}
+              </button>
+              <small className="requestAssurance">
+                <ShieldCheck size={16} />
+                <span>
+                  The rider records the real receipt. You approve substitutions or price changes before
+                  purchase. Pay cash on delivery for the actual food plus the delivery fee.
+                </span>
+              </small>
+            </section>
+            <section className="panel stack howPanel">
+              <h3>How PASA-BUY works</h3>
+              <ol>
+                <li>You list what you want, then pin the store and your address.</li>
+                <li>A rider accepts, checks your list and can chat or call you.</li>
+                <li>You approve the final list and its highest price. Changes need your OK again.</li>
+                <li>The rider buys everything and records the actual receipt with a photo.</li>
+                <li>Pay the actual food cost plus the fixed delivery fee in cash.</li>
+              </ol>
+            </section>
+          </aside>
+        </div>
+        <footer>
+          Trento Poblacion · Personal shopping pilot &nbsp; / &nbsp; Fixed delivery areas ·{' '}
+          <a href="https://github.com/faeldon/philippines-json-maps">
+            Map data from NAMRIA, PSA &amp; OCHA via faeldon
+          </a>
+        </footer>
       </div>
-      <footer>
-        Trento Poblacion · Personal shopping pilot &nbsp; / &nbsp; Fixed delivery areas ·{' '}
-        <a href="https://github.com/faeldon/philippines-json-maps">
-          Map data from NAMRIA, PSA &amp; OCHA via faeldon
-        </a>
-      </footer>
       {sheet === 'store' && (
-        <Modal title="Set store location" wide close={close}>
+        <Modal title="Set store location" size="map" close={close}>
           <Location
             store
             current={shop}
@@ -595,7 +633,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
         </Modal>
       )}
       {sheet === 'location' && (
-        <Modal title="Set delivery location" wide close={close}>
+        <Modal title="Set delivery location" size="map" close={close}>
           <Location
             current={loc}
             previous={previous}
@@ -607,7 +645,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
         </Modal>
       )}
       {sheet === 'requests' && (
-        <Modal title="My requests" wide close={close}>
+        <Modal title="My requests" size="wide" close={close}>
           <div className="stack">
             {reqError && (
               <p role="alert" className="warning">

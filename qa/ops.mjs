@@ -46,7 +46,7 @@ try {
   const rider = await login('rider', 375)
   await Promise.all([
     shown(admin, 'Revenue'),
-    rider.getByRole('heading', { name: /Available orders/ }).waitFor(),
+    rider.getByRole('heading', { name: /Shopping requests/ }).waitFor(),
   ])
   await click(admin, 'Fees')
   await fill(admin, 'Platform share', '20')
@@ -115,7 +115,10 @@ try {
   )
   await admin.getByLabel('Report period').selectOption('custom')
   await admin.getByLabel('From', { exact: true }).fill('')
-  assert(await admin.getByRole('button', { name: 'Export CSV' }).isDisabled(), 'Incomplete range exported prior orders')
+  assert(
+    await admin.getByRole('button', { name: 'Export CSV' }).isDisabled(),
+    'Incomplete range exported prior orders'
+  )
   await admin.getByLabel('From', { exact: true }).fill('2026-05-20')
   await admin.getByLabel('To', { exact: true }).fill('2026-05-31')
   await shown(admin, 'No matching orders.')
