@@ -11,7 +11,7 @@ import { openDatabase, passwordHash, transaction } from './db.js';
 import { createOrder, transition, subtotal, price, requireCondition as check } from './orders.js';
 import { createRequest, transitionRequest, uniqueReference, viewRequest } from './requests.js';
 import { parseRequestText, requestLimits } from '../shared/requests.js';
-import { findAddress } from './geocode.js';
+import { createMaps } from './geoapify.js';
 import boundaries from './areas.json' with { type: 'json' };
 
 const local = file => fileURLToPath(new URL('../' + file, import.meta.url));
@@ -113,7 +113,7 @@ function catalogItems(items, catalog) {
   return result;
 }
 
-export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now, trustProxy = false, geocode = findAddress } = {}) {
+export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now, trustProxy = false, maps } = {}) {
   const db = await openDatabase(dbPath);
   const app = Fastify({ trustProxy });
   app.addHook('onClose', async () => db.close());
@@ -121,6 +121,13 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   await app.register(rateLimit, { global: false });
   const sensitive = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
   const config = key => JSON.parse(db.prepare('SELECT value FROM config WHERE key=?').get(key).value);
+  maps ??= createMaps({ key: process.env.GEOAPIFY_KEY, now, usage: {
+    read: () => JSON.parse(db.prepare("SELECT value FROM config WHERE key='mapUsage'").get()?.value ?? 'null'),
+    write: value => db.prepare(`INSERT INTO config(key, value) VALUES ('mapUsage', ?)
+      ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(JSON.stringify(value)),
+  } });
+  // Latest rider position of each active booking. Kept in memory only: no history is stored.
+  const riderPositions = new Map();
   const record = (user, action, data) => db.prepare('INSERT INTO events(actor, at, action, snapshot) VALUES (?, ?, ?, ?)')
     .run(user.id, now(), action, JSON.stringify(data));
   const persist = (key, value, user) => transaction(db, () => {
@@ -248,6 +255,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     record(user, 'request.create', request);
     return request;
   }));
+  const trackable = ['claimed', 'approval', 'confirmed', 'purchased'];
   // One active trip per rider across shopping requests and legacy orders.
   const checkFree = user => check(!db.prepare(`
     SELECT 1 FROM orders WHERE riderId=:id AND status NOT IN ('completed', 'cancelled')
@@ -265,6 +273,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     }
     db.prepare('UPDATE requests SET snapshot=? WHERE id=?').run(JSON.stringify(request), request.id);
     record(user, 'request.' + params.action, request);
+    if (!trackable.includes(request.status)) riderPositions.delete(request.id);
     return viewRequest(request, user);
   }));
   // Only the customer, the assigned rider and admins may open a request's chat or receipt.
@@ -275,6 +284,37 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     check(user.role === 'admin' || user.id === request.customerId || user.id === request.riderId);
     return request;
   }
+  const perUser = max => ({ ...auth(), config: { rateLimit: {
+    max, timeWindow: '1 minute', keyGenerator: req => req.user?.id ?? req.ip,
+  } } });
+  function riderTrip(user, id) {
+    const request = participant(user, id);
+    check(user.id === request.riderId);
+    check(trackable.includes(request.status), 'This booking has ended.', 409);
+    return request;
+  }
+  app.post('/api/requests/:id/location', perUser(60), async ({ user, params, body }) => {
+    const position = pin.extend({ accuracy: z.number().min(0).max(1e6) }).parse(body);
+    riderPositions.set(riderTrip(user, params.id).id, { ...position, at: now() });
+    return { saved: true };
+  });
+  // Only the booking's customer and admins may follow the rider.
+  app.get('/api/requests/:id/location', auth(), async ({ user, params }) => {
+    const request = participant(user, params.id);
+    check(user.role !== 'rider');
+    const position = trackable.includes(request.status) && riderPositions.get(request.id);
+    if (!position) return { position: null };
+    const { at, ...rest } = position;
+    return { position: { ...rest, seconds: Math.round((now() - at) / 1000) } };
+  });
+  // To the store first, then to the customer once the purchase is recorded.
+  app.post('/api/requests/:id/route', perUser(12), async ({ user, params, body }) => {
+    const from = pin.parse(body);
+    const request = riderTrip(user, params.id);
+    const to = request.status === 'purchased' ? request.pin : request.store?.pin;
+    check(to, 'This booking has no store pin.', 409);
+    return maps.route(from, to);
+  });
   app.get('/api/requests/:id/messages', auth(), async ({ user, params }) => {
     const request = participant(user, params.id);
     // A replacement rider must not read the previous rider's conversation.
@@ -381,7 +421,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     return { ...found, estimate: area ? quote({ area, food: 0 }, config('settings'), now()) : null };
   });
   app.post('/api/address', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
-    async ({ body }) => geocode(pin.parse(body)));
+    async ({ body }) => maps.address(pin.parse(body)));
   app.post('/api/quotes', customer, async ({ user, body }) => {
     const input = basket.parse(body);
     check(candidates(input.pin, config('zones')).includes(input.area), 'Confirm a supported destination.', 400);

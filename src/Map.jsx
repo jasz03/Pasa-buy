@@ -19,7 +19,8 @@ const storeMarker = L.divIcon({ ...marker.options, className: 'pinIcon storePin'
 const plainText = (text) => Object.assign(document.createElement('span'), { textContent: text })
 
 // `pin` is one editable pin, `points` a boundary, `pins` a fixed set of named places.
-export function MapView({ pin, onChange, points, pins, zoom = 15 }) {
+// `line` is a route and `live` the rider's moving position.
+export function MapView({ pin, onChange, points, pins, line, live, zoom = 15 }) {
   const node = useRef(),
     map = useRef(),
     change = useRef(onChange)
@@ -34,8 +35,10 @@ export function MapView({ pin, onChange, points, pins, zoom = 15 }) {
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Powered by <a href="https://www.geoapify.com/">Geoapify</a>',
     }).addTo(el)
+    // Above the place names, so a label never hides the rider.
+    el.createPane('live').style.zIndex = 660
     const error = () => setFailed(true)
     tiles.on('tileerror', error)
     tiles.on('tileload', () => setFailed(false))
@@ -63,10 +66,31 @@ export function MapView({ pin, onChange, points, pins, zoom = 15 }) {
         L.marker(pin, { icon: store ? storeMarker : marker, title: label })
           .bindTooltip(plainText(label), { permanent: true, direction: 'top', offset: [0, -36] })
           .addTo(layer)
-      map.current.fitBounds(L.latLngBounds(pins.map((x) => x.pin)), { padding: [55, 55], maxZoom: 16 })
+      if (line) L.polyline(line, { color: '#1a66c2', weight: 5, opacity: 0.8 }).addTo(layer)
+      map.current.fitBounds(L.latLngBounds([...pins.map((x) => x.pin), ...(line ?? [])]), {
+        padding: [55, 55],
+        maxZoom: 16,
+        // Leaflet throws if a map is closed during its zoom animation.
+        animate: false,
+      })
     }
     return () => layer.remove()
-  }, [pin, points, JSON.stringify(pins)])
+  }, [pin, points, JSON.stringify(pins), line])
+  useEffect(() => {
+    if (!live) return
+    const dot = L.circleMarker(live, {
+      pane: 'live',
+      radius: 9,
+      color: '#fff',
+      weight: 3,
+      fillColor: '#1a66c2',
+      fillOpacity: 1,
+    })
+      .bindTooltip('Rider')
+      .addTo(map.current)
+    if (!map.current.getBounds().contains(live)) map.current.panTo(live)
+    return () => dot.remove()
+  }, [live?.lat, live?.lng])
   return (
     <div>
       <div ref={node} className="mapview" aria-label="Delivery map" />
@@ -169,7 +193,11 @@ export default function Location({ current, previous, save, store = false }) {
     setName(clear)
     setTimeout(async () => {
       if (id !== lookup.current) return
-      const result = await api('address', p).catch(() => ({ name: '', address: '' }))
+      const result = await api('address', p).catch(() => ({
+        name: '',
+        address: '',
+        problem: 'Address lookup is unavailable right now. Please type the address.',
+      }))
       if (id !== lookup.current) return
       const fill = (text) => (x) => (x.own ? x : { text, own: false })
       setFound(result)
@@ -231,7 +259,13 @@ export default function Location({ current, previous, save, store = false }) {
         if (store) {
           if (!name.text.trim()) return setErr('Add the store name.')
           if (pin)
-            save({ pin, name: name.text.trim(), address: text, ownName: name.own, ownAddress: address.own })
+            save({
+              pin,
+              name: name.text.trim(),
+              address: text,
+              ownName: name.own,
+              ownAddress: address.own,
+            })
           return
         }
         if (!text) return setErr('Add your address or a landmark.')
@@ -363,7 +397,7 @@ export default function Location({ current, previous, save, store = false }) {
         </button>
       )}
       {found && !found.address && !address.text && (
-        <small role="status">No address found for this pin. Please type it.</small>
+        <small role="status">{found.problem || 'No address found for this pin. Please type it.'}</small>
       )}
       {!store && (
         <label>

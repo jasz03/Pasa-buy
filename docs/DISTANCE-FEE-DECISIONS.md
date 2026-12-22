@@ -1,6 +1,6 @@
-# Distance fee and rider navigation: owner decisions
+# Distance fee decisions, map services and phone testing
 
-**Status, 22 December 2026:** not built. The app still charges the fixed area fee. Building starts when the owner has answered the questions below. No value here is a proposal for a rate: blanks are for the owner to fill in.
+**Status, 22 December 2026:** address lookup, rider navigation and live location are built on free services. The distance fee is **not** built. The app still charges the fixed area fee until the owner answers section A. No rate is suggested here: blanks are for the owner to fill in.
 
 ## A. Fee rules
 
@@ -17,36 +17,37 @@
 | 9 | More than one store in a request: not allowed, or allowed with a limit and an extra charge? | |
 | 10 | Maximum road distance from store to customer (km). Beyond it, refuse, or let an admin decide? | |
 | 11 | Does the rider's distance to the store count? If yes, the fee is not known until a rider accepts, so the customer would need to approve it then. | |
-| 12 | If the routing service is down: block new requests, or fall back to something? | |
+| 12 | If the routing service is down or the free limit is reached | **Decided:** do not charge or guess. Show a clear message. |
 
 ## B. Services
 
-The app now uses the public OpenStreetMap tile server for the map. No address service is switched on.
+**Decided 22 December 2026:** free services only. No paid plan and nothing that needs a credit card.
 
-Prices and rules were read from the providers' own pages on 22 December 2026. Check them again before paying.
+| Need | Service | Limit |
+|---|---|---|
+| Map | Leaflet with public OpenStreetMap tiles | Best effort, no guarantee. Access can be withdrawn. |
+| Address of a pin, road route | [Geoapify free plan](https://www.geoapify.com/pricing/) | 3,000 credits a day, 5 requests a second. Commercial use allowed. One address or one route is 1 credit. |
+| Turn-by-turn and voice | "Open in Google Maps" link | No key and no cost |
+| Rider location | The phone's GPS and our own server | None |
 
-| Option | Covers | Free use | Paid use | Rules that matter |
-|---|---|---|---|---|
-| **Geoapify** | Map, address, routing | 3,000 credits a day, 5 requests a second. Commercial use is allowed. | From $59 a month for 10,000 credits a day | An address costs 1 credit, a two-point route 1 credit (plus 1 for each 500 km), and 4 map tiles 1 credit. Show "Powered by Geoapify" and the OpenStreetMap credit. |
-| **Google Maps Platform** | Map, address, routing | Each month: 10,000 map loads, 10,000 addresses, 10,000 basic routes | Per 1,000: map $7, address $5, basic route $5 | Needs a billing account. Google routes and addresses may not be shown on a non-Google map, so the Leaflet map would have to be replaced. |
-| **Public OpenStreetMap services** (Nominatim for addresses, OSRM demo for routes) | Map, address, routing | Free | None | Nominatim: at most 1 request a second for the whole app, no heavy use. No guarantee, and access can be withdrawn at any time. Suitable for a small trial only. |
-| **Self-hosted OSRM and Nominatim** | Address, routing | No request fees | Cost of a server and its upkeep | Most work to run. OpenStreetMap credit required. |
+- The key is `GEOAPIFY_KEY` in `.env`, which Git ignores. It is read only by the server (`server/geoapify.js`).
+- The app stops itself at 2,900 requests a day. Address lookups stop at 2,000 so that riders keep getting routes. The count is saved in the database. The day changes at 00:00 UTC (08:00 in Manila); the provider does not state its own reset time.
+- Results are cached in memory. A rider gets a new route only after leaving the route, and at most every 30 seconds.
+- At the limit, or when the service is down, the screen says so. Typing the address and Google Maps still work.
+- Every map shows the OpenStreetMap and "Powered by Geoapify" credits.
+- Routes use Geoapify's motorcycle mode. Road data comes from OpenStreetMap, so check a few real Trento trips.
+- Only map points are sent to Geoapify, never names, phone numbers or notes. Mention this in the privacy notice.
 
-Mapbox and openrouteservice were also considered. Their current prices and commercial terms could not be confirmed from their own pages.
+### Get the key
 
-**Recommendation:** Geoapify for all three. It allows commercial use on the free plan and works with the existing map. All options except Google rely mainly on OpenStreetMap roads, so check a few real Trento trips against an odometer before setting rates.
+1. Register at [myprojects.geoapify.com](https://myprojects.geoapify.com/). No credit card is needed.
+2. Create a project and open **API Keys**. A key is made automatically.
+3. Paste it after `GEOAPIFY_KEY=` in `.env` in the project folder, then restart the app. Never share or commit this file.
 
-Pins are sent to the chosen service. No name, phone number or notes are sent. Mention this in the privacy notice.
+### Live location rules
 
-### Address auto-fill switch
-
-The form fills in the address only after a service is chosen. `server/geocode.js` works with Nominatim-compatible services. Geoapify needs a small adapter and an API key, which must stay on the server.
-
-For a small trial with the public Nominatim server, first read its [usage policy](https://operations.osmfoundation.org/policies/nominatim/), then start the app with:
-
-```powershell
-$env:GEOCODER_URL = 'https://nominatim.openstreetmap.org/reverse'; $env:GEOCODER_USER_AGENT = '<app name and contact of your choice>'; npm.cmd start
-```
+- Only the assigned rider can send a location. Only that booking's customer and admins can see it.
+- The server keeps only the latest position, in memory. It is deleted when the booking is delivered, cancelled or given back.
 
 ## C. What a web app cannot do
 
@@ -56,12 +57,26 @@ $env:GEOCODER_URL = 'https://nominatim.openstreetmap.org/reverse'; $env:GEOCODER
 - **Give accurate positions without a good GPS signal,** or load new map areas and routes without internet.
 - **Match a native navigation app** for spoken directions, lane guidance or live traffic.
 
-## D. What needs HTTPS or a real phone
+## D. Testing on a real phone over HTTPS, free
 
-Needs HTTPS deployment: "Use my location" on a phone, live rider location, and keeping the screen on.
+Use the test server (port 3100), not the live app: a tunnel puts it on the public internet.
 
-Needs a real phone: GPS accuracy, permission prompts, weak signal, battery use, screen lock behaviour, dragging pins by touch, and opening Google Maps.
+| Option | Account | Notes |
+|---|---|---|
+| **[Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)** (recommended) | None | New address each time. Can ask visitors for an emailed code. For testing only. |
+| [ngrok free plan](https://ngrok.com/docs/pricing-limits/free-plan-limits/) | Yes, no card | Address stays the same. 1 GB and 20,000 requests a month. Shows a warning page first. |
+| [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) | Yes | Available on all plans, in beta. |
+
+1. Install once: `winget install --id Cloudflare.cloudflared`
+2. Terminal 1: `npm.cmd run build`, then `node --env-file-if-exists=.env qa/serve.mjs`
+3. Terminal 2: `cloudflared tunnel --url http://localhost:3100`
+4. Open the `https://….trycloudflare.com` address on the phone. Staff logins for this test database are in `.superpowers/sdd/pilot/qa-db/accounts.txt`.
+5. Press Ctrl+C in both terminals when finished. The address then stops working.
+
+`TRUST_PROXY=127.0.0.1` in `.env` is required, or sign-in fails through the tunnel.
+
+Check on the phone: location prompt and denial, GPS accuracy while riding, weak signal, screen lock, battery use, dragging pins, and Google Maps opening. Daily use needs permanent HTTPS hosting; a quick tunnel is not meant for that.
 
 ## Sources
 
-[Geoapify pricing](https://www.geoapify.com/pricing/) and [credit costs](https://www.geoapify.com/pricing-details/) · [Google prices](https://developers.google.com/maps/billing-and-pricing/pricing) and [service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) · [Nominatim policy](https://operations.osmfoundation.org/policies/nominatim/) · [OSRM demo policy](https://github.com/Project-OSRM/osrm-backend/wiki/Api-usage-policy) · [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/) · [Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API)
+[Geoapify pricing](https://www.geoapify.com/pricing/) and [credit costs](https://www.geoapify.com/pricing-details/) · [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/) · [Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API)

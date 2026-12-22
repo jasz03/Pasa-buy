@@ -15,7 +15,7 @@ PASA-BUY is a **personal food-buying and delivery service**, not a restaurant ma
 4. On delivery the customer pays the rider the **actual purchased food amount** plus the fixed delivery fee and applicable additional charges.
 5. The original request and the actual purchase record stay separate. Food is reimbursement to the rider, never platform revenue.
 
-**Decided 22 December 2026, not built:** the delivery fee will be based on the road distance from the store to the customer. The rates and services are waiting for the owner: [DISTANCE-FEE-DECISIONS.md](DISTANCE-FEE-DECISIONS.md). Until then the delivery pricing model is unchanged: 28 fixed service areas, day/night Asia/Manila bands (06:00 / 18:00 defaults), a 300-second quote lock, and the six configurable additional charges.
+**Decided 22 December 2026, not built:** the delivery fee will be based on the road distance from the store to the customer. The rates are waiting for the owner: [DISTANCE-FEE-DECISIONS.md](DISTANCE-FEE-DECISIONS.md). Until then the delivery pricing model is unchanged: 28 fixed service areas, day/night Asia/Manila bands (06:00 / 18:00 defaults), a 300-second quote lock, and the six configurable additional charges.
 
 ---
 
@@ -136,7 +136,8 @@ Rules already enforced:
 - `src/Storefront.jsx` is now the personal shopping homepage:
   - heading **“What would you like us to buy for you?”**;
   - free-form request textarea that updates the item rows while typing (`mergeItems` in `shared/requests.js`) and keeps manual edits, optional details, added rows and removed rows;
-  - store pin with name, both pins on one map, and address auto-fill that never replaces typed text (`server/geocode.js`, off until a service is chosen);
+  - store pin with name, both pins on one map, and address auto-fill that never replaces typed text (`server/geoapify.js`, needs `GEOAPIFY_KEY`);
+  - live rider location during an active booking (`src/Tracking.jsx`);
   - per-item optional fields: preferred store/restaurant, brand, size, flavor, special instructions, acceptable alternative;
   - general instructions and contact number;
   - existing Leaflet map, GPS, manual coordinates, address/notes and fixed-area estimate through `src/Map.jsx`;
@@ -236,4 +237,4 @@ Do not invent rules for these. Record them as open questions until the owner dec
 9. Whether one active request per customer stays the rule for the new model.
 10. Retention and privacy policy for request snapshots, chat messages and audit events (Data Privacy Act review).
 11. Online payment is still out of scope; do not enable the online-payment charge without a hosted gateway decision.
-12. Distance fee values, maximum distance, more than one store, and map, address and routing services: [DISTANCE-FEE-DECISIONS.md](DISTANCE-FEE-DECISIONS.md).
+12. Distance fee values, maximum distance and more than one store. Services are decided (free only, Geoapify): [DISTANCE-FEE-DECISIONS.md](DISTANCE-FEE-DECISIONS.md).

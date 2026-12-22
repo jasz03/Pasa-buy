@@ -1,16 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import {
-  ArrowRight,
-  Bike,
-  ChevronRight,
-  MapPin,
-  Plus,
-  ShieldCheck,
-  Store,
-  Trash2,
-} from 'lucide-react'
+import { ArrowRight, Bike, ChevronRight, MapPin, Plus, ShieldCheck, Store, Trash2 } from 'lucide-react'
 import { api, Modal, money, stamp } from './ui'
 import Location, { MapView } from './Map'
+import { RiderLocation, trackable } from './Tracking'
 import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt, statusText } from './RequestParts'
 import { blankItem, mergeItems, parseRequestText } from '../shared/requests'
 
@@ -85,6 +77,7 @@ function RequestDetails({ request: r, user, act, busy }) {
         </div>
         {r.status === 'approval' && <Decision request={r} act={act} busy={busy} key={r.proposal.id} />}
         {r.cancelReason && <p className="warning">Cancelled: {r.cancelReason}</p>}
+        {trackable(r) && <RiderLocation request={r} />}
         <div className="stack">
           <small>Your original request</small>
           {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}
@@ -129,7 +122,11 @@ function RequestDetails({ request: r, user, act, busy }) {
             request={r}
             total={r.total ?? priced?.total ?? r.fee}
             totalLabel={
-              r.purchase ? 'Total · Cash on delivery' : priced ? 'Most you will pay in cash' : 'Delivery fee'
+              r.purchase
+                ? 'Total · Cash on delivery'
+                : priced
+                  ? 'Most you will pay in cash'
+                  : 'Delivery fee'
             }
           />
         )}
@@ -181,7 +178,8 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
         const { estimate } = await api('locate', { ...loc.pin, area: loc.area })
         if (!current) return
         setLoc(estimate ? { ...loc, estimate } : null)
-        if (!estimate) fail('We can no longer confirm the delivery area for your pin. Please set it again.')
+        if (!estimate)
+          fail('We can no longer confirm the delivery area for your pin. Please set it again.')
       } catch {
         /* A fresh server quote is always required when sending the request. */
       }
@@ -267,7 +265,11 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
       if (quote.fee !== loc.estimate.fee) {
         setLoc({ ...loc, estimate: quote })
         return fail(
-          'The delivery fee is now ' + money(quote.fee) + ' (' + quote.band + ' rate). Check it, then send again.'
+          'The delivery fee is now ' +
+            money(quote.fee) +
+            ' (' +
+            quote.band +
+            ' rate). Check it, then send again.'
         )
       }
       const created = await api('requests', {
@@ -357,9 +359,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
             />
           </label>
           <div className="row requestListHead">
-            <h3>
-              Items to buy {shownItems.length > 0 && <small>({shownItems.length})</small>}
-            </h3>
+            <h3>Items to buy {shownItems.length > 0 && <small>({shownItems.length})</small>}</h3>
             {edited && requestText.trim() && (
               <button type="button" className="link" onClick={rebuild}>
                 Rebuild list from text
@@ -499,17 +499,13 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
             </p>
           )}
           <button className="primary submitRequest" disabled={busy || !!live}>
-            {busy
-              ? 'Sending request…'
-              : live
-                ? 'You have an active request'
-                : 'Send Shopping Request'}{' '}
+            {busy ? 'Sending request…' : live ? 'You have an active request' : 'Send Shopping Request'}{' '}
             <ArrowRight size={17} />
           </button>
           <small className="requestAssurance">
-            <ShieldCheck size={14} /> The rider records the real receipt. You approve substitutions
-            or price changes before purchase. Pay cash on delivery for the actual food plus the
-            delivery fee.
+            <ShieldCheck size={14} /> The rider records the real receipt. You approve substitutions or
+            price changes before purchase. Pay cash on delivery for the actual food plus the delivery
+            fee.
           </small>
         </form>
         <aside className="stack requestSide">
@@ -548,8 +544,8 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
             ) : (
               <>
                 <p>
-                  Pin where we should deliver. The fixed delivery fee comes from your service area
-                  and the time of day.
+                  Pin where we should deliver. The fixed delivery fee comes from your service area and
+                  the time of day.
                 </p>
                 <button type="button" className="soft" onClick={() => open('location')}>
                   <MapPin size={16} /> Set delivery location

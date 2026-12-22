@@ -12,11 +12,19 @@ let time = Date.parse('2026-06-01T17:59+08:00')
 // Stand-in address service: no outside requests. South of 8.03 it knows nothing.
 const geocode = async ({ lat, lng }) =>
   lat < 8.03
-    ? { name: '', address: '' }
+    ? {
+        name: '',
+        address: '',
+        problem: 'The free daily address limit is reached. Please type the address.',
+      }
     : lng > 126.0625
       ? { name: '', address: 'Purok 3, Trento' }
       : { name: 'Minute Burger', address: 'National Highway, Trento' }
-const app = await buildApp({ dbPath: join(dir, 'qa.sqlite'), now: () => time, geocode })
+const app = await buildApp({
+  dbPath: join(dir, 'qa.sqlite'),
+  now: () => time,
+  maps: { address: geocode },
+})
 let browser
 try {
   const url = await app.listen({ port: 0, host: '127.0.0.1' })
@@ -94,7 +102,7 @@ try {
   await place('8.015, 126.1')
   await dialog.getByLabel('Service area').waitFor()
   assert(await confirm.isDisabled(), 'Cuevas accepted without choosing the subarea')
-  await dialog.getByText('No address found for this pin. Please type it.').waitFor()
+  await dialog.getByText('The free daily address limit is reached. Please type the address.').waitFor()
   assert.equal(await dialog.getByLabel(address).inputValue(), '', 'Old address kept for a new pin')
   await dialog.getByLabel(address).fill('My own words')
   await dialog.getByLabel('Service area').selectOption('Centro Cuevas')

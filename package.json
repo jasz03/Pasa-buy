@@ -6,7 +6,7 @@
     "node": ">=24.7"
   },
   "scripts": {
-    "start": "node server/index.js",
+    "start": "node --env-file-if-exists=.env server/index.js",
     "build": "vite build",
     "dev": "npm run build && npm start",
     "test": "node --test test/*.test.js"

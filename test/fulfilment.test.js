@@ -18,7 +18,9 @@ async function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'pasa-fulfil-'));
   const dbPath = join(dir, 'db.sqlite');
   let time = Date.parse('2026-01-01T10:00:00+08:00');
-  let app = await buildApp({ dbPath, now: () => ++time });
+  const routes = [];
+  const maps = { route: async (from, to) => { routes.push(to); return { line: [from, to], distance: 1, time: 1 }; } };
+  let app = await buildApp({ dbPath, maps, now: () => ++time });
   t.after(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
   const client = () => {
     let cookies = {};
@@ -52,7 +54,7 @@ async function setup(t) {
   };
   const act = (call, r, action, body = {}, status = 200) => call('/requests/' + r.id + '/' + action, body, status);
   return {
-    admin, rider, rider2, buyer: await customer('sam'), customer, send, act, dbPath,
+    admin, rider, rider2, buyer: await customer('sam'), customer, send, act, dbPath, routes,
     restart: async () => { await app.close(); app = await buildApp({ dbPath, now: () => ++time }); },
   };
 }
@@ -225,4 +227,50 @@ test('sign-up works behind a trusted HTTPS proxy only', async t => {
     assert.equal(res.statusCode, status);
     if (status === 200) assert.ok(res.cookies[0].secure);
   }
+});
+
+test('only the assigned rider sends a location and only the customer and admin see it, until the end', async t => {
+  const { admin, rider, rider2, buyer, customer, send, act, dbPath, routes } = await setup(t);
+  const stranger = await customer('ana');
+  const r = await send(buyer), path = '/requests/' + r.id + '/location', route = '/requests/' + r.id + '/route';
+  const here = { lat: 8.04, lng: 126.06, accuracy: 12 };
+  // Before accepting, a rider gets no route, location or customer pin.
+  for (const url of [path, route]) await rider(url, here, 403);
+  assert.deepEqual(await buyer(path), { position: null });
+
+  await act(rider, r, 'accept');
+  assert.deepEqual(await buyer(path), { position: null });
+  for (const call of [admin, buyer, stranger, rider2]) for (const url of [path, route]) await call(url, here, 403);
+  await rider(path, { lat: 100, lng: 0, accuracy: 1 }, 400);
+  await rider(path, here);
+  for (const call of [buyer, admin]) {
+    const { position } = await call(path);
+    assert.deepEqual([position.lat, position.lng, position.accuracy, position.seconds], [8.04, 126.06, 12, 0]);
+  }
+  for (const call of [stranger, rider, rider2]) await call(path, undefined, 403);
+  await rider(route, here);
+
+  // Giving the booking back removes the position; the next rider starts clean.
+  await act(rider, r, 'release', { reason: 'No answer' });
+  assert.deepEqual(await buyer(path), { position: null });
+  await rider(path, here, 403);
+  await act(rider2, r, 'accept');
+  assert.deepEqual(await buyer(path), { position: null });
+  const { proposal } = await act(rider2, r, 'propose', list);
+  await act(buyer, r, 'approve', { proposalId: proposal.id });
+  await rider2(route, here);
+  await act(rider2, r, 'purchase', { prices: [9000, 6000], receipt: 'OR', photo });
+  await rider2(route, here);
+  assert.deepEqual(routes, [delivery.store.pin, delivery.store.pin, delivery.pin]);
+  await rider2(path, here);
+  await act(rider2, r, 'deliver', { cash: 1_000_000 });
+  await rider2(path, here, 409);
+  await rider2(route, here, 409);
+  for (const call of [buyer, admin]) assert.deepEqual(await call(path), { position: null });
+
+  // The position is never written to the database.
+  const db = new DatabaseSync(dbPath);
+  const stored = db.prepare('SELECT group_concat(snapshot) s FROM requests').get().s + db.prepare('SELECT group_concat(snapshot) s FROM events').get().s;
+  db.close();
+  assert.ok(!stored.includes('accuracy'));
 });

@@ -2,17 +2,22 @@
 
 **Last updated:** 22 December 2026
 **Branch:** `main` (no Git remote configured)
-**Latest code commit:** `feat(requests): pin the store and keep the item list in step with the text`
+**Latest code commit:** `feat(navigation): add free addresses, rider navigation and live location`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: store pin, live item list, address auto-fill
+## Latest change: addresses, rider navigation, live location
+
+- `server/geoapify.js` (needs `GEOAPIFY_KEY` in `.env`), `src/Tracking.jsx`, `shared/route.js`, `qa/navigation.mjs`.
+- Endpoints: `POST` and `GET /api/requests/:id/location`, `POST /api/requests/:id/route`, `POST /api/address`.
+- Tested with stand-in services. Not yet tested with a real key or phone.
+
+## Before that: store pin and live item list
 
 - Quotes and requests carry `store` (name, pin, address). Requests made before this have no `store`; screens handle that.
 - `mergeItems` in `shared/requests.js` updates item rows without losing manual edits.
-- `POST /api/address` finds an address for a pin. It returns nothing until `GEOCODER_URL` and `GEOCODER_USER_AGENT` are set.
 - No new migration.
-- **Next:** the distance fee and in-app rider navigation, only after the owner fills in [DISTANCE-FEE-DECISIONS.md](../DISTANCE-FEE-DECISIONS.md).
+- **Next:** the distance fee, only after the owner fills in [DISTANCE-FEE-DECISIONS.md](../DISTANCE-FEE-DECISIONS.md).
 
 ## What changed before
 
@@ -30,8 +35,8 @@ The owner asked for the whole journey to work, so milestones 2–5 and 7 were de
 
 ## Verification (22 December 2026, Node 24.15.0)
 
-- `npm test`: 47/47 pass. `npm run build`: pass.
-- `qa/requests.mjs`, `pins.mjs`, `ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs`: all pass. The last three need `node qa/serve.mjs` on port 3100. The checks are independent and can run in parallel, except run `accounts` after `browser`.
+- `npm test`: 51/51 pass. `npm run build`: pass.
+- `qa/requests.mjs`, `navigation.mjs`, `pins.mjs`, `ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs`: all pass. The last three need `node qa/serve.mjs` on port 3100. The checks are independent and can run in parallel, except run `accounts` after `browser`.
 - The live database was backed up to `backups/pasa-buy-2026-12-22T07-20-00-351Z.sqlite` (integrity ok, 3 users). The live database is now on migration 5 with a 25% share.
 
 ## Not built
@@ -48,9 +53,9 @@ Decided: riders keep 75% of the delivery fee and remit 25%. Open: pins outside c
 ## Ready-to-copy continuation prompt
 
 ```text
-Continue PASA-BUY in D:\PASA-BUY on branch main; do not rebuild it. Read docs/handoffs/OPENCODE-HANDOFF.md, docs/PERSONAL-SHOPPING.md and docs/PROJECT-STATUS.md section 13. Confirm the baseline with git status, npm test (47/47) and npm run build.
+Continue PASA-BUY in D:\PASA-BUY on branch main; do not rebuild it. Read docs/handoffs/OPENCODE-HANDOFF.md, docs/PERSONAL-SHOPPING.md and docs/PROJECT-STATUS.md section 13. Confirm the baseline with git status, npm test (51/51) and npm run build.
 
-Next task: if docs/DISTANCE-FEE-DECISIONS.md is filled in, build the distance fee, then rider navigation. Otherwise finish Milestone 6 (customer verification). After purchase the customer can confirm the itemised purchase or report an issue with a reason; the rider and admin see it; admin can resolve it with a note. Do not decide refund or non-payment rules: ask the owner. Also add the Long Waiting Time charge to requests using the existing rule (over 30 minutes at the store, rider requests, admin confirms, once only).
+Next task: if docs/DISTANCE-FEE-DECISIONS.md is filled in, build the distance fee. Otherwise finish Milestone 6 (customer verification). After purchase the customer can confirm the itemised purchase or report an issue with a reason; the rider and admin see it; admin can resolve it with a note. Do not decide refund or non-payment rules: ask the owner. Also add the Long Waiting Time charge to requests using the existing rule (over 30 minutes at the store, rider requests, admin confirms, once only).
 
 Rules: never edit migrations 1-5, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
 ```

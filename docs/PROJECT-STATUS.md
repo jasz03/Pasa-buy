@@ -5,7 +5,7 @@
 
 ---
 
-> **Update, 22 December 2026 (later):** customers pin the store as well as the delivery location, the item list follows the typed text, and 47 tests pass. The distance fee and rider navigation wait for [owner decisions](DISTANCE-FEE-DECISIONS.md).
+> **Update, 22 December 2026 (later):** customers pin the store as well as the delivery location, the item list follows the typed text, riders navigate in the app, customers see the rider's live location, and 51 tests pass. The distance fee waits for [owner decisions](DISTANCE-FEE-DECISIONS.md).
 >
 > **Update, 22 December 2026:** the full request journey through remittance is implemented (migration 4), and the platform share is 25% (migration 5). [PERSONAL-SHOPPING.md](PERSONAL-SHOPPING.md) sections 2.7 and 3 are the current status and replace sections 5 and 12 below. Verified: 41/41 tests, build, and six browser QA scripts including `qa/requests.mjs` and `qa/pins.mjs`. Corrections: proxy support now exists through `TRUST_PROXY` (section 7, item 1), and SQLite foreign keys are on by default in `node:sqlite` (section 8). The rest of this file is the 20 December review.
 

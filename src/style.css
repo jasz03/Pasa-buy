@@ -1379,3 +1379,11 @@ details[open] > summary {
 .storePin i {
   background: #c2571a;
 }
+.mapsLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 10px;
+}

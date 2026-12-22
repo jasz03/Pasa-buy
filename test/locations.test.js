@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { buildApp } from '../server/app.js';
 import { migrations, runMigrations } from '../server/migrations.js';
-import { findAddress, readAddress } from '../server/geocode.js';
+import { createMaps, readAddress, readRoute } from '../server/geoapify.js';
+import { progress } from '../shared/route.js';
 import { defaults, resolveArea } from '../server/pricing.js';
 import boundaries from '../server/areas.json' with { type: 'json' };
 
@@ -145,33 +146,87 @@ test('a request needs a store pin and keeps it for the rider', async t => {
   assert.deepEqual((await post('requests', { quoteId: quote.id, requestText: '1 burger' })).store, store);
 });
 
-test('address lookup is validated, off by default, and reads service replies safely', async t => {
-  const app = await buildApp({ dbPath: ':memory:', geocode: async p => ({ name: 'Shop', address: p.lat + ' Street' }) });
+test('address requests are validated and never fail the form', async t => {
+  const app = await buildApp({ dbPath: ':memory:', maps: { address: async p => ({ name: 'Shop', address: p.lat + ' Street' }) } });
   t.after(() => app.close());
   const ask = payload => app.inject({ method: 'POST', url: '/api/address', payload });
   assert.deepEqual((await ask({ ...trento, extra: 1 })).json(), { name: 'Shop', address: '8.0445 Street' });
   assert.equal((await ask({ lat: 'x', lng: 1 })).statusCode, 400);
-  const saved = { url: process.env.GEOCODER_URL, agent: process.env.GEOCODER_USER_AGENT, fetch: globalThis.fetch };
-  t.after(() => {
-    globalThis.fetch = saved.fetch;
-    for (const [key, value] of [['GEOCODER_URL', saved.url], ['GEOCODER_USER_AGENT', saved.agent]]) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    }
-  });
-  let calls = 0;
-  globalThis.fetch = async () => { calls++; return { ok: calls > 1, status: 500, json: async () => ({ category: 'highway', name: 'Main Road', address: { road: 'Main Road', town: 'Trento' } }) }; };
-  const none = { name: '', address: '' };
-  delete process.env.GEOCODER_URL;
-  assert.deepEqual(await findAddress(trento), none);
-  assert.equal(calls, 0);
-  process.env.GEOCODER_URL = 'https://geocoder.test/reverse';
-  process.env.GEOCODER_USER_AGENT = 'test';
-  assert.deepEqual(await findAddress(trento), none); // service failure is not cached
-  assert.deepEqual(await findAddress(trento), { name: '', address: 'Main Road, Trento' });
-  await findAddress(trento);
-  assert.equal(calls, 2);
-  assert.deepEqual(readAddress({ category: 'office', name: 'Law Office', address: {
-    road: 'Cuevas-Sampaguita Road', neighbourhood: 'Purok 7-A', quarter: 'Poblacion', village: 'Concepcion', town: 'Santa Josefa' } }),
-  { name: 'Law Office', address: 'Cuevas-Sampaguita Road, Purok 7-A, Poblacion, Santa Josefa' });
-  assert.deepEqual(readAddress({ error: 'Unable to geocode' }), none);
+});
+
+const routeReply = { features: [{
+  properties: { distance: 1234.4, time: 200.6 },
+  geometry: { type: 'MultiLineString', coordinates: [[[126.06, 8.04], [126.07, 8.04]], [[126.07, 8.04], [126.07, 8.05]]] },
+}] };
+
+test('Geoapify is cached, stays below the free limit and reports problems', async t => {
+  let calls = [], reply = { status: 200, body: { results: [{ street: 'Main Road', city: 'Trento', distance: 5 }] } };
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async url => {
+    calls.push(url);
+    if (reply.status === 0) throw new TypeError('offline');
+    return { ok: reply.status === 200, status: reply.status, json: async () => reply.body };
+  };
+  let saved = null, time = Date.parse('2026-01-01T10:00:00Z');
+  const usage = { read: () => saved, write: x => { saved = x; } };
+  const off = createMaps({ usage });
+  assert.match((await off.address(trento)).problem, /type the address/);
+  assert.match((await off.route(trento, trento)).problem, /Google Maps/);
+  assert.equal(calls.length, 0);
+
+  const maps = createMaps({ key: 'secret', usage, now: () => time });
+  assert.deepEqual(await maps.address(trento), { name: '', address: 'Main Road, Trento' });
+  await maps.address(trento);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(saved, { day: '2026-01-01', count: 1 });
+
+  reply.body = routeReply;
+  const to = { lat: 8.05, lng: 126.07 };
+  const route = await maps.route(trento, to);
+  assert.deepEqual([route.distance, route.time, route.line.length, route.line[0]], [1234, 201, 4, { lat: 8.04, lng: 126.06 }]);
+  assert.equal(calls[1].searchParams.get('waypoints'), '8.0445,126.0630|8.05000,126.07000');
+
+  // Addresses stop first; routes stop below 3,000. A cached route still works. The next day starts again.
+  const other = n => ({ lat: 8 + n / 100, lng: 126 });
+  saved.count = 2000;
+  assert.match((await maps.address(other(1))).problem, /free daily address limit/);
+  assert.ok((await maps.route(other(1), to)).line);
+  saved.count = 2900;
+  const before = calls.length;
+  assert.deepEqual(await maps.route(other(2), to), { problem: 'The free daily route limit is reached. Use Open in Google Maps.' });
+  assert.equal(calls.length, before);
+  assert.ok((await maps.route(trento, to)).line);
+  time += 86_400_000;
+  assert.ok((await maps.route(other(2), to)).line);
+
+  // Failures are clear, not cached, and a 429 pauses requests for a minute.
+  for (const [status, text] of [[0, /unavailable/], [401, /unavailable/], [400, /No road route/], [429, /limit/]]) {
+    reply = { status };
+    assert.match((await maps.route(other(3), to)).problem, text);
+  }
+  reply = { status: 200, body: routeReply };
+  assert.match((await maps.route(other(3), to)).problem, /limit/);
+  time += 60_000;
+  assert.ok((await maps.route(other(3), to)).line);
+  reply.body = { features: [] };
+  assert.match((await maps.route(other(4), to)).problem, /No road route/);
+});
+
+test('service replies are read safely and far places are not used as an address', () => {
+  assert.deepEqual(readAddress({ result_type: 'amenity', name: 'Minute Burger', housenumber: '5', street: 'Main', suburb: 'Poblacion', city: 'Trento', distance: 10 }),
+    { name: 'Minute Burger', address: '5 Main, Poblacion, Trento' });
+  assert.deepEqual(readAddress({ result_type: 'amenity', name: 'Shop', street: 'Main', city: 'Trento', distance: 900 }), { name: '', address: 'Trento' });
+  assert.deepEqual(readAddress(undefined), { name: '', address: '' });
+  assert.throws(() => readRoute({}));
+});
+
+test('progress measures distance off the route and distance left', () => {
+  const line = [{ lat: 8, lng: 126 }, { lat: 8.01, lng: 126 }, { lat: 8.01, lng: 126.01 }];
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 5, a + ' is not near ' + b);
+  const start = progress(line, line[0]), end = progress(line, line[2]);
+  near(start.off, 0); near(start.left, start.total); near(start.total, 1113.2 + 1102.4);
+  near(end.left, 0);
+  const side = progress(line, { lat: 8.005, lng: 126.001 });
+  near(side.off, 110.2); near(side.left, start.total - 556.6);
 });

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Navigation, Phone, Plus, Trash2 } from 'lucide-react'
 import { api, money, stamp } from './ui'
+import { RiderLocation, RiderNavigation, trackable } from './Tracking'
 import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt } from './RequestParts'
 
 const statuses = {
@@ -385,6 +386,8 @@ function RequestTicket({ request: r, user, refresh }) {
           </div>
         </div>
       )}
+      {!admin && trackable(r) && <RiderNavigation request={r} />}
+      {admin && trackable(r) && <RiderLocation request={r} />}
       <details open={r.status === 'open' || r.status === 'claimed'}>
         <summary>Customer’s original request</summary>
         <div className="stack">

@@ -25,7 +25,7 @@ It is not a restaurant marketplace. The customer pins the actual store to buy fr
 ## Money
 
 - Customer pays: actual food cost + delivery fee.
-- Delivery fee, **decided direction:** calculated on the server from the road distance between the store pin and the delivery pin. **Not built yet:** the owner must first set the rates and choose a routing service (`docs/DISTANCE-FEE-DECISIONS.md`). Do not invent values.
+- Delivery fee, **decided direction:** calculated on the server from the road distance between the store pin and the delivery pin. **Not built yet:** the owner must first set the rates (`docs/DISTANCE-FEE-DECISIONS.md`). Do not invent values.
 - Delivery fee, **until then:** fixed rate for one of 28 areas, day (06:00) or night (18:00) in Asia/Manila time, plus any extra charges.
 - The quote is locked for exactly 300 seconds. Existing bookings always keep their fee.
 - `platform = round(fee * share / 100)` and `riderPay = fee - platform`. The share is 25% of the delivery fee including extra charges, never of food. Each booking keeps the share it was quoted with.
@@ -45,7 +45,9 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `server/pricing.js` | Rates, extra charges, quotes, area lookup |
 | `server/migrations.js` | Database schema, append-only |
 | `server/orders.js` | Old menu-based orders (legacy) |
-| `server/geocode.js` | Finds the address of a pin (OpenStreetMap Nominatim) |
+| `server/geoapify.js` | Address of a pin and road routes from the Geoapify free plan; daily cap and cache |
+| `shared/route.js` | Distance off a route and distance left |
+| `src/Tracking.jsx` | Rider navigation; live rider location for the customer and admin |
 | `shared/requests.js` | Turns typed text into item rows, keeps manual edits; limits |
 | `src/Storefront.jsx` | Customer screens |
 | `src/OpsRequests.jsx`, `src/Remittance.jsx` | Rider and admin request screens |
@@ -64,6 +66,7 @@ npm.cmd test
 npm.cmd run build
 node qa/requests.mjs # full booking in Chrome; run the build first
 node qa/pins.mjs     # delivery pin and fee display
+node qa/navigation.mjs # rider navigation and live location
 node qa/ops.mjs
 ```
 
@@ -78,18 +81,20 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 5. Never edit or reorder migrations 1–5. Add a new one, and back up the live database before upgrading it.
 6. Never use `data/pasa-buy.sqlite` for tests. Never commit or share `data/`, `backups/` or `.superpowers/`; `data/accounts.txt` holds staff passwords.
 7. Do not expand the legacy menu and order code, but keep its tests passing.
-8. Ask the owner about undecided business rules. Do not invent them.
+8. Use only free services that need no credit card. Keep `GEOAPIFY_KEY` in `.env`, never in the client or Git. If a limit is reached or a service is down, never charge or guess.
+9. A rider's live location is visible only to that booking's customer and admins, is never stored, and ends with the booking.
+10. Ask the owner about undecided business rules. Do not invent them.
 
 ## Not built or undecided
 
-- **Undecided:** distance fee values and services, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), customers who refuse to pay after purchase, cancellation after purchase, how long to keep photos and chat.
-- **Not built:** distance-based fee, in-app rider navigation, online payment, phone verification, push or SMS alerts, password recovery, rider suspension, customer issue reports, long-waiting charge for requests.
+- **Undecided:** distance fee values, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), customers who refuse to pay after purchase, cancellation after purchase, how long to keep photos and chat.
+- **Not built:** distance-based fee, voice or turn-by-turn directions (Google Maps link instead), online payment, phone verification, push or SMS alerts, password recovery, rider suspension, customer issue reports, long-waiting charge for requests.
 - Runs locally on one computer. It is not publicly deployed.
 
 ## More detail
 
 - `docs/PERSONAL-SHOPPING.md`: flow, roadmap, open decisions
 - `docs/handoffs/OPENCODE-HANDOFF.md`: latest state and next task
-- `docs/DISTANCE-FEE-DECISIONS.md`: what the owner must decide for the distance fee and navigation
+- `docs/DISTANCE-FEE-DECISIONS.md`: distance fee decisions, map services and key, phone testing over HTTPS
 - `docs/DELIVERY-AREAS.md`: mapped, missing and unverified areas
 - `docs/BACKUP-AND-RECOVERY.md`: backup and restore
