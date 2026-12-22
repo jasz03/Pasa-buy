@@ -14,7 +14,12 @@ const marker = L.divIcon({
 })
 const point = (p) => ({ lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) })
 
-export function MapView({ pin, onChange, points, zoom = 15 }) {
+const storeMarker = L.divIcon({ ...marker.options, className: 'pinIcon storePin' })
+// Leaflet reads tooltip strings as HTML, and these names are typed by customers.
+const plainText = (text) => Object.assign(document.createElement('span'), { textContent: text })
+
+// `pin` is one editable pin, `points` a boundary, `pins` a fixed set of named places.
+export function MapView({ pin, onChange, points, pins, zoom = 15 }) {
   const node = useRef(),
     map = useRef(),
     change = useRef(onChange)
@@ -53,9 +58,15 @@ export function MapView({ pin, onChange, points, zoom = 15 }) {
       )
       m.on('dragend', () => change.current(point(m.getLatLng())))
       map.current.panTo(pin)
+    } else if (pins) {
+      for (const { pin, label, store } of pins)
+        L.marker(pin, { icon: store ? storeMarker : marker, title: label })
+          .bindTooltip(plainText(label), { permanent: true, direction: 'top', offset: [0, -36] })
+          .addTo(layer)
+      map.current.fitBounds(L.latLngBounds(pins.map((x) => x.pin)), { padding: [55, 55], maxZoom: 16 })
     }
     return () => layer.remove()
-  }, [pin, points])
+  }, [pin, points, JSON.stringify(pins)])
   return (
     <div>
       <div ref={node} className="mapview" aria-label="Delivery map" />
@@ -134,22 +145,55 @@ export function ZoneEditor({ settings }) {
   )
 }
 
-export default function Location({ current, previous, save }) {
+// Picks the delivery location, or with `store` the shop to buy from.
+export default function Location({ current, previous, save, store = false }) {
   const [pin, setPin] = useState(current?.pin || null),
     [choice, choose] = useState(current?.area || '')
   const [result, setResult] = useState(null),
     [err, setErr] = useState(''),
     [coords, setCoords] = useState('')
   const [busy, setBusy] = useState(false)
-  function set(p) {
+  // `own` is true once the customer typed the text, which a lookup must then never replace.
+  const [address, setAddress] = useState({ text: current?.address || '', own: !!current?.ownAddress }),
+    [name, setName] = useState({ text: current?.name || '', own: !!current?.ownName }),
+    [found, setFound] = useState(null),
+    [looking, setLooking] = useState(false)
+  const lookup = useRef(0)
+  function findAddress(p) {
+    const id = ++lookup.current
+    setFound(null)
+    setLooking(true)
+    // Text found for the earlier pin is wrong for this one.
+    const clear = (x) => (x.own ? x : { text: '', own: false })
+    setAddress(clear)
+    setName(clear)
+    setTimeout(async () => {
+      if (id !== lookup.current) return
+      const result = await api('address', p).catch(() => ({ name: '', address: '' }))
+      if (id !== lookup.current) return
+      const fill = (text) => (x) => (x.own ? x : { text, own: false })
+      setFound(result)
+      setLooking(false)
+      setAddress(fill(result.address))
+      setName(fill(result.name))
+    }, 500)
+  }
+  useEffect(() => () => void lookup.current++, [])
+  function set(p, search = true) {
     setPin(p)
+    if (search) findAddress(p)
+    else {
+      lookup.current++
+      setFound(null)
+      setLooking(false)
+    }
     setResult(null)
     setErr('')
     choose('')
     setCoords(p.lat + ', ' + p.lng)
   }
   useEffect(() => {
-    if (!pin) return
+    if (!pin || store) return
     let active = true
     api('locate', { ...pin, ...(choice ? { area: choice } : {}) })
       .then((r) => {
@@ -183,13 +227,21 @@ export default function Location({ current, previous, save }) {
       className="stack"
       onSubmit={(e) => {
         e.preventDefault()
-        const { address, notes } = Object.fromEntries(new FormData(e.target))
-        if (!address.trim()) return setErr('Add your address or a landmark.')
-        if (estimate) save({ pin, address: address.trim(), notes, area: estimate.area, estimate })
+        const text = address.text.trim()
+        if (store) {
+          if (!name.text.trim()) return setErr('Add the store name.')
+          if (pin)
+            save({ pin, name: name.text.trim(), address: text, ownName: name.own, ownAddress: address.own })
+          return
+        }
+        if (!text) return setErr('Add your address or a landmark.')
+        const { notes } = Object.fromEntries(new FormData(e.target))
+        if (estimate)
+          save({ pin, address: text, ownAddress: address.own, notes, area: estimate.area, estimate })
       }}
     >
       <div className="row">
-        <p>Tap the map or drag your pin.</p>
+        <p>{store ? 'Tap the map where the store is.' : 'Tap the map or drag your pin.'}</p>
         <button className="link" type="button" onClick={gps} disabled={busy}>
           <LocateFixed size={16} />
           {busy ? 'Locating…' : 'Use my location'}
@@ -201,9 +253,9 @@ export default function Location({ current, previous, save }) {
           type="button"
           onClick={(e) => {
             const form = e.currentTarget.form
-            form.elements.address.value = previous.address
             form.elements.notes.value = ''
-            set(previous.pin)
+            setAddress({ text: previous.address, own: true })
+            set(previous.pin, false)
             choose(previous.area)
           }}
         >
@@ -269,30 +321,64 @@ export default function Location({ current, previous, save }) {
             : 'This pin is outside the delivery areas we can confirm, so we can’t show a fee or take a request here yet.'}
         </p>
       )}
+      {store && (
+        <label>
+          Store name
+          <input
+            name="storeName"
+            autoComplete="off"
+            value={name.text}
+            onChange={(e) => setName({ text: e.target.value, own: !!e.target.value })}
+            required
+            maxLength="100"
+            placeholder="Which store should the rider go to?"
+          />
+        </label>
+      )}
+      {store && name.own && found?.name && found.name !== name.text && (
+        <button type="button" className="link" onClick={() => setName({ text: found.name, own: false })}>
+          Use “{found.name}”
+        </button>
+      )}
       <label>
-        Street address or landmark
+        {store ? 'Store address or landmark (optional)' : 'Street address or landmark'}
         <input
           name="address"
-          autoComplete="street-address"
-          defaultValue={current?.address}
-          required
-          minLength="3"
+          autoComplete={store ? 'off' : 'street-address'}
+          value={address.text}
+          onChange={(e) => setAddress({ text: e.target.value, own: !!e.target.value })}
+          required={!store}
+          minLength={store ? undefined : 3}
           maxLength="200"
-          placeholder="House number, street, barangay"
+          placeholder={looking ? 'Finding address…' : 'House number, street, barangay'}
         />
       </label>
-      <label>
-        Delivery notes (optional)
-        <input
-          name="notes"
-          defaultValue={current?.notes}
-          maxLength="200"
-          placeholder="Gate color, floor, or instructions"
-        />
-      </label>
+      {address.own && found?.address && found.address !== address.text && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => setAddress({ text: found.address, own: false })}
+        >
+          Use the address at this pin: “{found.address}”
+        </button>
+      )}
+      {found && !found.address && !address.text && (
+        <small role="status">No address found for this pin. Please type it.</small>
+      )}
+      {!store && (
+        <label>
+          Delivery notes (optional)
+          <input
+            name="notes"
+            defaultValue={current?.notes}
+            maxLength="200"
+            placeholder="Gate color, floor, or instructions"
+          />
+        </label>
+      )}
       {err && <p className="warning">{err}</p>}
-      <button className="primary" disabled={!estimate || busy}>
-        Confirm location
+      <button className="primary" disabled={(store ? !pin : !estimate) || busy}>
+        {store ? 'Confirm store' : 'Confirm location'}
       </button>
     </form>
   )

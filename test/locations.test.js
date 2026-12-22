@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { buildApp } from '../server/app.js';
 import { migrations, runMigrations } from '../server/migrations.js';
+import { findAddress, readAddress } from '../server/geocode.js';
 import { defaults, resolveArea } from '../server/pricing.js';
 import boundaries from '../server/areas.json' with { type: 'json' };
 
 const at = time => Date.parse('2026-01-01T' + time + '+08:00');
 const trento = { lat: 8.0445, lng: 126.063 };
+const store = { name: 'Minute Burger', pin: { lat: 8.0461, lng: 126.0622 }, address: 'National Highway' };
 const unmapped = ['Isdaon', 'Algon', 'Algon JJM', 'Onoman', 'Maitum', 'Sarmiento', 'Simulao', 'Babadan',
   'Timberland', 'Lower / Upper Lucad'];
 
@@ -85,7 +87,7 @@ test('pins near, on and across a boundary never get a guessed price', async t =>
 test('pins outside coverage or claimed as another area cannot be quoted', async t => {
   const { post } = await setup(t);
   await post('register', { name: 'Pin', email: 'pin@test.test', password: 'test-password', phone: '09123456789' });
-  const delivery = { address: 'Test', phone: '09123456789' };
+  const delivery = { store, address: 'Test', phone: '09123456789' };
   for (const pin of [{ lat: 14.5995, lng: 120.9842 }, { lat: 0, lng: 0 }, { lat: 8.3, lng: 126.063 }]) {
     assert.deepEqual(await post('locate', { ...pin, area: 'Trento' }), { areas: [], estimate: null });
     await post('request-quotes', { ...delivery, pin, area: 'Trento' }, 400);
@@ -104,7 +106,7 @@ test('the pin fee and the locked quote change exactly at 06:00 and 18:00 Manila 
     clock.now = at(time);
     const { estimate } = await post('locate', trento);
     assert.deepEqual([estimate.band, estimate.fee], [band, fee], time);
-    const quote = await post('request-quotes', { pin: trento, area: 'Trento', address: 'Test', phone: '09123456789' });
+    const quote = await post('request-quotes', { store, pin: trento, area: 'Trento', address: 'Test', phone: '09123456789' });
     assert.deepEqual([quote.band, quote.fee, quote.expiresAt - clock.now], [band, fee, 300000], time);
   }
 });
@@ -130,4 +132,46 @@ test('migration 5 sets a 25% share without touching earlier quotes, bookings or 
   assert.deepEqual(runMigrations(db).applied, []);
   assert.equal(read("SELECT json_extract(value, '$.share') FROM config WHERE key='settings'"), 30);
   db.close();
+});
+
+test('a request needs a store pin and keeps it for the rider', async t => {
+  const { post } = await setup(t);
+  await post('register', { name: 'Pin', email: 'pin@test.test', password: 'test-password', phone: '09123456789' });
+  const delivery = { pin: trento, area: 'Trento', address: 'Test', phone: '09123456789' };
+  for (const bad of [undefined, { pin: store.pin }, { name: 'Shop' }, { name: ' ', pin: store.pin }, { name: 'Shop', pin: { lat: 91, lng: 0 } }]) {
+    await post('request-quotes', { ...delivery, store: bad }, 400);
+  }
+  const quote = await post('request-quotes', { ...delivery, store: { ...store, price: 5 } });
+  assert.deepEqual((await post('requests', { quoteId: quote.id, requestText: '1 burger' })).store, store);
+});
+
+test('address lookup is validated, off by default, and reads service replies safely', async t => {
+  const app = await buildApp({ dbPath: ':memory:', geocode: async p => ({ name: 'Shop', address: p.lat + ' Street' }) });
+  t.after(() => app.close());
+  const ask = payload => app.inject({ method: 'POST', url: '/api/address', payload });
+  assert.deepEqual((await ask({ ...trento, extra: 1 })).json(), { name: 'Shop', address: '8.0445 Street' });
+  assert.equal((await ask({ lat: 'x', lng: 1 })).statusCode, 400);
+  const saved = { url: process.env.GEOCODER_URL, agent: process.env.GEOCODER_USER_AGENT, fetch: globalThis.fetch };
+  t.after(() => {
+    globalThis.fetch = saved.fetch;
+    for (const [key, value] of [['GEOCODER_URL', saved.url], ['GEOCODER_USER_AGENT', saved.agent]]) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return { ok: calls > 1, status: 500, json: async () => ({ category: 'highway', name: 'Main Road', address: { road: 'Main Road', town: 'Trento' } }) }; };
+  const none = { name: '', address: '' };
+  delete process.env.GEOCODER_URL;
+  assert.deepEqual(await findAddress(trento), none);
+  assert.equal(calls, 0);
+  process.env.GEOCODER_URL = 'https://geocoder.test/reverse';
+  process.env.GEOCODER_USER_AGENT = 'test';
+  assert.deepEqual(await findAddress(trento), none); // service failure is not cached
+  assert.deepEqual(await findAddress(trento), { name: '', address: 'Main Road, Trento' });
+  await findAddress(trento);
+  assert.equal(calls, 2);
+  assert.deepEqual(readAddress({ category: 'office', name: 'Law Office', address: {
+    road: 'Cuevas-Sampaguita Road', neighbourhood: 'Purok 7-A', quarter: 'Poblacion', village: 'Concepcion', town: 'Santa Josefa' } }),
+  { name: 'Law Office', address: 'Cuevas-Sampaguita Road, Purok 7-A, Poblacion, Santa Josefa' });
+  assert.deepEqual(readAddress({ error: 'Unable to geocode' }), none);
 });

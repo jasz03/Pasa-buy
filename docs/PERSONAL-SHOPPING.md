@@ -9,13 +9,13 @@
 
 PASA-BUY is a **personal food-buying and delivery service**, not a restaurant marketplace.
 
-1. The customer describes what they want. They do not choose a restaurant, browse a catalog, use a cart, or know menu prices.
+1. The customer describes what they want. They pin the actual store to buy from and the delivery location. They never browse a menu or catalog, use a cart, or need to know prices.
 2. The rider accepts the request, communicates with the customer in a private order conversation, buys the items with personal funds, records the actual purchase and receipt evidence, and delivers.
 3. The customer approves substitutions and material price changes before purchase.
 4. On delivery the customer pays the rider the **actual purchased food amount** plus the fixed delivery fee and applicable additional charges.
 5. The original request and the actual purchase record stay separate. Food is reimbursement to the rider, never platform revenue.
 
-The delivery pricing model is unchanged: 28 fixed service areas, day/night Asia/Manila bands (06:00 / 18:00 defaults), a 300-second quote lock, and the six configurable additional charges.
+**Decided 22 December 2026, not built:** the delivery fee will be based on the road distance from the store to the customer. The rates and services are waiting for the owner: [DISTANCE-FEE-DECISIONS.md](DISTANCE-FEE-DECISIONS.md). Until then the delivery pricing model is unchanged: 28 fixed service areas, day/night Asia/Manila bands (06:00 / 18:00 defaults), a 300-second quote lock, and the six configurable additional charges.
 
 ---
 
@@ -113,7 +113,7 @@ Rules already enforced:
 
 ### 2.3 Delivery quote flow
 
-- `POST /api/request-quotes` (customer only) accepts `pin`, `area`, `phone`, `address`, `notes`. It resolves the pin against the existing service areas and calls the existing `quote({ area, food: 0 }, settings, now)`. The result is stored in `quotes` with `kind: 'request-quote'`, the settings snapshot and `expiresAt = now + 300000`.
+- `POST /api/request-quotes` (customer only) requires `store` (`name`, `pin`, optional `address`), which is copied to the request and shown to riders, and accepts `pin`, `area`, `phone`, `address`, `notes`. It resolves the pin against the existing service areas and calls the existing `quote({ area, food: 0 }, settings, now)`. The result is stored in `quotes` with `kind: 'request-quote'`, the settings snapshot and `expiresAt = now + 300000`.
 - `POST /api/requests` (customer only) consumes a valid request quote within five minutes, inside `BEGIN IMMEDIATE`:
   - re-checks ownership, quote kind, 300-second expiry and the delivery zone;
   - uses structured `items` from the request body, or parses `requestText` with the shared parser when items are omitted;
@@ -135,7 +135,8 @@ Rules already enforced:
 
 - `src/Storefront.jsx` is now the personal shopping homepage:
   - heading **“What would you like us to buy for you?”**;
-  - free-form request textarea, auto-parsed into editable structured item rows;
+  - free-form request textarea that updates the item rows while typing (`mergeItems` in `shared/requests.js`) and keeps manual edits, optional details, added rows and removed rows;
+  - store pin with name, both pins on one map, and address auto-fill that never replaces typed text (`server/geocode.js`, off until a service is chosen);
   - per-item optional fields: preferred store/restaurant, brand, size, flavor, special instructions, acceptable alternative;
   - general instructions and contact number;
   - existing Leaflet map, GPS, manual coordinates, address/notes and fixed-area estimate through `src/Map.jsx`;
@@ -209,8 +210,8 @@ Migrations 1–3 must never be edited or reordered. All new schema changes must 
 ### 3.2 Cross-cutting rules for every milestone
 
 - Keep all monetary values in integer centavos and all business time in `Asia/Manila`.
-- Keep delivery pricing area-based with the 28 fixed tariffs, 300-second quote validity and existing six charges.
-- Never require a restaurant selection or menu prices from the customer.
+- Until the distance fee is built, keep the 28 fixed area tariffs, 300-second quote validity and existing six charges.
+- The customer pins the store. Never show a menu, catalog, cart or prices, or require the customer to know prices.
 - Never let `request.request` be overwritten by purchased items.
 - Never substitute silently.
 - Never classify food reimbursement as platform revenue.
@@ -235,3 +236,4 @@ Do not invent rules for these. Record them as open questions until the owner dec
 9. Whether one active request per customer stays the rule for the new model.
 10. Retention and privacy policy for request snapshots, chat messages and audit events (Data Privacy Act review).
 11. Online payment is still out of scope; do not enable the online-payment charge without a hosted gateway decision.
+12. Distance fee values, maximum distance, more than one store, and map, address and routing services: [DISTANCE-FEE-DECISIONS.md](DISTANCE-FEE-DECISIONS.md).

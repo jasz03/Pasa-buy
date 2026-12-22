@@ -10,6 +10,7 @@ import { parseRequestText } from '../shared/requests.js';
 
 const pin = { lat: 8.0445, lng: 126.063 };
 const delivery = {
+  store: { name: 'Minute Burger', pin: { lat: 8.0461, lng: 126.0622 }, address: 'National Highway' },
   pin, area: 'Trento', address: 'Near the market', phone: '09123456789', notes: 'Call first',
 };
 const sampleText = [

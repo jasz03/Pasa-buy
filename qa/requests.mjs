@@ -59,6 +59,11 @@ try {
     password: randomUUID(),
   })
   const quote = await post(buyer, 'request-quotes', {
+    store: {
+      name: 'Minute Burger <i>Trento</i>',
+      pin: { lat: 8.0461, lng: 126.0622 },
+      address: 'National Highway',
+    },
     area: 'Trento',
     address: 'Purok 3 blue gate',
     phone: '09123456789',
@@ -75,6 +80,7 @@ try {
 
   await rider.reload()
   await shown(rider, '<b>Fries</b>')
+  await shown(rider, 'Buy from: Minute Burger <i>Trento</i>')
   assert.equal(await rider.getByText('Purok 3 blue gate').count(), 0)
   await click(rider, 'Accept request')
   await rider.getByText('Purok 3 blue gate').waitFor()

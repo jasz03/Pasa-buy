@@ -11,6 +11,7 @@ import { openDatabase, passwordHash, transaction } from './db.js';
 import { createOrder, transition, subtotal, price, requireCondition as check } from './orders.js';
 import { createRequest, transitionRequest, uniqueReference, viewRequest } from './requests.js';
 import { parseRequestText, requestLimits } from '../shared/requests.js';
+import { findAddress } from './geocode.js';
 import boundaries from './areas.json' with { type: 'json' };
 
 const local = file => fileURLToPath(new URL('../' + file, import.meta.url));
@@ -41,8 +42,9 @@ const requestItem = z.object({
   instructions: z.string().trim().max(requestLimits.note).default(''),
   alternatives: z.string().trim().max(requestLimits.note).default(''),
 });
+const store = z.object({ name: string(100), pin, address: z.string().trim().max(300).default('') });
 const requestQuote = z.object({
-  pin, area, phone, address: string(300), notes: z.string().trim().max(500).default(''),
+  store, pin, area, phone, address: string(300), notes: z.string().trim().max(500).default(''),
 });
 const requestItems = z.array(requestItem).min(1).max(requestLimits.items);
 const receiptPhoto = z.string().max(940_000).transform(s => Buffer.from(s, 'base64'))
@@ -111,7 +113,7 @@ function catalogItems(items, catalog) {
   return result;
 }
 
-export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now, trustProxy = false } = {}) {
+export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now, trustProxy = false, geocode = findAddress } = {}) {
   const db = await openDatabase(dbPath);
   const app = Fastify({ trustProxy });
   app.addHook('onClose', async () => db.close());
@@ -228,7 +230,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     if (retry) return JSON.parse(retry.snapshot);
     const q = JSON.parse(row.snapshot);
     const at = now();
-    check(q.kind === 'request-quote', 'Request a fresh delivery quote.', 409);
+    check(q.kind === 'request-quote' && q.store, 'Request a fresh delivery quote.', 409);
     check(isValidQuote(q, at), 'Quote expired. Request a new quote.', 409);
     check(candidates(q.pin, config('zones')).includes(q.area), 'Delivery zone changed. Check your pin.', 409);
     const parsed = parseRequestText(input.requestText);
@@ -378,6 +380,8 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     const area = areas.includes(body?.area) ? body.area : areas.length === 1 ? areas[0] : null;
     return { ...found, estimate: area ? quote({ area, food: 0 }, config('settings'), now()) : null };
   });
+  app.post('/api/address', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async ({ body }) => geocode(pin.parse(body)));
   app.post('/api/quotes', customer, async ({ user, body }) => {
     const input = basket.parse(body);
     check(candidates(input.pin, config('zones')).includes(input.area), 'Confirm a supported destination.', 400);

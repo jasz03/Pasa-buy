@@ -1375,3 +1375,7 @@ details[open] > summary {
   flex: 1;
   min-width: 0;
 }
+
+.storePin i {
+  background: #c2571a;
+}

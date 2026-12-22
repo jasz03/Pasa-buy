@@ -12,6 +12,13 @@ const sample = [
   '',
   'Please make sure the drinks have less sugar.',
 ].join('\n')
+async function pinStore() {
+  await click('Set store location')
+  await page.locator('dialog .leaflet-container').click({ position: { x: 120, y: 90 } })
+  await page.getByLabel('Store name').fill('Bun & Co.')
+  await click('Confirm store')
+  await page.locator('.storePanel').getByText('Bun & Co.', { exact: true }).waitFor()
+}
 try {
   await page.goto('/')
   await click('Log in')
@@ -35,6 +42,7 @@ try {
   assert.match(await page.getByLabel('Other instructions (optional)').inputValue(), /less sugar/)
   assert.equal(await page.getByLabel('Contact number').inputValue(), '09123456789')
 
+  await pinStore()
   await click('Set delivery location')
   const map = page.locator('.leaflet-container')
   await map.click({ position: { x: 148, y: 133 } })
@@ -61,6 +69,7 @@ try {
   assert.equal(request.request.items[1].name, 'Iced Coffees')
   assert.equal(request.request.items[1].qty, 3)
   assert.equal(request.area, 'Trento')
+  assert.equal(request.store.name, 'Bun & Co.')
   assert.equal(request.phone, '09123456789')
   assert.equal(request.address, 'Test address near the market')
   assert.equal(request.food, null)
@@ -76,6 +85,7 @@ try {
   assert.equal(cancelled.status, 'cancelled')
 
   await click('Close')
+  await pinStore()
   await page.getByLabel('Your shopping request').fill('1 Large Fries')
   assert.equal(await page.getByLabel('Item 1 name').inputValue(), 'Large Fries')
   await click('Send Shopping Request')

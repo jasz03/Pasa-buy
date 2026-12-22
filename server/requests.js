@@ -41,6 +41,7 @@ export function createRequest({ quote, settings, user, requestText, items, instr
     customerName: user.name,
     phone: quote.phone,
     pin: quote.pin,
+    store: quote.store,
     area: quote.area,
     address: quote.address,
     notes: quote.notes ?? '',

@@ -6,24 +6,14 @@ import {
   MapPin,
   Plus,
   ShieldCheck,
+  Store,
   Trash2,
 } from 'lucide-react'
 import { api, Modal, money, stamp } from './ui'
-import Location from './Map'
+import Location, { MapView } from './Map'
 import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt, statusText } from './RequestParts'
-import { parseRequestText } from '../shared/requests'
+import { blankItem, mergeItems, parseRequestText } from '../shared/requests'
 
-const blankItem = () => ({
-  name: '',
-  qty: 1,
-  store: '',
-  brand: '',
-  size: '',
-  flavor: '',
-  instructions: '',
-  alternatives: '',
-})
-const fromParsed = (rows) => rows.map((row) => ({ ...blankItem(), ...row }))
 const isActive = (r) => !['completed', 'cancelled'].includes(r.status)
 
 function Decision({ request: r, act, busy }) {
@@ -111,6 +101,13 @@ function RequestDetails({ request: r, user, act, busy }) {
             <p>{r.request.instructions}</p>
           </div>
         )}
+        {r.store && (
+          <div className="stack">
+            <small>Buy from</small>
+            <b>{r.store.name}</b>
+            {r.store.address && <p>{r.store.address}</p>}
+          </div>
+        )}
         <div className="stack">
           <small>Deliver to</small>
           <b>{r.address}</b>
@@ -159,7 +156,10 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
   const [requestText, setRequestText] = useState('')
   const [items, setItems] = useState([])
   const [instructions, setInstructions] = useState('')
-  const [edited, setEdited] = useState(false)
+  const [ownInstructions, setOwnInstructions] = useState(false)
+  const [shop, setShop] = useState(null)
+  const shownItems = items.filter((item) => !item.hidden)
+  const edited = items.some((item) => item.hidden || item.touched?.length)
   const [phone, setPhone] = useState('')
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
@@ -197,35 +197,38 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
   function syncFromText(value) {
     setRequestText(value)
     setLastSent('')
-    if (edited) return
     const parsed = parseRequestText(value)
-    setItems(fromParsed(parsed.items))
-    setInstructions(parsed.instructions)
+    setItems((current) => mergeItems(current, parsed.items))
+    if (!ownInstructions) setInstructions(parsed.instructions)
   }
   function rebuild() {
     const parsed = parseRequestText(requestText)
-    setItems(fromParsed(parsed.items))
+    setItems(mergeItems([], parsed.items))
     setInstructions(parsed.instructions)
-    setEdited(false)
+    setOwnInstructions(false)
   }
-  function updateItem(index, field, value) {
-    setItems((current) => current.map((item, i) => (i === index ? { ...item, [field]: value } : item)))
-    setEdited(true)
+  function updateItem(target, field, value) {
+    const touched = ['name', 'qty'].includes(field) ? [...(target.touched ?? []), field] : target.touched
+    setItems((current) =>
+      current.map((item) => (item === target ? { ...item, [field]: value, touched } : item))
+    )
   }
   function addItem() {
     setItems((current) => [...current, blankItem()])
-    setEdited(true)
   }
-  function removeItem(index) {
-    setItems((current) => current.filter((_, i) => i !== index))
-    setEdited(true)
+  function removeItem(target) {
+    setItems((current) =>
+      current.flatMap((item) =>
+        item !== target ? item : item.source === undefined ? [] : { ...item, hidden: true }
+      )
+    )
   }
 
   async function submit(e) {
     e.preventDefault()
     if (busy) return
     fail('')
-    const rows = items
+    const rows = shownItems
       .map((item) => ({
         name: String(item.name || '').trim(),
         qty: Math.max(1, Math.min(99, Math.round(Number(item.qty) || 1))),
@@ -237,10 +240,13 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
         alternatives: String(item.alternatives || '').trim(),
       }))
       .filter((item) => item.name)
-    const finalItems = rows.length ? rows : fromParsed(parseRequestText(requestText).items)
-    if (!finalItems.length) return fail('Tell us at least one item you want us to buy.')
+    if (!rows.length) return fail('Tell us at least one item you want us to buy.')
     if (!user) {
       setAuth(true)
+      return
+    }
+    if (!shop) {
+      open('store')
       return
     }
     if (!loc) {
@@ -250,6 +256,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
     wait(true)
     try {
       const quote = await api('request-quotes', {
+        store: { name: shop.name, pin: shop.pin, address: shop.address },
         pin: loc.pin,
         area: loc.area,
         address: loc.address,
@@ -266,13 +273,14 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
       const created = await api('requests', {
         quoteId: quote.id,
         requestText,
-        items: finalItems,
+        items: rows,
         instructions: instructions.trim(),
       })
       setRequestText('')
       setItems([])
       setInstructions('')
-      setEdited(false)
+      setOwnInstructions(false)
+      setShop(null)
       setLastSent(created.reference)
       await refresh()
       open('requests')
@@ -350,7 +358,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
           </label>
           <div className="row requestListHead">
             <h3>
-              Items to buy {items.length > 0 && <small>({items.length})</small>}
+              Items to buy {shownItems.length > 0 && <small>({shownItems.length})</small>}
             </h3>
             {edited && requestText.trim() && (
               <button type="button" className="link" onClick={rebuild}>
@@ -358,13 +366,13 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
               </button>
             )}
           </div>
-          {items.length === 0 ? (
+          {shownItems.length === 0 ? (
             <p className="requestHint">
               Your items will appear here as you type. You can also add items one by one.
             </p>
           ) : (
             <div className="requestItems">
-              {items.map((item, index) => (
+              {shownItems.map((item, index) => (
                 <div className="requestItem stack" key={index}>
                   <div className="requestItemTop">
                     <label>
@@ -375,7 +383,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                         min="1"
                         max="99"
                         value={item.qty}
-                        onChange={(e) => updateItem(index, 'qty', e.target.value)}
+                        onChange={(e) => updateItem(item, 'qty', e.target.value)}
                       />
                     </label>
                     <label>
@@ -384,14 +392,14 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                         aria-label={'Item ' + (index + 1) + ' name'}
                         value={item.name}
                         placeholder="What should the rider buy?"
-                        onChange={(e) => updateItem(index, 'name', e.target.value)}
+                        onChange={(e) => updateItem(item, 'name', e.target.value)}
                       />
                     </label>
                     <button
                       type="button"
                       className="icon removeItem"
                       aria-label={'Remove item ' + (index + 1)}
-                      onClick={() => removeItem(index)}
+                      onClick={() => removeItem(item)}
                     >
                       <Trash2 size={16} />
                     </button>
@@ -405,7 +413,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                           aria-label={'Item ' + (index + 1) + ' preferred store'}
                           value={item.store}
                           placeholder="Optional"
-                          onChange={(e) => updateItem(index, 'store', e.target.value)}
+                          onChange={(e) => updateItem(item, 'store', e.target.value)}
                         />
                       </label>
                       <label>
@@ -414,7 +422,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                           aria-label={'Item ' + (index + 1) + ' brand'}
                           value={item.brand}
                           placeholder="Optional"
-                          onChange={(e) => updateItem(index, 'brand', e.target.value)}
+                          onChange={(e) => updateItem(item, 'brand', e.target.value)}
                         />
                       </label>
                       <label>
@@ -423,7 +431,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                           aria-label={'Item ' + (index + 1) + ' size'}
                           value={item.size}
                           placeholder="Optional"
-                          onChange={(e) => updateItem(index, 'size', e.target.value)}
+                          onChange={(e) => updateItem(item, 'size', e.target.value)}
                         />
                       </label>
                       <label>
@@ -432,7 +440,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                           aria-label={'Item ' + (index + 1) + ' flavor'}
                           value={item.flavor}
                           placeholder="Optional"
-                          onChange={(e) => updateItem(index, 'flavor', e.target.value)}
+                          onChange={(e) => updateItem(item, 'flavor', e.target.value)}
                         />
                       </label>
                       <label>
@@ -441,7 +449,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                           aria-label={'Item ' + (index + 1) + ' instructions'}
                           value={item.instructions}
                           placeholder="Less sugar, no onions…"
-                          onChange={(e) => updateItem(index, 'instructions', e.target.value)}
+                          onChange={(e) => updateItem(item, 'instructions', e.target.value)}
                         />
                       </label>
                       <label>
@@ -450,7 +458,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                           aria-label={'Item ' + (index + 1) + ' alternative'}
                           value={item.alternatives}
                           placeholder="Alternative product or brand"
-                          onChange={(e) => updateItem(index, 'alternatives', e.target.value)}
+                          onChange={(e) => updateItem(item, 'alternatives', e.target.value)}
                         />
                       </label>
                     </div>
@@ -467,7 +475,10 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
             <textarea
               rows="2"
               value={instructions}
-              onChange={(e) => setInstructions(e.target.value)}
+              onChange={(e) => {
+                setInstructions(e.target.value)
+                setOwnInstructions(true)
+              }}
               placeholder="Anything else the rider should know"
             />
           </label>
@@ -502,6 +513,22 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
           </small>
         </form>
         <aside className="stack requestSide">
+          <div className="panel stack locationPanel storePanel">
+            <h3>
+              <Store size={17} /> Store to buy from
+            </h3>
+            {shop ? (
+              <div className="stack">
+                <b>{shop.name}</b>
+                {shop.address && <p>{shop.address}</p>}
+              </div>
+            ) : (
+              <p>Pin the actual store where the rider should buy your items.</p>
+            )}
+            <button type="button" className="soft" onClick={() => open('store')}>
+              {shop ? 'Change store' : 'Set store location'}
+            </button>
+          </div>
           <div className="panel stack locationPanel">
             <div className="row">
               <h3>
@@ -530,10 +557,21 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
               </>
             )}
           </div>
+          {shop && loc && (
+            <div className="panel stack">
+              <h3>Store and delivery pins</h3>
+              <MapView
+                pins={[
+                  { pin: shop.pin, label: 'Store: ' + shop.name, store: true },
+                  { pin: loc.pin, label: 'Deliver: ' + loc.address },
+                ]}
+              />
+            </div>
+          )}
           <section className="panel stack howPanel">
             <h3>How PASA-BUY works</h3>
             <ol>
-              <li>You describe what you want. No menu prices needed.</li>
+              <li>You list what you want, then pin the store and your address.</li>
               <li>A rider accepts, checks your list and can chat or call you.</li>
               <li>You approve the final list and its highest price. Changes need your OK again.</li>
               <li>The rider buys everything and records the actual receipt with a photo.</li>
@@ -548,6 +586,18 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
           Map data from NAMRIA, PSA &amp; OCHA via faeldon
         </a>
       </footer>
+      {sheet === 'store' && (
+        <Modal title="Set store location" wide close={close}>
+          <Location
+            store
+            current={shop}
+            save={(x) => {
+              setShop(x)
+              open('')
+            }}
+          />
+        </Modal>
+      )}
       {sheet === 'location' && (
         <Modal title="Set delivery location" wide close={close}>
           <Location

@@ -2,7 +2,7 @@
 
 A personal food-buying and delivery web app for Trento, Philippines, with cash on delivery. It works like Grab or Foodpanda without a menu: the customer lists what they want, a rider confirms the list with them, buys it with personal money, delivers it and collects cash.
 
-It is not a restaurant marketplace. Never require a customer to choose a restaurant, browse a catalog, use a cart or know prices.
+It is not a restaurant marketplace. The customer pins the actual store to buy from and the delivery location. Never show a menu, catalog, cart or prices, and never require the customer to know prices.
 
 ## Roles
 
@@ -14,7 +14,7 @@ It is not a restaurant marketplace. Never require a customer to choose a restaur
 
 | Status | What happens |
 |---|---|
-| `open` | The customer sent a list and pin. Riders see it without customer details and accept or reject. |
+| `open` | The customer sent a list, a store pin and a delivery pin. Riders see the store but no customer details, and accept or reject. |
 | `claimed` | A rider accepted. They call or chat, then send a final list with the highest expected prices. "Can't reach customer" reopens it for other riders. |
 | `approval` | The customer agrees or sends it back with a reason. |
 | `confirmed` | Agreed. The rider may buy. Any substitution, omission, addition or higher price goes back to `approval`. |
@@ -25,7 +25,9 @@ It is not a restaurant marketplace. Never require a customer to choose a restaur
 ## Money
 
 - Customer pays: actual food cost + delivery fee.
-- Delivery fee: fixed rate for one of 28 areas, day (06:00) or night (18:00) in Asia/Manila time, plus any extra charges. Never based on distance. The quote is locked for exactly 300 seconds.
+- Delivery fee, **decided direction:** calculated on the server from the road distance between the store pin and the delivery pin. **Not built yet:** the owner must first set the rates and choose a routing service (`docs/DISTANCE-FEE-DECISIONS.md`). Do not invent values.
+- Delivery fee, **until then:** fixed rate for one of 28 areas, day (06:00) or night (18:00) in Asia/Manila time, plus any extra charges.
+- The quote is locked for exactly 300 seconds. Existing bookings always keep their fee.
 - `platform = round(fee * share / 100)` and `riderPay = fee - platform`. The share is 25% of the delivery fee including extra charges, never of food. Each booking keeps the share it was quoted with.
 - Food repays the rider and is never platform revenue. The rider remits only `platform`.
 - Example: ₱420 food + ₱45 fee at a 25% share. The rider collects ₱465, keeps ₱420 + ₱33.75 and remits ₱11.25.
@@ -43,7 +45,8 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `server/pricing.js` | Rates, extra charges, quotes, area lookup |
 | `server/migrations.js` | Database schema, append-only |
 | `server/orders.js` | Old menu-based orders (legacy) |
-| `shared/requests.js` | Turns typed text into item rows; limits |
+| `server/geocode.js` | Finds the address of a pin (OpenStreetMap Nominatim) |
+| `shared/requests.js` | Turns typed text into item rows, keeps manual edits; limits |
 | `src/Storefront.jsx` | Customer screens |
 | `src/OpsRequests.jsx`, `src/Remittance.jsx` | Rider and admin request screens |
 | `src/RequestParts.jsx` | Lists, fees, receipt and chat shared by all roles |
@@ -79,13 +82,14 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 
 ## Not built or undecided
 
-- **Undecided:** pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), customers who refuse to pay after purchase, cancellation after purchase, how long to keep photos and chat.
-- **Not built:** online payment, phone verification, push or SMS alerts, password recovery, rider suspension, customer issue reports, long-waiting charge for requests.
+- **Undecided:** distance fee values and services, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), customers who refuse to pay after purchase, cancellation after purchase, how long to keep photos and chat.
+- **Not built:** distance-based fee, in-app rider navigation, online payment, phone verification, push or SMS alerts, password recovery, rider suspension, customer issue reports, long-waiting charge for requests.
 - Runs locally on one computer. It is not publicly deployed.
 
 ## More detail
 
 - `docs/PERSONAL-SHOPPING.md`: flow, roadmap, open decisions
 - `docs/handoffs/OPENCODE-HANDOFF.md`: latest state and next task
+- `docs/DISTANCE-FEE-DECISIONS.md`: what the owner must decide for the distance fee and navigation
 - `docs/DELIVERY-AREAS.md`: mapped, missing and unverified areas
 - `docs/BACKUP-AND-RECOVERY.md`: backup and restore

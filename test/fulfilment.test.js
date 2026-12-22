@@ -8,6 +8,7 @@ import { buildApp } from '../server/app.js';
 import { parseRequestText } from '../shared/requests.js';
 
 const delivery = {
+  store: { name: 'Minute Burger', pin: { lat: 8.0461, lng: 126.0622 }, address: 'National Highway' },
   pin: { lat: 8.0445, lng: 126.063 }, area: 'Trento', address: 'Near the market', phone: '09123456789', notes: 'Blue gate',
 };
 const photo = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
@@ -73,6 +74,7 @@ test('accept and reject are rider-only, private, exclusive and limited to one ac
   assert.equal(accepted.status, 'claimed');
   assert.equal(accepted.riderName, 'Second Rider');
   assert.equal(accepted.address, delivery.address);
+  assert.deepEqual(accepted.store, delivery.store);
   assert.ok(accepted.claimedAt);
   await act(rider, first, 'reject', {}, 409);
   assert.match((await act(rider2, second, 'accept', {}, 409)).error, /current delivery/);

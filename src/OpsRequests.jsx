@@ -347,6 +347,24 @@ function RequestTicket({ request: r, user, refresh }) {
         Rider keeps {money(r.riderPay)} · Remits {money(r.platform)} ({r.share}% of delivery)
       </small>
       {admin && <b>{r.riderName || 'No rider yet'}</b>}
+      {r.store && (
+        <div className="ops-contact">
+          <b>Buy from: {r.store.name}</b>
+          {r.store.address && <p>{r.store.address}</p>}
+          <a
+            href={
+              'https://www.google.com/maps/dir/?api=1&destination=' +
+              r.store.pin.lat +
+              ',' +
+              r.store.pin.lng
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Navigation size={15} /> Directions to store
+          </a>
+        </div>
+      )}
       {r.pin && (
         <div className="ops-contact">
           <b>
