@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { buildApp } from '../server/app.js';
 import { parseRequestText } from '../shared/requests.js';
+import { attention } from '../shared/attention.js';
+import { migrations, runMigrations } from '../server/migrations.js';
+import { defaults } from '../server/pricing.js';
 
 const delivery = {
   store: { name: 'Minute Burger', pin: { lat: 8.0461, lng: 126.0622 }, address: 'National Highway' },
@@ -199,7 +202,7 @@ test('completed bookings reconcile once, with shortages explained and carried', 
   assert.equal(mine.bookings.find(x => x.id === b.id).remittanceId, null);
   assert.deepEqual(mine.bookings[0], {
     id: b.id, reference: b.reference, riderId: rider.user.id, riderName: 'Pilot Rider', completedAt: b.completedAt,
-    collected: 46500, food: 42000, riderPay: 3375, due: 1125, remittanceId: null,
+    collected: 46500, food: 42000, riderPay: 3375, due: 1125, remittanceId: null, failed: false, waiting: false,
   });
   assert.equal(mine.remittances.reduce((sum, m) => sum + m.received - m.due, 0), 0);
   assert.deepEqual(await rider2('/remittances'), { bookings: [], remittances: [] });
@@ -273,4 +276,210 @@ test('only the assigned rider sends a location and only the customer and admin s
   const stored = db.prepare('SELECT group_concat(snapshot) s FROM requests').get().s + db.prepare('SELECT group_concat(snapshot) s FROM events').get().s;
   db.close();
   assert.ok(!stored.includes('accuracy'));
+});
+
+// Takes a new request to the point where the rider has bought ₱240 of food.
+async function buy(box, buyer = box.buyer, rider = box.rider) {
+  const { send, act } = box;
+  const r = await send(buyer);
+  await act(rider, r, 'accept');
+  const { proposal } = await act(rider, r, 'propose', list);
+  await act(buyer, r, 'approve', { proposalId: proposal.id });
+  return act(rider, r, 'purchase', { prices: [9000, 6000], receipt: 'OR-1', photo });
+}
+
+test('a failed delivery frees everyone and PASA-BUY repays the food once the admin has it', async t => {
+  const box = await setup(t);
+  const { admin, rider, rider2, buyer, act, send } = box;
+  const r = await buy(box);
+  const failure = { reason: 'refused', note: 'Said it was too late', photo };
+  await act(rider2, r, 'fail', failure, 403);
+  await act(buyer, r, 'fail', failure, 403);
+  await act(rider, r, 'fail', { ...failure, photo: undefined }, 400);
+  await act(rider, r, 'fail', { ...failure, reason: 'bored' }, 400);
+  assert.equal((await rider('/state')).requests[0].status, 'purchased');
+  const failed = await act(rider, r, 'fail', failure);
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.total, null);
+  const seen = (await buyer('/state')).requests[0];
+  assert.deepEqual(Object.keys(seen.failure).sort(), ['at', 'reason']);
+  await buyer('/requests/' + r.id + '/failure-photo', undefined, 403);
+  assert.equal((await admin('/requests/' + r.id + '/failure-photo')).headers['content-type'], 'image/jpeg');
+  await act(rider, r, 'deliver', { cash: 28500 }, 409);
+
+  // Both may continue at once. Nothing counts as revenue, and nothing is repaid before the admin confirms.
+  const next = await send(buyer);
+  await act(rider, next, 'accept');
+  assert.equal((await admin('/revenue')).count, 0);
+  const remit = (body, status = 200) => admin('/remittances', { riderId: rider.user.id, requestIds: [r.id], received: 0, ...body }, status);
+  const [waiting] = (await rider('/remittances')).bookings;
+  assert.deepEqual([waiting.failed, waiting.waiting, waiting.due, waiting.collected, waiting.riderPay], [true, true, -24000, 0, 0]);
+  await remit({ paid: 24000 }, 409);
+  await act(rider, r, 'settle', {}, 403);
+  await act(admin, r, 'settle');
+  await act(admin, r, 'settle', {}, 409);
+  assert.equal((await rider('/remittances')).bookings[0].waiting, false);
+  await remit({ paid: 20000 }, 400);
+  await remit({ paid: 24000, received: 1 }, 400);
+  assert.equal((await remit({ paid: 24000 })).due, -24000);
+  await remit({ paid: 24000 }, 409);
+});
+
+test('a repaid failed delivery is taken off what the rider remits', async t => {
+  const box = await setup(t);
+  const { admin, rider, act } = box;
+  const failed = await buy(box);
+  // The admin may close it without a photo when the rider cannot.
+  await act(admin, failed, 'fail', { reason: 'other', note: 'Rider phone is dead' });
+  await act(admin, failed, 'settle');
+  const done = await buy(box);
+  await act(rider, done, 'deliver', { cash: 28500 });
+  const saved = await admin('/remittances', { riderId: rider.user.id, requestIds: [failed.id, done.id], received: 0, paid: 22875 });
+  assert.equal(saved.due, 1125 - 24000);
+});
+
+test('an admin moves a booking to another rider before or after purchase', async t => {
+  const box = await setup(t);
+  const { admin, rider, rider2, buyer, customer, send, act, routes } = box;
+  const second = (await admin('/state')).riders.find(x => x.name === 'Second Rider');
+  const move = (r, body, status) => act(admin, r, 'reassign', { reason: 'Flat tire', ...body }, status);
+  const r = await send(buyer);
+  await move(r, { riderId: second.id }, 409);
+  await act(rider, r, 'accept');
+  await act(rider, r, 'reassign', { riderId: second.id, reason: 'x' }, 403);
+  await move(r, { riderId: second.id, reason: ' ' }, 400);
+  await move(r, { riderId: rider.user.id }, 400);
+  await move(r, { riderId: (await buyer('/state')).user.id }, 404);
+  await rider('/requests/' + r.id + '/messages', { body: 'Private to the first rider' });
+  await rider('/requests/' + r.id + '/location', { ...delivery.pin, accuracy: 5 });
+  const { proposal } = await act(rider, r, 'propose', list);
+  await act(buyer, r, 'approve', { proposalId: proposal.id });
+  let moved = await move(r, { riderId: second.id });
+  assert.equal(moved.status, 'confirmed');
+  assert.equal(moved.agreed.id, proposal.id);
+  // The first rider loses all access, and the new one does not read the old chat or location.
+  assert.deepEqual((await rider('/state')).requests, []);
+  await rider('/requests/' + r.id + '/messages', undefined, 403);
+  assert.deepEqual((await rider2('/requests/' + r.id + '/messages')).messages, []);
+  assert.equal((await admin('/requests/' + r.id + '/location')).position, null);
+  assert.equal((await rider2('/state')).requests[0].handovers, undefined);
+
+  // A busy rider cannot be given a second trip.
+  const other = await customer('ana');
+  const busy = await buy(box, other, rider);
+  await move(busy, { riderId: second.id, repaid: true }, 409);
+  await act(rider2, r, 'purchase', { prices: [9000, 6000], receipt: 'OR-2', photo });
+  await act(rider2, r, 'deliver', { cash: 28500 });
+
+  // After purchase: a rider is required and must have repaid the first rider.
+  await move(busy, {}, 400);
+  await move(busy, { riderId: second.id }, 400);
+  moved = await move(busy, { riderId: second.id, repaid: true });
+  assert.equal(moved.handovers[0].repaid, 24000);
+  assert.equal(moved.status, 'purchased');
+  await act(rider, busy, 'deliver', { cash: 28500 }, 403);
+  await act(rider2, busy, 'deliver', { cash: 28500 });
+  assert.equal((await rider2('/remittances')).bookings.length, 2);
+  assert.deepEqual((await rider('/remittances')).bookings, []);
+
+  // Without a new rider it opens again, but not for the rider who was removed.
+  const open = await send(buyer);
+  await act(rider, open, 'accept');
+  assert.equal((await move(open, {})).status, 'open');
+  await act(rider, open, 'accept', {}, 409);
+  await act(rider2, open, 'accept');
+});
+
+test('a customer asks to cancel until purchase and the admin answers', async t => {
+  const box = await setup(t);
+  const { admin, rider, buyer, send, act } = box;
+  const r = await send(buyer);
+  await act(buyer, r, 'ask-cancel', { reason: 'Too slow' }, 409);
+  await act(rider, r, 'accept');
+  await act(rider, r, 'ask-cancel', { reason: 'x' }, 403);
+  await act(buyer, r, 'ask-cancel', {}, 400);
+  await act(buyer, r, 'ask-cancel', { reason: 'Too slow' });
+  await act(buyer, r, 'ask-cancel', { reason: 'Again' }, 409);
+  assert.equal((await rider('/state')).requests[0].cancelAsk.reason, 'Too slow');
+  await act(rider, r, 'decline-cancel', { reason: 'x' }, 403);
+  let now = await act(admin, r, 'decline-cancel', { reason: 'Rider is at the store' });
+  assert.equal(now.cancelAsk, null);
+  assert.equal(now.cancelAsks[0].reply, 'Rider is at the store');
+  // Never shown to other riders after the booking opens again.
+  await act(buyer, r, 'ask-cancel', { reason: 'Secret reason' });
+  await act(rider, r, 'release', { reason: 'No answer' });
+  assert.ok(!JSON.stringify(await box.rider2('/state')).includes('Secret reason'));
+  await act(box.rider2, r, 'accept');
+  now = await act(admin, r, 'cancel', { reason: 'Customer asked' });
+  assert.deepEqual([now.status, now.fee, now.cancelAsks.at(-1).decision], ['cancelled', 4500, 'approved']);
+
+  const late = await send(buyer);
+  await act(rider, late, 'accept');
+  const { proposal } = await act(rider, late, 'propose', list);
+  await act(buyer, late, 'approve', { proposalId: proposal.id });
+  await act(buyer, late, 'ask-cancel', { reason: 'Changed my mind' });
+  now = await act(rider, late, 'purchase', { prices: [9000, 6000], receipt: 'OR-1', photo });
+  assert.equal(now.cancelAsks[0].decision, 'late');
+  await act(buyer, late, 'ask-cancel', { reason: 'Please' }, 409);
+});
+
+test('food above the limit cannot be proposed, and a new limit is for new bookings only', async t => {
+  const { admin, rider, buyer, send, act } = await setup(t);
+  const { settings } = await admin('/state');
+  assert.deepEqual(settings.limits, { food: 100000, unclaimed: 10, stuck: 30 });
+  const cost = price => ({ items: [{ name: 'Burger', qty: 2, price, from: 0 }] });
+  const first = await send(buyer);
+  await act(rider, first, 'accept');
+  assert.match((await act(rider, first, 'propose', cost(50001), 409)).error, /₱1,000 per booking/);
+  for (const limits of [undefined, { ...settings.limits, food: 0 }, { ...settings.limits, stuck: 0 }]) {
+    await admin('/settings', { ...settings, limits }, 400, 'PUT');
+  }
+  await admin('/settings', { ...settings, limits: { ...settings.limits, food: 50000 } }, 200, 'PUT');
+  await act(rider, first, 'propose', cost(50000));
+  await act(admin, first, 'cancel', { reason: 'Test' });
+  const next = await send(buyer);
+  await act(rider, next, 'accept');
+  await act(rider, next, 'propose', cost(25001), 409);
+  await act(rider, next, 'propose', cost(25000));
+});
+
+test('the admin is warned about unclaimed, refused, stuck, failed and cancelling bookings', () => {
+  const limits = { food: 1, unclaimed: 10, stuck: 30 }, riders = [{ id: 'a' }, { id: 'b' }];
+  const warn = (r, minutes) => attention(r, { limits, riders, now: minutes * 60000 });
+  const open = { status: 'open', createdAt: 0, rejections: [] };
+  assert.deepEqual(warn(open, 9.9), []);
+  assert.deepEqual(warn(open, 10), ['No rider for 10 min.']);
+  assert.deepEqual(warn({ ...open, rejections: [{ id: 'a' }] }, 1), []);
+  assert.deepEqual(warn({ ...open, rejections: [{ id: 'a' }, { id: 'b' }] }, 1), ['Every rider passed on this request.']);
+  assert.deepEqual(warn({ status: 'confirmed', createdAt: 0, movedAt: 5 * 60000 }, 34), []);
+  assert.deepEqual(warn({ status: 'confirmed', createdAt: 0, movedAt: 5 * 60000 }, 35), ['No progress for 30 min.']);
+  assert.deepEqual(warn({ status: 'purchased', createdAt: 0, purchase: { at: 0 } }, 40), ['No progress for 40 min.']);
+  assert.deepEqual(warn({ status: 'claimed', createdAt: 0, cancelAsk: { reason: 'Late' } }, 1), ['Customer asked to cancel: Late']);
+  assert.equal(warn({ status: 'failed', failure: { settledAt: null } }, 1).length, 1);
+  assert.deepEqual(warn({ status: 'failed', failure: { settledAt: 1 } }, 99), []);
+  for (const status of ['completed', 'cancelled']) assert.deepEqual(warn({ status, createdAt: 0 }, 999), []);
+});
+
+test('migration 6 keeps bookings, remittances and settings, and still limits active trips', () => {
+  const db = new DatabaseSync(':memory:');
+  runMigrations(db, { definitions: migrations.slice(0, 5) });
+  const { limits, ...old } = { ...defaults, rain: true, share: 30 };
+  db.prepare("INSERT INTO config VALUES ('settings', ?)").run(JSON.stringify(old));
+  db.exec("INSERT INTO users VALUES ('u', 'U', 'u@test.test', 'customer', '', 'x')");
+  const add = (id, status) => {
+    db.prepare("INSERT INTO quotes VALUES (?, 'u', '{}', '{}')").run('q' + id);
+    db.prepare('INSERT INTO requests(id, quoteId, snapshot) VALUES (?, ?, ?)')
+      .run(id, 'q' + id, JSON.stringify({ id, customerId: 'u', riderId: 'x', reference: id, status }));
+  };
+  add('1', 'completed');
+  add('2', 'claimed');
+  db.exec("INSERT INTO remittances VALUES ('m', 'u', 'u', 1, 1125, 1125, 'n')");
+  assert.deepEqual(runMigrations(db).applied, [6]);
+  const settings = JSON.parse(db.prepare("SELECT value FROM config WHERE key='settings'").get().value);
+  assert.deepEqual(settings, { ...old, limits });
+  assert.deepEqual({ ...db.prepare('SELECT due, received, paid, note FROM remittances').get() }, { due: 1125, received: 1125, paid: 0, note: 'n' });
+  assert.throws(() => add('3', 'open'), /UNIQUE/);
+  db.exec(`UPDATE requests SET snapshot=json_set(snapshot, '$.status', 'failed') WHERE id='2'`);
+  add('4', 'claimed');
+  db.close();
 });

@@ -83,6 +83,7 @@ const proposalInput = z.object({
   note: z.string().trim().max(500).default(''),
 });
 const reasonInput = z.object({ reason: text(300) });
+const failureInput = z.object({ reason: z.enum(['refused', 'cannot-pay', 'not-found', 'other']), note: text(300) });
 
 function setFee(request, fee, extras) {
   request.fee = fee;
@@ -91,9 +92,9 @@ function setFee(request, fee, extras) {
   request.riderPay = fee - request.platform;
 }
 
-// open > claimed > approval > confirmed > purchased > completed. Buying is only
+// open > claimed > approval > confirmed > purchased > completed (or failed). Buying is only
 // possible from `confirmed`, so the customer always agreed to the exact list first.
-export function transitionRequest(request, action, body, user, { quoted, settings }, now) {
+export function transitionRequest(request, action, body, user, { quoted, settings, rider }, now) {
   const { status } = request;
   const admin = user.role === 'admin';
   const owner = user.id === request.customerId;
@@ -105,6 +106,16 @@ export function transitionRequest(request, action, body, user, { quoted, setting
   const unassign = kind => {
     const { reason } = kind === 'reject' ? { reason: '' } : reasonInput.parse(body);
     request.rejections.push({ ...by, kind, reason });
+  };
+  const reopen = () => {
+    Object.assign(request, {
+      status: 'open', riderId: null, riderName: null, claimedAt: null, proposal: null, agreed: null,
+    });
+    setFee(request, quoted.fee, quoted.extras);
+  };
+  const closeCancelAsk = (decision, reply) => {
+    (request.cancelAsks ??= []).push({ ...request.cancelAsk, decision, reply, decidedAt: now });
+    request.cancelAsk = null;
   };
   switch (action) {
     case 'accept':
@@ -119,11 +130,32 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       requireCondition(assigned);
       during('claimed', 'approval');
       unassign('release');
-      Object.assign(request, {
-        status: 'open', riderId: null, riderName: null, claimedAt: null, proposal: null, agreed: null,
-      });
-      setFee(request, quoted.fee, quoted.extras);
+      reopen();
       break;
+    // An admin moves the booking when a rider cannot continue. Without `rider` it opens for everyone again.
+    case 'reassign': {
+      requireCondition(admin);
+      during('claimed', 'approval', 'confirmed', 'purchased');
+      const { reason } = reasonInput.parse(body);
+      requireCondition(rider?.id !== request.riderId, 'Choose a different rider.', 400);
+      if (status === 'purchased') {
+        requireCondition(rider, 'The food is already bought. Choose the rider who takes it.', 400);
+        requireCondition(body.repaid === true,
+          'Confirm that the new rider paid the first rider for the food.', 400);
+      }
+      (request.handovers ??= []).push({
+        ...by, reason, from: { id: request.riderId, name: request.riderName }, to: rider ?? null,
+        repaid: status === 'purchased' ? request.food : 0,
+      });
+      if (!rider) {
+        request.rejections.push({ id: request.riderId, name: request.riderName, at: now, kind: 'release', reason });
+        reopen();
+        break;
+      }
+      // The customer's agreement is about the list, so it stays valid with a new rider.
+      Object.assign(request, { riderId: rider.id, riderName: rider.name, claimedAt: now });
+      break;
+    }
     case 'propose': {
       requireCondition(assigned);
       during('claimed', 'approval', 'confirmed');
@@ -138,6 +170,10 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       const extras = [...quoted.extras, ...added];
       const fee = added.reduce((sum, e) => sum + e.amount, quoted.fee);
       const food = subtotal(input.items);
+      // Bookings quoted before the limit existed keep working without one.
+      const limit = settings.limits?.food ?? Infinity;
+      requireCondition(food <= limit, 'Food is limited to ₱' + (limit / 100).toLocaleString('en-PH') +
+        ' per booking. Agree on a shorter list with the customer.', 409);
       request.proposal = {
         id: randomUUID(), at: now, note: input.note, items: input.items,
         missing: original.filter((_, i) => !kept.has(i)).map(i => i.name),
@@ -176,6 +212,7 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       request.total = request.food + request.fee;
       request.purchase = { at: now, receipt, items: bought, food: request.food };
       request.status = 'purchased';
+      if (request.cancelAsk) closeCancelAsk('late', 'The food was already bought.');
       break;
     }
     case 'deliver': {
@@ -187,11 +224,39 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       request.status = 'completed';
       break;
     }
+    // The food is bought but cannot be handed over. This frees the rider and the customer.
+    case 'fail': {
+      requireCondition(assigned || admin);
+      during('purchased');
+      request.failure = { ...by, role: user.role, ...failureInput.parse(body), settledAt: null };
+      request.total = null;
+      request.status = 'failed';
+      break;
+    }
+    // PASA-BUY takes the food and owes the rider what it cost.
+    case 'settle':
+      requireCondition(admin);
+      during('failed');
+      requireCondition(!request.failure.settledAt, 'This repayment is already confirmed.', 409);
+      Object.assign(request.failure, { settledAt: now, settledBy: user.id });
+      break;
+    case 'ask-cancel':
+      requireCondition(owner);
+      during('claimed', 'approval', 'confirmed');
+      requireCondition(!request.cancelAsk, 'You already asked to cancel. Please wait for a reply.', 409);
+      request.cancelAsk = { at: now, reason: reasonInput.parse(body).reason };
+      break;
+    case 'decline-cancel':
+      requireCondition(admin);
+      requireCondition(request.cancelAsk, 'There is no cancellation to answer.', 409);
+      closeCancelAsk('declined', reasonInput.parse(body).reason);
+      break;
     case 'cancel':
       requireCondition(owner || admin);
       requireCondition(status === 'open' || (admin && ['claimed', 'approval', 'confirmed'].includes(status)),
         'This request can no longer be cancelled.', 409);
       if (status !== 'open') request.cancelReason = reasonInput.parse(body).reason;
+      if (request.cancelAsk) closeCancelAsk('approved', '');
       Object.assign(request, {
         status: 'cancelled', cancelledAt: now, cancelledBy: user.id, cancelledByRole: user.role,
       });
@@ -199,6 +264,7 @@ export function transitionRequest(request, action, body, user, { quoted, setting
     default:
       requireCondition(false, 'Unknown request action.', 404);
   }
+  if (request.status !== status || ['propose', 'reassign'].includes(action)) request.movedAt = now;
   return request;
 }
 
@@ -207,8 +273,11 @@ export function viewRequest(request, user) {
   if (user.role === 'admin') return request;
   const view = { ...request };
   delete view.rejections;
+  delete view.handovers;
+  // The rider's note is about the customer, for the admin only.
+  if (user.role === 'customer' && view.failure) view.failure = { reason: view.failure.reason, at: view.failure.at };
   if (user.role === 'rider' && view.status === 'open') {
-    for (const key of ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId', 'approvals']) delete view[key];
+    for (const key of ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId', 'approvals', 'cancelAsk', 'cancelAsks']) delete view[key];
   }
   return view;
 }

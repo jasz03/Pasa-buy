@@ -3,6 +3,7 @@ import { Navigation, Phone, Plus, Trash2 } from 'lucide-react'
 import { api, money, stamp } from './ui'
 import { RiderLocation, RiderNavigation, trackable } from './Tracking'
 import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt } from './RequestParts'
+import { CancelAsk, Failure, FailForm, Reassign } from './Incidents'
 
 const statuses = {
   open: 'Available',
@@ -12,8 +13,9 @@ const statuses = {
   purchased: 'Out for delivery',
   completed: 'Delivered',
   cancelled: 'Cancelled',
+  failed: 'Delivery failed',
 }
-const closed = (r) => ['completed', 'cancelled'].includes(r.status)
+const closed = (r) => ['completed', 'cancelled', 'failed'].includes(r.status)
 const cents = (value) => Math.round(Number(value) * 100)
 
 // Lets the existing order history, revenue and CSV views read a shopping request.
@@ -307,7 +309,7 @@ function ReasonButton({ label, prompt, onReason, busy }) {
   )
 }
 
-function RequestTicket({ request: r, user, refresh }) {
+function RequestTicket({ request: r, user, refresh, riders }) {
   const [error, fail] = useState(''),
     [busy, setBusy] = useState(false),
     [revising, setRevising] = useState(false)
@@ -348,9 +350,11 @@ function RequestTicket({ request: r, user, refresh }) {
           {r.status === 'open' ? 'Estimated delivery fee' : 'Delivery fee'} <b>{money(r.fee)}</b>
         </span>
       </div>
-      <small>
-        Rider keeps {money(r.riderPay)} · Remits {money(r.platform)} ({r.share}% of delivery)
-      </small>
+      {!r.failure && (
+        <small>
+          Rider keeps {money(r.riderPay)} · Remits {money(r.platform)} ({r.share}% of delivery)
+        </small>
+      )}
       {admin && <b>{r.riderName || 'No rider yet'}</b>}
       {r.store && (
         <div className="ops-contact">
@@ -396,6 +400,8 @@ function RequestTicket({ request: r, user, refresh }) {
           </div>
         </div>
       )}
+      <CancelAsk request={r} admin={admin} act={act} busy={busy} />
+      {r.failure && <Failure request={r} admin={admin} act={act} busy={busy} />}
       {!admin && trackable(r) && <RiderNavigation request={r} />}
       {admin && trackable(r) && <RiderLocation request={r} />}
       <details open={r.status === 'open' || r.status === 'claimed'}>
@@ -416,12 +422,14 @@ function RequestTicket({ request: r, user, refresh }) {
             original={r.request.items}
             foodLabel={r.purchase ? 'Food paid' : 'Food, up to'}
           />
-          <FeeLines
-            request={r}
-            extras={(r.proposal ?? r).extras}
-            total={r.total ?? priced.total}
-            totalLabel={r.purchase ? 'Collect in cash' : 'Estimated total'}
-          />
+          {!r.failure && (
+            <FeeLines
+              request={r}
+              extras={(r.proposal ?? r).extras}
+              total={r.total ?? priced.total}
+              totalLabel={r.purchase ? 'Collect in cash' : 'Estimated total'}
+            />
+          )}
         </>
       )}
       {r.purchase && <Receipt request={r} />}
@@ -432,6 +440,17 @@ function RequestTicket({ request: r, user, refresh }) {
             <p key={i}>
               {x.name} · {stamp(x.at)} ·{' '}
               {x.kind === 'release' ? 'Gave it back: ' + x.reason : 'Rejected'}
+            </p>
+          ))}
+        </details>
+      )}
+      {admin && r.handovers?.length > 0 && (
+        <details>
+          <summary>Rider changes ({r.handovers.length})</summary>
+          {r.handovers.map((x, i) => (
+            <p key={i}>
+              {stamp(x.at)} · {x.from.name} to {x.to?.name ?? 'any rider'} · {x.reason}
+              {x.repaid > 0 && ' · New rider paid ' + money(x.repaid)}
             </p>
           ))}
         </details>
@@ -455,6 +474,8 @@ function RequestTicket({ request: r, user, refresh }) {
         </button>
       )}
       {!admin && r.status === 'purchased' && <CollectForm {...props} />}
+      {r.status === 'purchased' && <FailForm {...props} admin={admin} toJpeg={receiptJpeg} />}
+      {admin && trackable(r) && <Reassign request={r} riders={riders} act={act} busy={busy} />}
       {!admin && ['claimed', 'approval'].includes(r.status) && (
         <ReasonButton
           label="Can’t reach customer"
@@ -463,7 +484,7 @@ function RequestTicket({ request: r, user, refresh }) {
           onReason={(reason) => act('release', { reason })}
         />
       )}
-      {admin && ['open', 'claimed', 'approval', 'confirmed'].includes(r.status) && (
+      {admin && !r.cancelAsk && ['open', 'claimed', 'approval', 'confirmed'].includes(r.status) && (
         <ReasonButton
           label="Cancel request"
           prompt="Reason for cancelling"
@@ -505,10 +526,12 @@ function Section({ title, requests, empty, ...props }) {
   )
 }
 
-export function Requests({ requests, user, refresh }) {
-  const props = { user, refresh }
-  const active = requests.filter((r) => !closed(r) && r.status !== 'open')
-  const past = requests.filter(closed)
+export function Requests({ requests, user, refresh, riders }) {
+  const props = { user, refresh, riders }
+  // A failed delivery stays with the admin's active work until the food is received.
+  const done = (r) => closed(r) && !(user.role === 'admin' && r.failure && !r.failure.settledAt)
+  const active = requests.filter((r) => !done(r) && r.status !== 'open')
+  const past = requests.filter(done)
   return (
     <>
       {(active.length > 0 || user.role === 'admin') && (
@@ -542,7 +565,7 @@ export function Requests({ requests, user, refresh }) {
                         {r.reference} · {r.area}
                       </b>
                       <small>
-                        {stamp(r.completedAt ?? r.cancelledAt)} · {statuses[r.status]}
+                        {stamp(r.completedAt ?? r.cancelledAt ?? r.failure.at)} · {statuses[r.status]}
                         {user.role === 'admin' && ' · ' + (r.riderName || 'No rider')}
                       </small>
                     </span>

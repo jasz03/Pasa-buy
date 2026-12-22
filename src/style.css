@@ -619,7 +619,7 @@ footer {
   background: var(--ok-tint);
   color: var(--ok);
 }
-:is(.requestStatus, .ops-status)[data-status='approval'] {
+:is(.requestStatus, .ops-status):is([data-status='approval'], [data-status='failed']) {
   background: var(--warn-tint);
   color: var(--warn);
 }

@@ -5,6 +5,8 @@
 
 ---
 
+> **Update, 22 December 2026 (Stage 2):** every booking can now end: failed deliveries with rider repayment, cancellation requests, rider changes, a food limit and warnings for unclaimed or stuck bookings. Migration 6 is new, and 66 tests pass.
+>
 > **Update, 22 December 2026 (Stage 1):** daily backups with an encrypted second copy, an error log, browser security headers and a sign-in limit per account are in place, and 59 tests pass. This replaces what sections 7 to 10 say about manual backups, missing headers and missing logging.
 >
 > **Update, 22 December 2026 (later):** customers pin the store as well as the delivery location, the item list follows the typed text, riders navigate in the app, customers see the rider's live location, and 51 tests pass. The distance fee waits for [owner decisions](DISTANCE-FEE-DECISIONS.md).

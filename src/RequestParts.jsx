@@ -9,6 +9,7 @@ export const statusText = {
   purchased: 'Out for delivery',
   completed: 'Delivered',
   cancelled: 'Cancelled',
+  failed: 'Delivery failed',
 }
 
 export function ItemsList({ items }) {
@@ -123,7 +124,7 @@ export function Chat({ request: r, user }) {
     api(path)
       .then((x) => setMessages(x.messages))
       .catch((e) => fail(e.message))
-  const closed = ['completed', 'cancelled'].includes(r.status)
+  const closed = ['completed', 'cancelled', 'failed'].includes(r.status)
   useEffect(() => {
     load()
     if (closed) return

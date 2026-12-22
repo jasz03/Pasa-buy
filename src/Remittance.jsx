@@ -4,7 +4,8 @@ import { api, money, stamp } from './ui'
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0)
 
 function RiderAccount({ name, bookings, remittances, onRemit }) {
-  const pending = bookings.filter((b) => !b.remittanceId)
+  const pending = bookings.filter((b) => !b.remittanceId && !b.waiting)
+  const waiting = bookings.filter((b) => b.waiting)
   const [skipped, skip] = useState([]),
     [received, setReceived] = useState(''),
     [note, setNote] = useState(''),
@@ -13,15 +14,24 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
   const chosen = pending.filter((b) => !skipped.includes(b.id))
   const due = sum(chosen, 'due')
   // Shortages (positive) or overpayments (negative) left from earlier remittances.
-  const carried = sum(remittances, 'due') - sum(remittances, 'received')
+  const carried = sum(remittances, 'due') - sum(remittances, 'received') + sum(remittances, 'paid')
+  const balance = sum(pending, 'due') + carried
+  // Below zero after failed deliveries: the admin pays the rider instead.
+  const paying = due + carried < 0
   const cash = Math.round(Number(received) * 100)
+  const differs = received !== '' && (paying ? -cash : cash) !== due
   async function submit(e) {
     e.preventDefault()
     if (busy) return
     setBusy(true)
     fail('')
     try {
-      await onRemit({ requestIds: chosen.map((b) => b.id), received: cash, note })
+      await onRemit({
+        requestIds: chosen.map((b) => b.id),
+        received: paying ? 0 : cash,
+        paid: paying ? cash : 0,
+        note,
+      })
       setReceived('')
       setNote('')
       skip([])
@@ -36,7 +46,8 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
       <div className="row">
         <h2>{name}</h2>
         <span>
-          Still to remit <strong>{money(sum(pending, 'due') + carried)}</strong>
+          {balance < 0 ? 'PASA-BUY owes rider' : 'Still to remit'}{' '}
+          <strong>{money(Math.abs(balance))}</strong>
         </span>
       </div>
       {carried !== 0 && (
@@ -44,6 +55,11 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
           {carried > 0 ? 'Earlier shortage' : 'Earlier overpayment'}: {money(Math.abs(carried))}
         </p>
       )}
+      {waiting.map((b) => (
+        <p className="notice" key={b.id}>
+          {b.reference}: failed delivery. {money(b.food)} is repaid after the admin has the food.
+        </p>
+      ))}
       {!pending.length && <p>All completed bookings are remitted.</p>}
       {pending.map((b) => (
         <label className="ops-remit" key={b.id}>
@@ -59,8 +75,15 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
           <span>
             <b>{b.reference}</b>
             <small>
-              {stamp(b.completedAt)} · Collected {money(b.collected)} − food {money(b.food)} − rider pay{' '}
-              {money(b.riderPay)}
+              {stamp(b.completedAt)} ·{' '}
+              {b.failed
+                ? 'Failed delivery · PASA-BUY repays the food'
+                : 'Collected ' +
+                  money(b.collected) +
+                  ' − food ' +
+                  money(b.food) +
+                  ' − rider pay ' +
+                  money(b.riderPay)}
             </small>
           </span>
           <b>{money(b.due)}</b>
@@ -73,7 +96,7 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
             <strong>{money(due)}</strong>
           </div>
           <label>
-            Cash received (₱)
+            {paying ? 'Cash paid to rider (₱)' : 'Cash received (₱)'}
             <input
               type="number"
               inputMode="decimal"
@@ -86,10 +109,10 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
             />
           </label>
           <label>
-            Note {received !== '' && cash !== due ? '(required: amount differs)' : '(optional)'}
+            Note {differs ? '(required: amount differs)' : '(optional)'}
             <input
               maxLength={300}
-              required={received !== '' && cash !== due}
+              required={differs}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -111,10 +134,10 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
             <div className="rule" key={m.id}>
               <div className="row">
                 <span>
-                  {stamp(m.at)} · Received by {m.adminName}
+                  {stamp(m.at)} · {m.paid ? 'Paid by' : 'Received by'} {m.adminName}
                 </span>
                 <b>
-                  {money(m.received)} of {money(m.due)}
+                  {money(m.paid || m.received)} of {money(Math.abs(m.due))}
                 </b>
               </div>
               <small>

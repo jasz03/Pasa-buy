@@ -1,8 +1,11 @@
 import React, { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 export const money = (n) =>
-  '₱' +
-  (n / 100).toLocaleString('en-PH', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })
+  (n < 0 ? '−₱' : '₱') +
+  Math.abs(n / 100).toLocaleString('en-PH', {
+    minimumFractionDigits: n % 100 ? 2 : 0,
+    maximumFractionDigits: 2,
+  })
 export const stamp = (t) =>
   new Date(t).toLocaleString('en-PH', {
     timeZone: 'Asia/Manila',

@@ -55,6 +55,11 @@ export function Fees({ settings, refresh }) {
       share: Number(f.get('share')),
       dayStart: f.get('dayStart'),
       nightStart: f.get('nightStart'),
+      limits: {
+        food: cents(f.get('foodLimit')),
+        unclaimed: Number(f.get('unclaimed')),
+        stuck: Number(f.get('stuck')),
+      },
     }
     setBusy(true)
     fail('')
@@ -118,6 +123,38 @@ export function Fees({ settings, refresh }) {
               Riders keep the balance of delivery charges and recover their full food advance. Confirm
               the split before live use.
             </small>
+          </section>
+          <section className="panel stack">
+            <h3>Booking limits and warnings</h3>
+            <label>
+              Highest food cost per booking (₱)
+              <input {...pesos} min="1" name="foodLimit" defaultValue={original.limits.food / 100} />
+            </label>
+            <div className="ops-pair">
+              <label>
+                Warn when no rider after (min)
+                <input
+                  name="unclaimed"
+                  type="number"
+                  required
+                  min="1"
+                  max="1440"
+                  defaultValue={original.limits.unclaimed}
+                />
+              </label>
+              <label>
+                Warn when no progress after (min)
+                <input
+                  name="stuck"
+                  type="number"
+                  required
+                  min="1"
+                  max="1440"
+                  defaultValue={original.limits.stuck}
+                />
+              </label>
+            </div>
+            <small>A new food limit applies to new bookings. Warning times apply at once.</small>
           </section>
           <section className="panel stack">
             <h3>Extra charges</h3>

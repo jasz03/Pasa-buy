@@ -5,8 +5,9 @@ import Location, { MapView } from './Map'
 import { RiderLocation, trackable } from './Tracking'
 import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt, statusText } from './RequestParts'
 import { blankItem, mergeItems, parseRequestText } from '../shared/requests'
+import { minutesInStep } from '../shared/attention'
 
-const isActive = (r) => !['completed', 'cancelled'].includes(r.status)
+const isActive = (r) => !['completed', 'cancelled', 'failed'].includes(r.status)
 
 // The four stages after sending, as shown while tracking a request.
 function Steps({ status }) {
@@ -71,7 +72,77 @@ function Decision({ request: r, act, busy }) {
   )
 }
 
-function RequestDetails({ request: r, user, act, busy }) {
+// Shown when no rider accepted in time. "Keep waiting" hides it for the same time again.
+function NoRider({ request: r, now, limit, act, busy }) {
+  const waited = minutesInStep(r, now)
+  const [hiddenUntil, setHiddenUntil] = useState(0)
+  if (r.status !== 'open' || waited < Math.max(limit, hiddenUntil)) return null
+  return (
+    <div className="warning stack" role="status">
+      <p>
+        <b>No rider yet.</b> We have been looking for {waited} minutes. You can keep waiting, or cancel
+        for free.
+      </p>
+      <div className="row">
+        <button className="primary" onClick={() => setHiddenUntil(waited + limit)}>
+          Keep waiting
+        </button>
+        <button className="soft" disabled={busy} onClick={() => act(r, 'cancel')}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function AskCancel({ request: r, act, busy }) {
+  const [asking, setAsking] = useState(false)
+  const last = r.cancelAsks?.at(-1)
+  if (r.cancelAsk)
+    return (
+      <p className="notice" role="status">
+        You asked to cancel. Please wait for the admin’s answer.
+      </p>
+    )
+  return (
+    <>
+      {isActive(r) && last?.reply && (
+        <p className="notice">Your booking was not cancelled: {last.reply}</p>
+      )}
+      {['claimed', 'approval', 'confirmed'].includes(r.status) &&
+        (asking ? (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault()
+              act(r, 'ask-cancel', { reason: new FormData(e.currentTarget).get('reason') })
+              setAsking(false)
+            }}
+          >
+            <label>
+              Why do you want to cancel?
+              <input name="reason" required maxLength={300} autoFocus />
+            </label>
+            <small>The admin decides. You cannot cancel once the food is bought.</small>
+            <div className="row">
+              <button className="soft" disabled={busy}>
+                Send to admin
+              </button>
+              <button type="button" className="link" onClick={() => setAsking(false)}>
+                Back
+              </button>
+            </div>
+          </form>
+        ) : (
+          <button className="soft" disabled={busy} onClick={() => setAsking(true)}>
+            Ask to cancel
+          </button>
+        ))}
+    </>
+  )
+}
+
+function RequestDetails({ request: r, user, act, busy, now, limits }) {
   const priced = r.purchase ?? r.agreed
   return (
     <details className="panel requestRecord" open={isActive(r)}>
@@ -82,7 +153,7 @@ function RequestDetails({ request: r, user, act, busy }) {
             {stamp(r.createdAt)} · {statusText[r.status]}
           </small>
         </span>
-        <b>{r.total == null ? money(r.fee) + ' delivery' : money(r.total)}</b>
+        <b>{r.failure ? 'Not paid' : r.total == null ? money(r.fee) + ' delivery' : money(r.total)}</b>
       </summary>
       <div className="stack">
         <div className="row">
@@ -93,6 +164,12 @@ function RequestDetails({ request: r, user, act, busy }) {
         </div>
         <Steps status={r.status} />
         {r.status === 'approval' && <Decision request={r} act={act} busy={busy} key={r.proposal.id} />}
+        <NoRider request={r} now={now} limit={limits.unclaimed} act={act} busy={busy} />
+        {r.failure && (
+          <p className="warning">
+            The rider could not finish this delivery, so the booking is closed. You were not charged.
+          </p>
+        )}
         {r.cancelReason && <p className="warning">Cancelled: {r.cancelReason}</p>}
         {trackable(r) && <RiderLocation request={r} />}
         <div className="stack">
@@ -134,7 +211,7 @@ function RequestDetails({ request: r, user, act, busy }) {
           </div>
         )}
         {r.purchase && <Receipt request={r} />}
-        {r.status !== 'approval' && (
+        {r.status !== 'approval' && !r.failure && (
           <FeeLines
             request={r}
             total={r.total ?? priced?.total ?? r.fee}
@@ -160,6 +237,7 @@ function RequestDetails({ request: r, user, act, busy }) {
             Cancel request
           </button>
         )}
+        <AskCancel request={r} act={act} busy={busy} />
       </div>
     </details>
   )
@@ -342,7 +420,9 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
             <span>
               <b>
                 {live.status === 'open'
-                  ? 'Your request ' + live.reference + ' is finding a rider'
+                  ? (minutesInStep(live, state.serverTime) >= state.settings.limits.unclaimed
+                      ? 'No rider yet for '
+                      : 'Finding a rider for ') + live.reference
                   : 'Track request ' + live.reference + ' · ' + (statusText[live.status] || live.status)}
               </b>
               <Steps status={live.status} />
@@ -400,7 +480,8 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
               <h2>Your list</h2>
               <p>
                 List every item and any instructions. Food is paid at the actual store receipt, plus the
-                fixed delivery fee, when the rider hands it to you.
+                fixed delivery fee, when the rider hands it to you. Food can cost up to{' '}
+                {money(state.settings.limits.food)} per booking.
               </p>
             </div>
             <label>
@@ -656,7 +737,15 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
               <p>You haven’t sent a shopping request yet.</p>
             ) : (
               requests.map((r) => (
-                <RequestDetails key={r.id} request={r} user={user} busy={reqBusy} act={act} />
+                <RequestDetails
+                  key={r.id}
+                  request={r}
+                  user={user}
+                  busy={reqBusy}
+                  act={act}
+                  now={state.serverTime}
+                  limits={state.settings.limits}
+                />
               ))
             )}
           </div>

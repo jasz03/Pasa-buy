@@ -140,7 +140,7 @@ Record the expected row counts, copy the backup off the machine (encrypted stora
 - Already-applied migrations are skipped. Running the app again is a no-op. Two processes starting together serialize on the write lock and re-check the history row inside the transaction.
 - If an applied migration's SQL or name no longer matches its stored checksum, or the database has a migration id the code does not define, startup fails with a clear error. Down-migrations are not supported; restore from backup instead of editing `schema_migrations`.
 - Never edit, reorder or delete a migration that has shipped. Add a new migration with the next id.
-- Fresh databases and legacy databases without `schema_migrations` both work: migration 1 uses `CREATE ... IF NOT EXISTS` to adopt existing pilot tables, then migration 2 enforces the rider rule, migration 3 adds the `requests` table and indexes, and migration 4 adds chat messages, receipt photos and remittances, and migration 5 sets the platform share to 25%.
+- Fresh databases and legacy databases without `schema_migrations` both work: migration 1 uses `CREATE ... IF NOT EXISTS` to adopt existing pilot tables, then migration 2 enforces the rider rule, migration 3 adds the `requests` table and indexes, and migration 4 adds chat messages, receipt photos and remittances, migration 5 sets the platform share to 25%, and migration 6 adds the `failed` status to the active-booking indexes, failure photos, cash paid to riders and the booking limits.
 
 ### Migration 2 conflict: duplicate active deliveries
 

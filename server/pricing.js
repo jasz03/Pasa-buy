@@ -21,6 +21,8 @@ const labels = {
 
 export const defaults = {
   rates, dayStart: '06:00', nightStart: '18:00', rain: false, remote: [], share: 25,
+  // Highest food cost per booking in centavos; minutes before a booking is reported as unclaimed or stuck.
+  limits: { food: 100000, unclaimed: 10, stuck: 30 },
   charges: {
     rain: { enabled: true, amount: 1500 }, store: { enabled: true, amount: 1500 },
     volume: { enabled: true, amount: 2000 }, wait: { enabled: true, amount: 1500 },
@@ -66,6 +68,16 @@ export function validateSettings({ rates, dayStart, nightStart, rain, remote, ch
     if (typeof rule?.enabled !== 'boolean' || !nonnegativeInteger(rule.amount)) {
       throw new Error(`Invalid charge for ${labels[code]}.`);
     }
+  }
+}
+
+// Separate from validateSettings because settings saved with older quotes have no limits.
+export function validateLimits(limits) {
+  if (!Number.isSafeInteger(limits?.food) || limits.food < 1 || limits.food > 100_000_000) {
+    throw new Error('Enter the highest food cost per booking.');
+  }
+  if (![limits.unclaimed, limits.stuck].every(n => Number.isInteger(n) && n >= 1 && n <= 1440)) {
+    throw new Error('Enter warning times from 1 to 1440 minutes.');
   }
 }
 

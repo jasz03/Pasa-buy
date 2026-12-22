@@ -120,6 +120,25 @@ export const migrations = [
     // New quotes only: existing quotes and bookings keep the share in their own snapshot.
     sql: `UPDATE config SET value=json_set(value, '$.share', 25) WHERE key='settings';`,
   },
+  {
+    id: 6,
+    name: 'failed deliveries, rider repayments and booking limits',
+    // A failed delivery must free the customer and the rider, as completed and cancelled do.
+    sql: `
+      DROP INDEX one_active_request;
+      CREATE UNIQUE INDEX one_active_request ON requests(customerId)
+        WHERE status NOT IN ('completed', 'cancelled', 'failed');
+      DROP INDEX one_active_request_trip;
+      CREATE UNIQUE INDEX one_active_request_trip ON requests(riderId)
+        WHERE riderId IS NOT NULL AND status NOT IN ('completed', 'cancelled', 'failed');
+      CREATE TABLE request_failure_photos(
+        requestId TEXT PRIMARY KEY REFERENCES requests(id), image BLOB NOT NULL
+      );
+      ALTER TABLE remittances ADD COLUMN paid INTEGER NOT NULL DEFAULT 0 CHECK(paid >= 0);
+      UPDATE config SET value=json_set(value, '$.limits', json('{"food":100000,"unclaimed":10,"stuck":30}'))
+        WHERE key='settings';
+    `,
+  },
 ];
 
 function fingerprint(migration) {

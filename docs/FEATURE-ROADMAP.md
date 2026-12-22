@@ -1,6 +1,6 @@
 # PASA-BUY feature roadmap
 
-**Date:** 22 December 2026. **Status:** Stage 1 (R2, R3, R14, R15) was approved and built on 22 December 2026. The other stages wait for the owner's approval. The tables describe the app before Stage 1.
+**Date:** 22 December 2026. **Status:** Stage 1 (R2, R3, R14, R15) and Stage 2 (D6, D7, C10, A2, A3, A4) were approved and built on 22 December 2026. The other stages wait for the owner's approval. The tables describe the app before both stages.
 
 PASA-BUY stays as it is: customers list what they want and pin the store. No menu, catalog or cart. Business permits and laws are not covered.
 
@@ -156,7 +156,7 @@ Each stage is finished, tested and committed before the next one starts.
 | Stage | Build | Result |
 |---|---|---|
 | **1. Protect the data (done)** | R2, R3, R14, R15 | Errors are visible and data survives a broken computer |
-| **2. No trapped bookings** | D6, D7, C10, A2, A3, A4 | Every booking can end properly, whatever happens |
+| **2. No trapped bookings (done)** | D6, D7, C10, A2, A3, A4 | Every booking can end properly, whatever happens |
 | **3. People and accounts** | A6, C4, A7, R5, R7, R13 | Lost phones, forgotten passwords and abuse can be handled |
 | **4. Weak signal** | R8, R10, R11, R9 | Nothing is lost or sent twice on a poor connection |
 | **5. Alerts** | R18, C3, D1, D2, C6 | People know at once when they are needed |
@@ -170,6 +170,8 @@ Start checking your internet line for stage 7 now, because the answer may take t
 ## 10. Your decisions
 
 These are business rules, so I will not guess them. The stage shows when the answer is needed.
+
+**Questions 1 to 5 were answered on 22 December 2026:** (1) PASA-BUY repays the rider and gets the food; (2) ₱1,000; (3) 10 and 30 minutes; (4) the new rider pays the first rider in cash at handover and earns the rider share; (5) until the food is bought, with admin approval and no charge.
 
 | # | Question | Stage |
 |---|---|---|

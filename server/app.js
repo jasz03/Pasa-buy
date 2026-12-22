@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { defaults, resolveArea, quote, isValidQuote, validateSettings } from './pricing.js';
+import { defaults, resolveArea, quote, isValidQuote, validateSettings, validateLimits } from './pricing.js';
 import { openDatabase, passwordHash, transaction } from './db.js';
 import { createOrder, transition, subtotal, price, requireCondition as check } from './orders.js';
 import { createRequest, transitionRequest, uniqueReference, viewRequest } from './requests.js';
@@ -51,9 +51,9 @@ const requestQuote = z.object({
 });
 const requestItems = z.array(requestItem).min(1).max(requestLimits.items);
 const receiptPhoto = z.string().max(940_000).transform(s => Buffer.from(s, 'base64'))
-  .refine(b => b.length > 3 && b.readUIntBE(0, 3) === 0xffd8ff, 'Attach a JPEG photo of the receipt.');
+  .refine(b => b.length > 3 && b.readUIntBE(0, 3) === 0xffd8ff, 'Attach a JPEG photo.');
 const remittance = z.object({
-  riderId: string(80), requestIds: z.array(string(80)).max(1000), received: price,
+  riderId: string(80), requestIds: z.array(string(80)).max(1000), received: price, paid: price.default(0),
   note: z.string().trim().max(300).default(''),
 });
 const shoppingRequest = z.object({
@@ -253,7 +253,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     return { user };
   });
   app.put('/api/settings', admin, async req => {
-    try { validateSettings(req.body); }
+    try { validateSettings(req.body); validateLimits(req.body.limits); }
     catch (error) { check(false, error instanceof TypeError ? 'Invalid settings.' : error.message, 400); }
     const amounts = [
       ...req.body.rates.flatMap(r => [r.day, r.night]),
@@ -302,23 +302,37 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   }));
   const trackable = ['claimed', 'approval', 'confirmed', 'purchased'];
   // One active trip per rider across shopping requests and legacy orders.
-  const checkFree = user => check(!db.prepare(`
+  const isFree = id => !db.prepare(`
     SELECT 1 FROM orders WHERE riderId=:id AND status NOT IN ('completed', 'cancelled')
-    UNION ALL SELECT 1 FROM requests WHERE riderId=:id AND status NOT IN ('completed', 'cancelled') LIMIT 1
-  `).get({ id: user.id }), 'Finish your current delivery before claiming another order.', 409);
+    UNION ALL SELECT 1 FROM requests WHERE riderId=:id AND status NOT IN ('completed', 'cancelled', 'failed') LIMIT 1
+  `).get({ id });
+  const checkFree = user => check(isFree(user.id), 'Finish your current delivery before claiming another order.', 409);
   app.post('/api/requests/:id/:action', auth(), async ({ user, params, body }) => transaction(db, () => {
     const row = db.prepare(`SELECT r.snapshot, q.snapshot AS quoted, q.settings
       FROM requests r JOIN quotes q ON r.quoteId=q.id WHERE r.id=?`).get(params.id);
     check(row, 'Shopping request not found.', 404);
-    const request = transitionRequest(JSON.parse(row.snapshot), params.action, body, user,
-      { quoted: JSON.parse(row.quoted), settings: JSON.parse(row.settings) }, now());
+    let rider;
+    if (params.action === 'reassign' && body?.riderId) {
+      rider = db.prepare("SELECT id, name FROM users WHERE id=? AND role='rider'").get(string(80).parse(body.riderId));
+      check(rider, 'Rider not found.', 404);
+    }
+    const before = JSON.parse(row.snapshot);
+    const { riderId } = before;
+    const request = transitionRequest(before, params.action, body, user,
+      { quoted: JSON.parse(row.quoted), settings: JSON.parse(row.settings), rider }, now());
+    if (rider) check(isFree(rider.id), rider.name + ' has another active delivery.', 409);
     if (params.action === 'accept') checkFree(user);
     if (params.action === 'purchase') {
       db.prepare('INSERT INTO request_receipts VALUES (?, ?)').run(request.id, receiptPhoto.parse(body.photo));
     }
+    // An admin may close it without a photo, for example when the rider's phone is dead.
+    if (params.action === 'fail' && (user.role === 'rider' || body.photo)) {
+      db.prepare('INSERT INTO request_failure_photos VALUES (?, ?)').run(request.id, receiptPhoto.parse(body.photo));
+      request.failure.photo = true;
+    }
     db.prepare('UPDATE requests SET snapshot=? WHERE id=?').run(JSON.stringify(request), request.id);
     record(user, 'request.' + params.action, request);
-    if (!trackable.includes(request.status)) riderPositions.delete(request.id);
+    if (!trackable.includes(request.status) || request.riderId !== riderId) riderPositions.delete(request.id);
     return viewRequest(request, user);
   }));
   // Only the customer, the assigned rider and admins may open a request's chat or receipt.
@@ -376,23 +390,34 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
         .run(params.id, user.id, now(), message);
       return { sent: true };
     }));
+  const sendPhoto = (reply, row) => {
+    check(row, 'No photo yet.', 404);
+    return reply.type('image/jpeg').send(Buffer.from(row.image));
+  };
   app.get('/api/requests/:id/receipt', auth(), async ({ user, params }, reply) => {
     participant(user, params.id);
-    const row = db.prepare('SELECT image FROM request_receipts WHERE requestId=?').get(params.id);
-    check(row, 'No receipt photo yet.', 404);
-    return reply.type('image/jpeg').send(Buffer.from(row.image));
+    return sendPhoto(reply, db.prepare('SELECT image FROM request_receipts WHERE requestId=?').get(params.id));
   });
+  app.get('/api/requests/:id/failure-photo', auth(), async ({ user, params }, reply) => {
+    participant(user, params.id);
+    check(user.role !== 'customer');
+    return sendPhoto(reply, db.prepare('SELECT image FROM request_failure_photos WHERE requestId=?').get(params.id));
+  });
+  // What the rider must remit. Negative for a failed delivery: PASA-BUY owes the rider the food cost.
+  const remitDue = r => r.status === 'failed' ? -r.food : r.platform;
   app.get('/api/remittances', auth(), async ({ user }) => {
     check(user.role !== 'customer');
     const scope = user.role === 'admin' ? null : user.id;
     const bookings = db.prepare(`SELECT r.snapshot, i.remittanceId FROM requests r
       LEFT JOIN remittance_items i ON i.requestId=r.id
-      WHERE status='completed' AND (:scope IS NULL OR riderId=:scope) ORDER BY r.rowid DESC`).all({ scope });
+      WHERE status IN ('completed', 'failed') AND (:scope IS NULL OR riderId=:scope) ORDER BY r.rowid DESC`).all({ scope });
     return {
       bookings: bookings.map(row => {
         const r = JSON.parse(row.snapshot);
-        return { id: r.id, reference: r.reference, riderId: r.riderId, riderName: r.riderName,
-          completedAt: r.completedAt, collected: r.total, food: r.food, riderPay: r.riderPay, due: r.platform,
+        const failed = r.status === 'failed';
+        return { id: r.id, reference: r.reference, riderId: r.riderId, riderName: r.riderName, failed,
+          waiting: failed && !r.failure.settledAt, completedAt: failed ? r.failure.at : r.completedAt,
+          collected: failed ? 0 : r.total, food: r.food, riderPay: failed ? 0 : r.riderPay, due: remitDue(r),
           remittanceId: row.remittanceId };
       }),
       remittances: db.prepare(`SELECT m.*, u.name AS riderName, a.name AS adminName FROM remittances m
@@ -403,19 +428,23 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   app.post('/api/remittances', admin, async ({ user, body }) => transaction(db, () => {
     const input = remittance.parse(body);
     const ids = new Set(input.requestIds);
-    check(ids.size || input.received, 'Choose bookings or enter the cash received.', 400);
+    check(ids.size || input.received || input.paid, 'Choose bookings or enter the cash amount.', 400);
+    check(!input.received || !input.paid, 'Enter cash received or cash paid, not both.', 400);
     check(db.prepare("SELECT 1 FROM users WHERE id=? AND role='rider'").get(input.riderId), 'Rider not found.', 404);
     let due = 0;
     for (const id of ids) {
-      const row = db.prepare(`SELECT snapshot FROM requests WHERE id=? AND riderId=? AND status='completed'
+      const row = db.prepare(`SELECT snapshot FROM requests WHERE id=? AND riderId=? AND status IN ('completed', 'failed')
         AND id NOT IN (SELECT requestId FROM remittance_items)`).get(id, input.riderId);
-      check(row, 'A booking was already remitted or is not completed. Refresh and try again.', 409);
-      due += JSON.parse(row.snapshot).platform;
+      const request = row && JSON.parse(row.snapshot);
+      check(row && (request.status === 'completed' || request.failure.settledAt),
+        'A booking was already remitted or is not completed. Refresh and try again.', 409);
+      due += remitDue(request);
     }
-    check(input.received === due || input.note, 'Explain why the cash received differs from the amount due.', 400);
+    check(input.received - input.paid === due || input.note, 'Explain why the cash differs from the amount due.', 400);
     const saved = { id: randomUUID(), riderId: input.riderId, adminId: user.id, at: now(), due,
-      received: input.received, note: input.note };
-    db.prepare('INSERT INTO remittances VALUES (:id, :riderId, :adminId, :at, :due, :received, :note)').run(saved);
+      received: input.received, paid: input.paid, note: input.note };
+    db.prepare(`INSERT INTO remittances(id, riderId, adminId, at, due, received, paid, note)
+      VALUES (:id, :riderId, :adminId, :at, :due, :received, :paid, :note)`).run(saved);
     for (const id of ids) db.prepare('INSERT INTO remittance_items VALUES (?, ?)').run(id, saved.id);
     record(user, 'remittance', { ...saved, requestIds: [...ids] });
     return saved;
@@ -448,6 +477,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   app.get('/api/state', async ({ user }) => ({
     user, menu: config('menu'), settings: config('settings'), orders: visibleOrders(user),
     requests: visibleRequests(user), serverTime: now(),
+    ...(user?.role === 'admin' && {
+      riders: db.prepare("SELECT id, name FROM users WHERE role='rider' ORDER BY name").all()
+        .map(r => ({ ...r, free: isFree(r.id) })),
+    }),
   }));
   app.get('/api/revenue', admin, async () => {
     const totals = { food: 0, fee: 0, total: 0, platform: 0, riderPay: 0 };

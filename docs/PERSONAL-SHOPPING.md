@@ -227,13 +227,13 @@ Migrations 1–3 must never be edited or reordered. All new schema changes must 
 Do not invent rules for these. Record them as open questions until the owner decides:
 
 1. **Decided 22 December 2026:** the platform share is 25% of the delivery fee including extra charges; riders keep 75%. It applies to new bookings only. Still open: pins outside coverage or close to an area edge ([DELIVERY-AREAS.md](DELIVERY-AREAS.md)).
-2. Policy when a customer cannot pay on delivery or refuses the purchase after the rider already paid with personal funds.
-3. Cancellation rules after rider assignment and after purchase. Interim rule: only an admin can cancel after acceptance, with a reason, and nobody can cancel after purchase.
+2. **Decided 22 December 2026:** if a customer refuses, cannot pay or cannot be found after purchase, PASA-BUY repays the rider's food cost and gets the food. The delivery fee is not collected, so nobody earns it.
+3. **Decided 22 December 2026:** after a rider accepts, the customer may ask to cancel until the food is bought. An admin approves or declines. There is no charge. Nobody can cancel after purchase.
 4. Whether same-price or lower-price purchases still require customer approval, or only substitutions and material increases.
 5. Exact definition of "material price change" and any approval timeout.
 6. Maximum items/text length per request and whether the original request may ever be amended (current decision: immutable; customer can cancel only while `open`).
 7. Image size/count limits, allowed formats, retention period and deletion policy for chat/receipt/item photos.
-8. Rider cash limits and handling of multiple stores per request (for the Separate Store/Shop charge).
+8. **Decided 22 December 2026:** food is limited to ₱1,000 per booking, and a booking can move to another rider, who pays the first rider for bought food. Still open: handling of multiple stores per request (for the Separate Store/Shop charge).
 9. Whether one active request per customer stays the rule for the new model.
 10. Retention and privacy policy for request snapshots, chat messages and audit events (Data Privacy Act review).
 11. Online payment is still out of scope; do not enable the online-payment charge without a hosted gateway decision.

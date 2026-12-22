@@ -123,14 +123,15 @@ test('migration 5 sets a 25% share without touching earlier quotes, bookings or 
   db.prepare("INSERT INTO requests(id, quoteId, snapshot) VALUES ('r', 'q', ?)").run(booking);
   db.exec("INSERT INTO remittances VALUES ('m', 'u', 'u', 1, 0, 0, ''); INSERT INTO remittance_items VALUES ('r', 'm')");
   const read = sql => Object.values(db.prepare(sql).get())[0];
-  assert.deepEqual(runMigrations(db).applied, [5]);
+  const upTo5 = { definitions: migrations.slice(0, 5) };
+  assert.deepEqual(runMigrations(db, upTo5).applied, [5]);
   assert.deepEqual(JSON.parse(read("SELECT value FROM config WHERE key='settings'")), { ...old, share: 25 });
   assert.equal(read('SELECT settings FROM quotes'), JSON.stringify(old));
   assert.equal(read('SELECT snapshot FROM requests'), booking);
   assert.equal(read('SELECT due FROM remittances'), 0);
   // A later choice by the admin survives the next start.
   db.exec("UPDATE config SET value=json_set(value, '$.share', 30) WHERE key='settings'");
-  assert.deepEqual(runMigrations(db).applied, []);
+  assert.deepEqual(runMigrations(db, upTo5).applied, []);
   assert.equal(read("SELECT json_extract(value, '$.share') FROM config WHERE key='settings'"), 30);
   db.close();
 });

@@ -18,6 +18,7 @@ import { Fees, Riders, Menu } from './OpsSettings'
 import { asOrder, Requests } from './OpsRequests'
 import Remittance from './Remittance'
 import SystemStatus from './SystemStatus'
+import { Attention } from './Incidents'
 import './operations.css'
 
 const day = (time) => new Date(time + 8 * 3600000).toISOString().slice(0, 10)
@@ -81,6 +82,10 @@ function Revenue({ orders, now }) {
     .filter((o) => o.status === 'completed' && day(o.completedAt) >= start && day(o.completedAt) <= end)
     .sort((a, b) => b.completedAt - a.completedAt)
   const sum = totals(completed)
+  const inRange = (time) => !invalidRange && day(time) >= start && day(time) <= end
+  const lost = orders
+    .filter((o) => o.failure?.settledAt && inRange(o.failure.settledAt))
+    .reduce((total, o) => total + o.food, 0)
   return (
     <>
       <div className="ops-header">
@@ -122,6 +127,12 @@ function Revenue({ orders, now }) {
           ['Net COD collected', sum.total, 'Cash received less change'],
         ]}
       />
+      {lost > 0 && (
+        <p className="warning">
+          Food repaid to riders for failed deliveries: <b>{money(lost)}</b>. This is not taken off the
+          platform revenue above.
+        </p>
+      )}
       <section className="stack">
         <div className="ops-header">
           <h2>
@@ -143,6 +154,8 @@ function Rider({ orders, requests, user, now, refresh }) {
   const available = orders.filter((o) => o.status === 'open')
   const all = [...orders, ...requests.map(asOrder)]
   const done = all.filter((o) => o.status === 'completed')
+  // Changes when a failed delivery is reported or its repayment is confirmed.
+  const failures = requests.map((r) => r.failure?.settledAt ?? r.failure?.at).join()
   const earned = totals(done)
   const advanced = totals(all.filter((o) => o.status === 'purchased'))
   return (
@@ -165,7 +178,7 @@ function Rider({ orders, requests, user, now, refresh }) {
       </section>
       <section className="stack">
         <h2>My remittance</h2>
-        <Remittance user={user} version={done.length} />
+        <Remittance user={user} version={done.length + ' ' + failures} />
       </section>
       {active.length > 0 && <Queue title="My deliveries" orders={active} now={now} refresh={refresh} />}
       {available.length > 0 && (
@@ -217,8 +230,11 @@ export default function Operations({ state, refresh }) {
             ))}
           </nav>
           <div className="ops-content">
+            <Attention state={state} open={() => setTab('Requests')} />
             <SystemStatus />
-            {tab === 'Requests' && <Requests requests={requests} user={user} refresh={refresh} />}
+            {tab === 'Requests' && (
+              <Requests requests={requests} user={user} refresh={refresh} riders={state.riders} />
+            )}
             {tab === 'Remittance' && <Remittance user={user} />}
             {tab === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
             {tab === 'Orders' && (

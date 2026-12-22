@@ -1,0 +1,178 @@
+// Run with node qa/incidents.mjs after npm run build. Unclaimed, cancelled, moved and failed bookings in Chrome.
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { chromium } from 'playwright'
+import { buildApp } from '../server/app.js'
+
+const dir = mkdtempSync(join(tmpdir(), 'pasa-incidents-'))
+let time = Date.parse('2026-06-01T10:00+08:00')
+const app = await buildApp({ dbPath: join(dir, 'qa.sqlite'), now: () => time })
+const minutes = (n) => (time += n * 60000)
+let browser
+try {
+  const url = await app.listen({ port: 0, host: '127.0.0.1' })
+  browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome' })
+  const errors = []
+  async function post(page, path, data) {
+    const res = await page.request.post(url + '/api/' + path, { data })
+    assert.equal(res.status(), 200, path + ' ' + (await res.text()))
+    return res.json()
+  }
+  async function open(width, path, data) {
+    const page = await (await browser.newContext({ viewport: { width, height: 850 } })).newPage()
+    page.setDefaultTimeout(6000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => /Content Security Policy/.test(m.text()) && errors.push(m.text()))
+    await post(page, path, data)
+    await page.goto(url)
+    return page
+  }
+  const staff = (role, width) => {
+    const line = readFileSync(join(dir, 'accounts.txt'), 'utf8')
+      .split('\n')
+      .find((x) => x.startsWith(role))
+    const [email, password] = line.trim().split(' ')
+    return open(width, 'login', { email, password, role })
+  }
+  const click = (page, name) => page.getByRole('button', { name, exact: true }).first().click()
+  const shown = (page, text) => page.getByText(text).first().waitFor()
+  const fits = async (page) =>
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      'Page overflows'
+    )
+  const shot = async (page, name) => {
+    if (process.env.QA_SHOTS)
+      await page.screenshot({ path: join(process.env.QA_SHOTS, name + '.png'), fullPage: true })
+  }
+  const admin = await staff('admin', 1300)
+  const rider = await staff('rider', 390)
+  const second = { role: 'rider', email: 'r2@example.test', password: randomUUID() }
+  await post(admin, 'staff', { name: 'Second Rider', email: second.email, password: second.password })
+  const rider2 = await open(390, 'login', second)
+  const buyer = await open(390, 'register', {
+    name: 'Ana Buyer',
+    email: 'ana@example.test',
+    phone: '09123456789',
+    password: randomUUID(),
+  })
+  const send = async () => {
+    const quote = await post(buyer, 'request-quotes', {
+      store: { name: 'Minute Burger', pin: { lat: 8.0461, lng: 126.0622 }, address: 'Highway' },
+      area: 'Trento',
+      address: 'Purok 3 blue gate',
+      phone: '09123456789',
+      pin: { lat: 8.0445, lng: 126.063 },
+    })
+    return post(buyer, 'requests', { quoteId: quote.id, requestText: '2 Burgers' })
+  }
+  const review = async () => {
+    await buyer.reload()
+    await click(buyer, 'My requests')
+  }
+
+  // Nobody accepts: the customer and the admin are both told.
+  await shown(buyer, 'Food can cost up to ₱1,000 per booking.')
+  const first = await send()
+  minutes(11)
+  await review()
+  await shown(buyer, 'No rider yet.')
+  await shot(buyer, 'customer-no-rider')
+  await fits(buyer)
+  await click(buyer, 'Keep waiting')
+  await buyer.getByText('No rider yet.').waitFor({ state: 'detached' })
+  await admin.reload()
+  await shown(admin, 'No rider for 11 min.')
+  assert.match(await admin.title(), /^\(1\)/)
+  await shot(admin, 'admin-attention')
+
+  // The customer asks to cancel; the admin declines once, then approves.
+  await post(rider, 'requests/' + first.id + '/accept', {})
+  await review()
+  const ask = async (reason) => {
+    await click(buyer, 'Ask to cancel')
+    await buyer.getByLabel('Why do you want to cancel?').fill(reason)
+    await click(buyer, 'Send to admin')
+    await shown(buyer, 'You asked to cancel.')
+  }
+  await ask('Too slow')
+  await rider.reload()
+  await shown(rider, 'Do not buy yet.')
+  await fits(rider)
+  await admin.reload()
+  await click(admin, 'Decline')
+  await admin.getByLabel('Reason for the customer').fill('Rider is at the store')
+  await click(admin, 'Send answer')
+  await admin.getByText('The customer asked to cancel').waitFor({ state: 'detached' })
+  await review()
+  await shown(buyer, 'Your booking was not cancelled: Rider is at the store')
+  await ask('Please')
+  await admin.reload()
+  await click(admin, 'Approve cancellation')
+  await admin.getByText('Nothing in progress.').waitFor()
+
+  // The food is bought, the first rider cannot continue, and the second rider takes over.
+  const next = await send()
+  const step = (page, action, data = {}) => post(page, 'requests/' + next.id + '/' + action, data)
+  await step(rider, 'accept')
+  const { proposal } = await step(rider, 'propose', {
+    items: [{ name: 'Burgers', qty: 2, price: 21000, from: 0 }],
+  })
+  await step(buyer, 'approve', { proposalId: proposal.id })
+  await step(rider, 'purchase', {
+    prices: [21000],
+    receipt: 'OR-1',
+    photo: readFileSync('public/food/9.jpg').toString('base64'),
+  })
+  minutes(31)
+  await admin.reload()
+  await shown(admin, 'No progress for 31 min.')
+  await admin.getByText('Change rider').click()
+  await admin.getByRole('combobox', { name: 'New rider' }).selectOption({ label: 'Second Rider' })
+  await admin.getByLabel('Reason', { exact: true }).fill('Flat tire')
+  await admin.getByLabel(/The new rider has the food and paid Pilot Rider ₱420/).check()
+  await shot(admin, 'admin-change-rider')
+  await click(admin, 'Move booking')
+  await shown(admin, 'Rider changes (1)')
+
+  // The customer refuses: the booking closes, the admin takes the food and repays the rider.
+  await rider2.reload()
+  await rider2.locator('summary', { hasText: 'Delivery failed' }).click()
+  await rider2.getByRole('combobox', { name: 'What happened?' }).selectOption('refused')
+  await rider2.getByLabel('Details for the admin').fill('Said it took too long')
+  await rider2.getByLabel(/Photo of the food/).setInputFiles('public/food/9.jpg')
+  await fits(rider2)
+  await shot(rider2, 'rider-failed')
+  await click(rider2, 'Close as failed')
+  await shown(rider2, '₱420 is repaid after the admin has the food.')
+  await review()
+  await buyer.locator('summary', { hasText: next.reference }).click()
+  await shown(buyer, 'You were not charged.')
+  await admin.reload()
+  await shown(admin, 'Customer refused the order')
+  await shot(admin, 'admin-failed')
+  await click(admin, 'I have the food · Repay ₱420')
+  await admin.getByText('Nothing in progress.').waitFor()
+  await click(admin, 'Remittance')
+  await shown(admin, 'PASA-BUY owes rider')
+  await shot(admin, 'admin-repay')
+  await admin.getByLabel('Cash paid to rider').fill('420')
+  await click(admin, 'Record remittance')
+  await shown(admin, 'All completed bookings are remitted.')
+  await click(admin, 'Revenue')
+  await shown(admin, 'Food repaid to riders for failed deliveries')
+  for (const tab of ['Requests', 'Remittance', 'Revenue', 'Fees']) {
+    await admin.setViewportSize({ width: 360, height: 800 })
+    await click(admin, tab)
+    await fits(admin)
+  }
+  assert.deepEqual(errors, [])
+  console.log('Incidents passed: no rider, cancel request, rider change, failed delivery and repayment')
+} finally {
+  await browser?.close()
+  await app.close()
+  rmSync(dir, { recursive: true, force: true })
+}

@@ -20,7 +20,11 @@ It is not a restaurant marketplace. The customer pins the actual store to buy fr
 | `confirmed` | Agreed. The rider may buy. Any substitution, omission, addition or higher price goes back to `approval`. |
 | `purchased` | Prices paid, receipt number and receipt photo are recorded. |
 | `completed` | Cash and change are recorded. The booking is ready for remittance. |
-| `cancelled` | By the customer or admin while `open`; by an admin only after acceptance; by nobody after purchase. |
+| `cancelled` | By the customer or admin while `open`. After acceptance the customer can ask until the food is bought and an admin decides; no charge. By nobody after purchase. |
+| `failed` | After purchase, the customer refused, could not pay or was not found. The rider reports it with a photo (an admin can without one). |
+
+An admin can move an accepted booking to another free rider. Before purchase it can also open again for everyone, and an agreed list stays agreed. After purchase the new rider first pays the old rider the receipt amount in cash, and earns the rider share on delivery.
+Admins see a warning when no rider accepts (10 min), when a step takes too long (30 min) or when every rider passed. Both times can be changed under Fees.
 
 ## Money
 
@@ -32,6 +36,8 @@ It is not a restaurant marketplace. The customer pins the actual store to buy fr
 - Food repays the rider and is never platform revenue. The rider remits only `platform`.
 - Example: ₱420 food + ₱45 fee at a 25% share. The rider collects ₱465, keeps ₱420 + ₱33.75 and remits ₱11.25.
 - The server finds the area from the pin. If the pin is outside every boundary, or boundaries overlap, no fee is shown and the request is blocked. Never guess an area or invent a boundary.
+- Food is limited per booking (₱1,000, can be changed under Fees). A booking keeps the limit it was quoted with.
+- Failed delivery: nobody earns the fee. PASA-BUY repays the rider's food cost after an admin confirms having the food. It counts as a negative amount in the remittance, and the admin can pay it in cash.
 - Each booking can be remitted once. A short or excess amount needs a note and stays on the rider's balance.
 
 ## Code map
@@ -47,6 +53,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `server/orders.js` | Old menu-based orders (legacy) |
 | `server/backup.js`, `server/errors.js` | Daily backups with an encrypted second copy; error log without personal details |
 | `server/geoapify.js` | Address of a pin and road routes from the Geoapify free plan; daily cap and cache |
+| `shared/attention.js` | When a booking needs the admin |
 | `shared/route.js` | Distance off a route and distance left |
 | `src/Tracking.jsx` | Rider navigation; live rider location for the customer and admin |
 | `shared/requests.js` | Turns typed text into item rows, keeps manual edits; limits |
@@ -54,6 +61,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `src/OpsRequests.jsx`, `src/Remittance.jsx` | Rider and admin request screens |
 | `src/RequestParts.jsx` | Lists, fees, receipt and chat shared by all roles |
 | `src/Operations.jsx` | Staff dashboard and tabs |
+| `src/Incidents.jsx` | Attention list, cancellation requests, failed deliveries, rider changes |
 | `src/SystemStatus.jsx` | Backup and server error notices for admins |
 | `test/`, `qa/` | Server tests; browser checks using Chrome |
 
@@ -70,6 +78,7 @@ node qa/requests.mjs # full booking in Chrome; run the build first
 node qa/pins.mjs     # delivery pin and fee display
 node qa/navigation.mjs # rider navigation and live location
 node qa/ops.mjs
+node qa/incidents.mjs # no rider, cancel request, rider change, failed delivery
 node qa/system.mjs   # backup warning, error list, security headers
 npm.cmd run backup   # back up the live database now
 ```
@@ -82,7 +91,7 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 2. Never change `request.request`, the customer's original list.
 3. Riders must not receive customer name, phone, address, notes or pin before accepting.
 4. Money is whole centavos. Prices, fees and permissions are decided on the server.
-5. Never edit or reorder migrations 1–5. Add a new one, and back up the live database before upgrading it.
+5. Never edit or reorder migrations 1–6. Add a new one, and back up the live database before upgrading it.
 6. Never use `data/pasa-buy.sqlite` for tests. Never commit or share `data/`, `backups/` or `.superpowers/`; `data/accounts.txt` holds staff passwords and `data/backup-key.txt` opens the encrypted backups.
 7. Do not expand the legacy menu and order code, but keep its tests passing.
 8. Use only free services that need no credit card. Keep `GEOAPIFY_KEY` in `.env`, never in the client or Git. If a limit is reached or a service is down, never charge or guess.
@@ -91,7 +100,7 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 
 ## Not built or undecided
 
-- **Undecided:** distance fee values, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), customers who refuse to pay after purchase, cancellation after purchase, how long to keep photos and chat.
+- **Undecided:** distance fee values, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), how long to keep photos and chat.
 - **Not built:** distance-based fee, voice or turn-by-turn directions (Google Maps link instead), online payment, phone verification, push or SMS alerts, password recovery, rider suspension, customer issue reports, long-waiting charge for requests.
 - Runs locally on one computer. It is not publicly deployed.
 
