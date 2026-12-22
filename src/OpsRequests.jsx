@@ -1,8 +1,16 @@
 import React, { useEffect, useState } from 'react'
 import { Navigation, Phone, Plus, Trash2 } from 'lucide-react'
-import { api, money, stamp } from './ui'
+import { api, money, stamp, Unread } from './ui'
 import { RiderLocation, RiderNavigation, trackable } from './Tracking'
-import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt } from './RequestParts'
+import {
+  Chat,
+  FeeLines,
+  ItemsList,
+  LazyDetails,
+  PricedList,
+  Receipt,
+  UnreadMessages,
+} from './RequestParts'
 import { CancelAsk, Failure, FailForm, Reassign } from './Incidents'
 import { notSent, send } from './net'
 
@@ -415,6 +423,7 @@ function RequestTicket({ request: r, user, refresh, riders }) {
       {!admin && r.chatClosed && (
         <small>Customer details are hidden 24 hours after a booking ends.</small>
       )}
+      <UnreadMessages request={r} />
       <CancelAsk request={r} admin={admin} act={act} busy={busy} />
       {r.failure && <Failure request={r} admin={admin} act={act} busy={busy} />}
       {!admin && trackable(r) && <RiderNavigation request={r} />}
@@ -541,7 +550,7 @@ function Section({ title, requests, empty, ...props }) {
   )
 }
 
-export function Requests({ requests, user, refresh, riders }) {
+export function Requests({ requests, user, refresh, riders, online = true }) {
   const props = { user, refresh, riders }
   // A failed delivery stays with the admin's active work until the food is received.
   const done = (r) => closed(r) && !(user.role === 'admin' && r.failure && !r.failure.settledAt)
@@ -560,7 +569,7 @@ export function Requests({ requests, user, refresh, riders }) {
       <Section
         title="Shopping requests"
         requests={requests.filter((r) => r.status === 'open')}
-        empty="No open shopping requests right now."
+        empty={online ? 'No open shopping requests right now.' : 'Go online to see new requests.'}
         {...props}
       />
       {past.length > 0 && (
@@ -578,7 +587,8 @@ export function Requests({ requests, user, refresh, riders }) {
                     <span>
                       <b>
                         {r.reference} · {r.area}
-                      </b>
+                      </b>{' '}
+                      <Unread count={r.unread} />
                       <small>
                         {stamp(r.completedAt ?? r.cancelledAt ?? r.failure.at)} · {statuses[r.status]}
                         {user.role === 'admin' && ' · ' + (r.riderName || 'No rider')}

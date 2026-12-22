@@ -13,7 +13,9 @@ export function attention(r, { limits, riders = [], now }) {
   if (['completed', 'cancelled'].includes(r.status)) return reasons;
   if (r.cancelAsk) reasons.push('Customer asked to cancel: ' + r.cancelAsk.reason);
   if (r.status === 'open') {
-    if (riders.length && riders.every(x => r.rejections?.some(y => y.id === x.id))) reasons.push('Every rider passed on this request.');
+    const online = riders.filter(x => x.online !== false);
+    if (riders.length && !online.length) reasons.push('No rider is online.');
+    else if (riders.length && online.every(x => r.rejections?.some(y => y.id === x.id))) reasons.push('Every online rider passed on this request.');
     if (waited >= limits.unclaimed) reasons.push('No rider for ' + waited + ' min.');
   } else if (waited >= limits.stuck) reasons.push('No progress for ' + waited + ' min.');
   return reasons;

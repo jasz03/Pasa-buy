@@ -44,7 +44,7 @@ async function setup(t) {
   function client() {
     let cookies = {};
     return async (path, payload, status = 200, headers = {}) => {
-      const method = !payload ? 'GET' : ['/menu', '/settings', '/zones'].includes(path) ? 'PUT' : 'POST';
+      const method = !payload ? 'GET' : ['/menu', '/settings', '/zones', '/online'].includes(path) ? 'PUT' : 'POST';
       const res = await app.inject({ method, url: '/api' + path, cookies, headers, payload });
       assert.equal(res.statusCode, status, method + ' ' + path + ' ' + res.body);
       if (res.cookies.length) {
@@ -70,6 +70,7 @@ async function setup(t) {
   const { user } = await buyer('/register', account);
   const admin = await login('admin');
   const rider = await login('rider');
+  await rider('/online', { online: true });
   return {
     dir, dbPath, buyer, user, account, admin, rider, client, login,
     advance: ms => { time += ms; },

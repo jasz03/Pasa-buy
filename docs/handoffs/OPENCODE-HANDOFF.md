@@ -2,13 +2,25 @@
 
 **Last updated:** 22 December 2026
 **Branch:** `main` (no Git remote configured)
-**Latest code commit:** `feat(signal): keep drafts, repeat lost actions safely and use less data`
+**Latest code commit:** `feat(alerts): add phone alerts, online riders and unread chat`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: Stage 4 of the feature roadmap
+## Latest change: Stage 5 of the feature roadmap
 
-- Built R8, R9, R10 and R11. **Stage 5 and later are not approved.**
+- Built R18, C3, D1, D2 and C6. **Stage 6 and later are not approved.** The owner's four answers are in section 10 of [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md).
+- `announce()`, `offerJob()` and `warnAdmins()` in `server/app.js` decide who is told what. `server/alerts.js` saves the alert in the same transaction and sends the push after it. A failed push is logged and never stops an action.
+- A push message has no content, so Google, Apple, Mozilla or Microsoft see only that a phone was woken. `public/sw.js` then asks `POST /api/alerts` for the text. Only those four services are accepted as addresses.
+- No package was added: the VAPID signature uses `node:crypto`.
+- A phone's alerts and a rider's online time belong to the login session. Logout, suspension or a new password ends both.
+- An open app shows the newest `alert` from `/api/state` with a sound. Admins are told once per problem and step; a timer checks every minute.
+- "Rider is near" needs the rider's live location, so it is sent only while the rider's navigation is open.
+- Push needs HTTPS (or `localhost`), and on iPhone the installed app. The wake-up was tested with a simulated push in Chrome, not through a real push service or on a phone.
+- Migration 9 runs at the next server start. Riders must tap Go online after it.
+
+## Before that: Stage 4 of the feature roadmap
+
+- Built R8, R9, R10 and R11.
 - `src/net.js`: `api()` gives up after 12 seconds. `send()` is for actions: it repeats up to twice after a lost reply (60 seconds each with a photo), never after a refusal, and always with the same `Idempotency-Key`.
 - `once()` in `server/app.js` saves that number in `sent_actions` in the same transaction as the action, for 24 hours. A repeat returns `{ repeated: true }`. It covers request actions, chat and remittances. A new request is protected by its quote instead: one request per quote.
 - `GET /api/state` has an `ETag`. Unchanged state returns 304 with the time in `X-Server-Time`. A new field that changes on every call would defeat this.
@@ -34,7 +46,6 @@ Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describe
 - `settings.limits` holds the food limit and warning minutes. Settings saved with older quotes do not have it, so `validateSettings` does not require it.
 - `movedAt` is the time a booking entered its step; `shared/attention.js` uses it.
 - Migration 6 runs at the next server start. `remittances.paid` is cash paid to a rider; the balance is due − received + paid.
-- Warnings show only while the dashboard is open. Alerts to phones are Stage 5.
 
 ## Before that: Stage 1 of the feature roadmap
 
@@ -83,7 +94,7 @@ The owner asked for the whole journey to work, so milestones 2–5 and 7 were de
 
 - `npm test`: 74/74 pass. `npm run build`: pass.
 - `qa/requests.mjs`, `navigation.mjs`, `pins.mjs`, `ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs`, `system.mjs`, `incidents.mjs`, `people.mjs`, `signal.mjs`: all pass. `browser`, `accounts` and `customer` need `node qa/serve.mjs` on port 3100, or another port through `PORT` and `URL`. The checks are independent and can run in parallel, except run `accounts` after `browser`.
-- The live database was backed up to `backups/pasa-buy-2026-12-22T09-54-30-385Z.sqlite` before Stage 4, and the upgrade to migration 8 was rehearsed on a copy of it. The live database is upgraded at its next server start.
+- The live database was backed up to `backups/pasa-buy-2026-12-22T10-06-51-206Z.sqlite` before Stage 5, and the upgrade to migration 9 was rehearsed on a copy of it. The live database is upgraded at its next server start.
 
 ## Not built
 
@@ -103,5 +114,5 @@ Continue PASA-BUY in D:\PASA-BUY on branch main; do not rebuild it. Read docs/ha
 
 Read docs/FEATURE-ROADMAP.md and ask the owner which stage is approved. Earlier plan: if docs/DISTANCE-FEE-DECISIONS.md is filled in, build the distance fee. Otherwise finish Milestone 6 (customer verification). After purchase the customer can confirm the itemised purchase or report an issue with a reason; the rider and admin see it; admin can resolve it with a note. Do not decide refund or non-payment rules: ask the owner. Also add the Long Waiting Time charge to requests using the existing rule (over 30 minutes at the store, rider requests, admin confirms, once only).
 
-Rules: never edit migrations 1-8, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
+Rules: never edit migrations 1-9, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
 ```

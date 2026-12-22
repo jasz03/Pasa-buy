@@ -57,6 +57,7 @@ try {
 
   const admin = await staff('admin', 1300)
   const rider = await staff('rider', 390)
+  await rider.request.put(url + '/api/online', { data: { online: true } })
   const buyer = await open(390, 'register', {
     name: 'Ana Buyer',
     email: 'ana@example.test',
@@ -118,7 +119,10 @@ try {
 
   // The customer and admin see the rider.
   await buyer.goto(url)
-  await click(buyer, 'My requests')
+  await buyer
+    .getByRole('button', { name: /^My requests/ })
+    .filter({ visible: true })
+    .click()
   await buyer.getByText('Updated just now.').waitFor()
   assert.equal(await buyer.locator('path.leaflet-interactive').count(), 1)
   await buyer.getByRole('region', { name: 'Rider location' }).scrollIntoViewIfNeeded()

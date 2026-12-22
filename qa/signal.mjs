@@ -89,6 +89,7 @@ try {
   // A chat message without any reply stays in the box. Tapping again does not save it twice.
   const line = readFileSync(join(dir, 'accounts.txt'), 'utf8').match(/^(rider\S*) (\S+)/m)
   const rider = await open('login', { role: 'rider', email: line[1], password: line[2] })
+  await rider.request.put(url + '/api/online', { data: { online: true } })
   await rider.goto(url)
   const accept = await loseReplies(rider, 'requests/*/accept', 1)
   await click(rider, 'Accept request')
@@ -133,7 +134,10 @@ try {
   // A request that hangs is given up after 12 seconds and sent again.
   let asks = 0
   await buyer.route('**/api/requests/*/ask-cancel', (route) => (++asks > 1 ? route.continue() : null))
-  await click(buyer, 'My requests')
+  await buyer
+    .getByRole('button', { name: /^My requests/ })
+    .filter({ visible: true })
+    .click()
   await click(buyer, 'Ask to cancel')
   await buyer.getByLabel('Why do you want to cancel?').fill('Too slow')
   await click(buyer, 'Send to admin')

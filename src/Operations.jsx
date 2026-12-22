@@ -12,7 +12,7 @@ import {
   Users,
   Utensils,
 } from 'lucide-react'
-import { money, stamp } from './ui'
+import { api, money, stamp } from './ui'
 import { ZoneEditor } from './Map'
 import { closed, History, Queue } from './OpsOrders'
 import { Fees, Menu } from './OpsSettings'
@@ -21,6 +21,7 @@ import { asOrder, Requests } from './OpsRequests'
 import Remittance from './Remittance'
 import SystemStatus from './SystemStatus'
 import { Attention } from './Incidents'
+import { AlertSettings } from './Alerts'
 import './operations.css'
 
 const day = (time) => new Date(time + 8 * 3600000).toISOString().slice(0, 10)
@@ -150,7 +151,42 @@ function Revenue({ orders, now }) {
   )
 }
 
-function Rider({ orders, requests, user, now, refresh }) {
+function Duty({ until, refresh }) {
+  const [busy, setBusy] = useState(false)
+  const [error, fail] = useState('')
+  async function change(online) {
+    setBusy(true)
+    fail('')
+    try {
+      await api('online', { online }, 'PUT')
+      await refresh()
+    } catch (e) {
+      fail(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="panel stack" aria-label="Your status">
+      <h2>{until ? 'You are online' : 'You are offline'}</h2>
+      <p>
+        {until
+          ? 'Until ' + stamp(until) + ', or until you log out.'
+          : 'Go online to see new requests and get alerts for them.'}
+      </p>
+      <button className={until ? 'soft' : 'primary'} disabled={busy} onClick={() => change(!until)}>
+        {until ? 'Go offline' : 'Go online'}
+      </button>
+      {error && (
+        <p role="alert" className="warning">
+          {error}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Rider({ orders, requests, user, now, refresh, online }) {
   const active = orders.filter((o) => !closed(o) && o.status !== 'open')
   const history = orders.filter(closed)
   const available = orders.filter((o) => o.status === 'open')
@@ -162,7 +198,9 @@ function Rider({ orders, requests, user, now, refresh }) {
   const advanced = totals(all.filter((o) => o.status === 'purchased'))
   return (
     <>
-      <Requests requests={requests} user={user} refresh={refresh} />
+      <Duty until={online} refresh={refresh} />
+      <AlertSettings compact />
+      <Requests requests={requests} user={user} refresh={refresh} online={!!online} />
       <section className="stack">
         <h2>My money</h2>
         <Metrics
@@ -235,6 +273,7 @@ export default function Operations({ state, refresh }) {
           <div className="ops-content">
             <Attention state={state} open={() => setTab('Requests')} />
             <SystemStatus />
+            <AlertSettings compact />
             {tab === 'Requests' && (
               <Requests requests={requests} user={user} refresh={refresh} riders={state.riders} />
             )}
@@ -258,7 +297,14 @@ export default function Operations({ state, refresh }) {
         </>
       )}
       {user.role === 'rider' && (
-        <Rider orders={orders} requests={requests} user={user} now={now} refresh={refresh} />
+        <Rider
+          orders={orders}
+          requests={requests}
+          user={user}
+          now={now}
+          refresh={refresh}
+          online={state.online}
+        />
       )}
     </div>
   )

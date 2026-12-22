@@ -45,6 +45,7 @@ try {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const admin = await login('admin', 1340)
   const rider = await login('rider', 375)
+  await rider.request.put(url + 'api/online', { data: { online: true } })
   await Promise.all([
     shown(admin, 'Revenue'),
     rider.getByRole('heading', { name: /Shopping requests/ }).waitFor(),

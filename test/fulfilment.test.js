@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createPublicKey, verify } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
 import { buildApp } from '../server/app.js';
@@ -24,7 +25,10 @@ async function setup(t) {
   let time = Date.parse('2026-01-01T10:00:00+08:00');
   const routes = [];
   const maps = { route: async (from, to) => { routes.push(to); return { line: [from, to], distance: 1, time: 1 }; } };
-  let app = await buildApp({ dbPath, maps, now: () => ++time });
+  const pushed = [];
+  const push = { status: 201 };
+  const pushPost = async (url, options) => { pushed.push({ url, ...options }); return { status: push.status, ok: push.status < 300 }; };
+  let app = await buildApp({ dbPath, maps, pushPost, now: () => ++time });
   t.after(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
   const client = () => {
     let cookies = {};
@@ -49,6 +53,7 @@ async function setup(t) {
   await admin('/staff', { name: 'Second Rider', email: 'r2@test.test', password, phone: '09170000002' });
   const rider2 = client();
   await rider2('/login', { role: 'rider', email: 'r2@test.test', password });
+  for (const call of [rider, rider2]) await call('/online', { online: true }, 200, 'PUT');
   const customer = async name => {
     const call = client();
     await call('/register', { name, email: name + '@test.test', password, phone: delivery.phone });
@@ -60,7 +65,7 @@ async function setup(t) {
   };
   const act = (call, r, action, body = {}, status = 200) => call('/requests/' + r.id + '/' + action, body, status);
   return {
-    admin, rider, rider2, buyer: await customer('sam'), customer, send, act, dbPath, routes, client, password,
+    admin, rider, rider2, buyer: await customer('sam'), customer, send, act, dbPath, routes, client, password, pushed, push,
     inject: options => app.inject(options), sessionOf: call => call.cookies(),
     advance: ms => { time += ms; },
     restart: async () => { await app.close(); app = await buildApp({ dbPath, now: () => ++time }); },
@@ -455,7 +460,7 @@ test('the admin is warned about unclaimed, refused, stuck, failed and cancelling
   assert.deepEqual(warn(open, 9.9), []);
   assert.deepEqual(warn(open, 10), ['No rider for 10 min.']);
   assert.deepEqual(warn({ ...open, rejections: [{ id: 'a' }] }, 1), []);
-  assert.deepEqual(warn({ ...open, rejections: [{ id: 'a' }, { id: 'b' }] }, 1), ['Every rider passed on this request.']);
+  assert.deepEqual(warn({ ...open, rejections: [{ id: 'a' }, { id: 'b' }] }, 1), ['Every online rider passed on this request.']);
   assert.deepEqual(warn({ status: 'confirmed', createdAt: 0, movedAt: 5 * 60000 }, 34), []);
   assert.deepEqual(warn({ status: 'confirmed', createdAt: 0, movedAt: 5 * 60000 }, 35), ['No progress for 30 min.']);
   assert.deepEqual(warn({ status: 'purchased', createdAt: 0, purchase: { at: 0 } }, 40), ['No progress for 40 min.']);
@@ -699,4 +704,149 @@ test('an unchanged state is not sent again, and large replies are compressed', a
   const changed = await get({ ...tag, 'accept-encoding': 'gzip, br' });
   assert.deepEqual([changed.statusCode, changed.headers['content-encoding']], [200, 'gzip']);
   assert.equal(JSON.parse(gunzipSync(changed.rawPayload)).requests.length, 1);
+});
+
+const alertsOf = async call => (await call('/alerts', {})).alerts.at(-1)?.text;
+
+test('only online riders see, get alerts for and accept new requests', async t => {
+  const { admin, rider, rider2, buyer, client, password, send, act, advance } = await setup(t);
+  await rider2('/online', { online: false }, 200, 'PUT');
+  await buyer('/online', { online: true }, 403, 'PUT');
+  const r = await send(buyer);
+  assert.deepEqual((await rider2('/state')).requests, []);
+  await act(rider2, r, 'accept', {}, 409);
+  assert.equal(await alertsOf(rider2), undefined);
+  const job = await alertsOf(rider);
+  assert.equal(job, 'New request in Trento: Minute Burger. Delivery fee ₱45.');
+  for (const secret of [delivery.phone, delivery.address, delivery.notes, 'sam']) assert.ok(!job.includes(secret));
+  assert.equal((await buyer('/state')).availability, 'free');
+  await act(rider, r, 'accept');
+  assert.equal((await client()('/state')).availability, 'busy');
+
+  // Offline after 12 hours, but the booking in progress continues.
+  advance(12 * hour);
+  assert.equal((await rider('/state')).online, null);
+  assert.equal((await buyer('/state')).availability, 'none');
+  await act(rider, r, 'propose', list);
+  // Logging out goes offline and does not come back online by itself.
+  await rider2('/online', { online: true }, 200, 'PUT');
+  await rider2('/logout', {});
+  await rider2('/login', { role: 'rider', email: 'r2@test.test', password });
+  assert.equal((await rider2('/state')).online, null);
+  assert.ok((await admin('/state')).riders.every(x => !x.online));
+});
+
+test('people on a booking are told about each step, and nobody else', async t => {
+  const box = await setup(t);
+  const { admin, rider, rider2, buyer, send, act } = box;
+  const r = await send(buyer);
+  await act(rider, r, 'accept');
+  assert.match(await alertsOf(buyer), /accepted your request/);
+  const { proposal } = await act(rider, r, 'propose', list);
+  assert.match(await alertsOf(buyer), /review it/);
+  await act(buyer, r, 'approve', { proposalId: proposal.id });
+  assert.match(await alertsOf(rider), /agreed to the list/);
+  await act(buyer, r, 'ask-cancel', { reason: 'Too slow' });
+  assert.match(await alertsOf(rider), /Do not buy yet/);
+  assert.match(await alertsOf(admin), /Customer asked to cancel: Too slow/);
+  await act(admin, r, 'decline-cancel', { reason: 'Already at the store' });
+  await act(rider, r, 'purchase', { prices: [9000, 6000], receipt: 'OR-1', photo });
+  assert.match(await alertsOf(buyer), /prepare ₱285 in cash/);
+
+  // Near: once, only after the purchase and within 500 metres.
+  const at = lat => rider('/requests/' + r.id + '/location', { lat, lng: delivery.pin.lng, accuracy: 5 });
+  await at(delivery.pin.lat + 0.006);
+  assert.match(await alertsOf(buyer), /is bought/);
+  await at(delivery.pin.lat + 0.004);
+  assert.match(await alertsOf(buyer), /is near/);
+  await rider('/requests/' + r.id + '/messages', { body: 'Secret gate code 1234' });
+  const chat = await alertsOf(buyer);
+  assert.match(chat, /^New message from Pilot Rider/);
+  assert.ok(!chat.includes('1234'));
+  await at(delivery.pin.lat);
+  assert.equal(await alertsOf(buyer), chat);
+  assert.match(await alertsOf(rider2), /^New request/);
+  // A refused action alerts nobody.
+  await act(rider, r, 'deliver', { cash: 1 }, 400);
+  assert.equal(await alertsOf(buyer), chat);
+});
+
+test('alerts wake only signed-in phones, with an empty message and a valid signature', async t => {
+  const { rider, buyer, send, act, pushed, push, client, password, inject } = await setup(t);
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/phone-1', other = 'https://web.push.apple.com/phone-2';
+  for (const bad of ['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://fcm.googleapis.com.evil.test/x',
+    'https://fcm.googleapis.com:8443/x', 'https://user@evil.test/fcm.googleapis.com', 'nonsense']) await rider('/push', { endpoint: bad }, 400);
+  await client()('/push', { endpoint }, 401);
+  await rider('/push', { endpoint });
+  const later = client();
+  await later('/login', { role: 'rider', email: 'rider@pasabuy.local', password }, 401);
+  const settle = () => new Promise(done => setTimeout(done, 20));
+  const r = await send(buyer);
+  await settle();
+  assert.equal(pushed.length, 1);
+  const [{ url, body, headers }] = pushed;
+  assert.deepEqual([url, body], [endpoint, undefined]);
+  const [, token, key] = headers.Authorization.match(/^vapid t=(\S+), k=(\S+)$/);
+  assert.equal(key, (await rider('/push')).key);
+  const [head, claims, signature] = token.split('.');
+  const raw = Buffer.from(key, 'base64url');
+  const publicKey = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256',
+    x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') } });
+  assert.ok(verify('sha256', Buffer.from(head + '.' + claims), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')));
+  assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).aud, 'https://fcm.googleapis.com');
+  assert.ok(!JSON.stringify(await rider('/state')).includes('"d"'));
+
+  // Each phone reads an alert once. Another person's phone address gives nothing extra.
+  assert.equal((await rider('/alerts', { endpoint })).alerts.length, 1);
+  assert.equal((await rider('/alerts', { endpoint })).alerts.length, 0);
+  assert.deepEqual((await buyer('/alerts', { endpoint })).alerts, []);
+  // A phone that is gone is forgotten.
+  await buyer('/push', { endpoint: other });
+  push.status = 410;
+  await act(rider, r, 'accept');
+  await settle();
+  await rider('/requests/' + r.id + '/messages', { body: 'Hi' });
+  await settle();
+  assert.equal(pushed.filter(x => x.url === other).length, 1);
+  // Logging out stops the alerts of that phone.
+  await buyer('/push', { endpoint: other });
+  await buyer('/logout', {});
+  await rider('/requests/' + r.id + '/messages', { body: 'Hello' });
+  await settle();
+  assert.equal(pushed.filter(x => x.url === other).length, 1);
+});
+
+test('unread messages are counted until read, and never from an earlier rider', async t => {
+  const { admin, rider, rider2, buyer, send, act } = await setup(t);
+  const second = (await admin('/state')).riders.find(x => x.name === 'Second Rider');
+  const r = await send(buyer), path = '/requests/' + r.id;
+  const unread = async call => (await call('/state')).requests.find(x => x.id === r.id).unread;
+  await act(rider, r, 'accept');
+  await rider(path + '/messages', { body: 'One' });
+  await rider(path + '/messages', { body: 'Two' });
+  assert.deepEqual([await unread(buyer), await unread(rider)], [2, 0]);
+  const { messages } = await buyer(path + '/messages');
+  await buyer(path + '/read', { lastId: messages[0].id });
+  assert.equal(await unread(buyer), 1);
+  await buyer(path + '/read', { lastId: messages[1].id });
+  await buyer(path + '/read', { lastId: messages[0].id });
+  assert.equal(await unread(buyer), 0);
+  await rider2(path + '/read', { lastId: 1 }, 403);
+  await buyer(path + '/messages', { body: 'For the first rider' });
+  await act(admin, r, 'reassign', { riderId: second.id, reason: 'Flat tire' });
+  assert.equal(await unread(rider2), 0);
+  await buyer(path + '/messages', { body: 'Hello' });
+  assert.equal(await unread(rider2), 1);
+});
+
+test('the admin is told at once when no rider is online, and once per problem', async t => {
+  const { admin, rider, rider2, buyer, send, act } = await setup(t);
+  for (const call of [rider, rider2]) await call('/online', { online: false }, 200, 'PUT');
+  const r = await send(buyer);
+  assert.match(await alertsOf(admin), /No rider is online/);
+  const { alert } = await admin('/state');
+  await rider('/online', { online: true }, 200, 'PUT');
+  await act(rider, r, 'accept');
+  await rider('/online', { online: false }, 200, 'PUT');
+  assert.equal((await admin('/state')).alert.id, alert.id);
 });

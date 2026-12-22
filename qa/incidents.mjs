@@ -50,6 +50,7 @@ try {
   }
   const admin = await staff('admin', 1300)
   const rider = await staff('rider', 390)
+  await rider.request.put(url + '/api/online', { data: { online: true } })
   const second = { role: 'rider', email: 'r2@example.test', password: randomUUID() }
   await post(admin, 'staff', {
     name: 'Second Rider',
@@ -58,6 +59,7 @@ try {
     phone: '09170000002',
   })
   const rider2 = await open(390, 'login', second)
+  await rider2.request.put(url + '/api/online', { data: { online: true } })
   const buyer = await open(390, 'register', {
     name: 'Ana Buyer',
     email: 'ana@example.test',
@@ -76,7 +78,10 @@ try {
   }
   const review = async () => {
     await buyer.reload()
-    await click(buyer, 'My requests')
+    await buyer
+      .getByRole('button', { name: /^My requests/ })
+      .filter({ visible: true })
+      .click()
   }
 
   // Nobody accepts: the customer and the admin are both told.

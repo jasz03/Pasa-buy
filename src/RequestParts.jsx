@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { api, money, stamp } from './ui'
 import { forget, poll, send } from './net'
 
@@ -115,6 +115,28 @@ export function Receipt({ request: r }) {
   )
 }
 
+// One tap sends these.
+const quickReplies = {
+  rider: ['I am at the store.', 'I am on my way.', 'I am outside.', 'Please check the list.'],
+  customer: ['Okay.', 'Please wait a moment.', 'Please call me.', 'I am coming out.'],
+}
+
+const finished = (r) => ['completed', 'cancelled', 'failed'].includes(r.status)
+
+// Brings the chat of this booking on screen. A finished booking has its chat folded, with the mark on that line.
+export function UnreadMessages({ request: r }) {
+  if (!r.unread || finished(r)) return null
+  return (
+    <button
+      type="button"
+      className="soft unreadLink"
+      onClick={() => document.getElementById('chat-' + r.id)?.scrollIntoView({ block: 'center' })}
+    >
+      New messages: {r.unread}
+    </button>
+  )
+}
+
 export function Chat({ request: r, user }) {
   const [messages, setMessages] = useState([]),
     [body, setBody] = useState(''),
@@ -125,19 +147,34 @@ export function Chat({ request: r, user }) {
     api(path)
       .then((x) => setMessages(x.messages))
       .catch((e) => fail(e.message))
-  const closed = ['completed', 'cancelled', 'failed'].includes(r.status)
+  const closed = finished(r)
   useEffect(() => {
     if (!closed) return poll(load, 5000)
     load()
   }, [r.id, closed])
-  async function submit(e) {
-    e.preventDefault()
-    if (busy || !body.trim()) return
+  const log = useRef(null)
+  const newest = messages.at(-1)?.id
+  // Read only when the messages are really on screen, not when the page merely loaded them.
+  useEffect(() => {
+    if (!r.unread || !newest) return
+    const watcher = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || document.hidden) return
+      watcher.disconnect()
+      api('requests/' + r.id + '/read', { lastId: newest }).then(
+        () => dispatchEvent(new Event('refresh')),
+        () => {}
+      )
+    })
+    watcher.observe(log.current)
+    return () => watcher.disconnect()
+  }, [r.id, r.unread, newest])
+  async function say(text) {
+    if (busy || !text.trim()) return
     setBusy(true)
     fail('')
     try {
-      await send(path, { body })
-      setBody('')
+      await send(path, { body: text })
+      if (text === body) setBody('')
       await load()
     } catch (e) {
       fail(e.message)
@@ -146,9 +183,9 @@ export function Chat({ request: r, user }) {
     }
   }
   return (
-    <section className="chat stack" aria-label={'Chat for ' + r.reference}>
+    <section className="chat stack" id={'chat-' + r.id} aria-label={'Chat for ' + r.reference}>
       <h3>Private chat</h3>
-      <div className="chatLog" role="log">
+      <div className="chatLog" role="log" ref={log}>
         {!messages.length && <small>No messages yet.</small>}
         {messages.map((m) => (
           <p key={m.id} data-mine={m.role === user.role}>
@@ -160,8 +197,23 @@ export function Chat({ request: r, user }) {
         ))}
       </div>
       {r.chatClosed && <small>This chat is closed.</small>}
+      {!closed && quickReplies[user.role] && (
+        <div className="quickReplies">
+          {quickReplies[user.role].map((text) => (
+            <button key={text} type="button" className="soft" disabled={busy} onClick={() => say(text)}>
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
       {r.status !== 'cancelled' && !r.chatClosed && (
-        <form className="row" onSubmit={submit}>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault()
+            say(body)
+          }}
+        >
           <input
             aria-label="Message"
             maxLength={1000}

@@ -53,6 +53,7 @@ try {
 
   const admin = await staff('admin', 1300)
   const rider = await staff('rider', 390)
+  await rider.request.put(url + '/api/online', { data: { online: true } })
   const buyer = await open(390, 'register', {
     name: 'Ana Buyer',
     email: 'ana@example.test',
@@ -76,7 +77,10 @@ try {
   })
   const review = async () => {
     await buyer.reload()
-    await click(buyer, 'My requests')
+    await buyer
+      .getByRole('button', { name: /^My requests/ })
+      .filter({ visible: true })
+      .click()
   }
 
   await rider.reload()

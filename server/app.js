@@ -16,6 +16,9 @@ import { parseRequestText, requestLimits } from '../shared/requests.js';
 import { createMaps } from './geoapify.js';
 import { createBackups } from './backup.js';
 import { createErrorLog } from './errors.js';
+import { checkEndpoint, createAlerts } from './alerts.js';
+import { attention, stepSince } from '../shared/attention.js';
+import { progress } from '../shared/route.js';
 import boundaries from './areas.json' with { type: 'json' };
 
 const local = file => fileURLToPath(new URL('../' + file, import.meta.url));
@@ -83,6 +86,11 @@ const failuresToBlock = 2;
 const resetTime = 30 * 60000;
 // How long a repeated action is recognised.
 const repeatTime = 86400000;
+// A rider who forgets to go offline is switched off after this time.
+const onlineTime = 12 * 3600000;
+// Metres from the delivery pin at which the customer is told the rider is near.
+const nearDistance = 500;
+const pesos = amount => '₱' + (amount / 100).toLocaleString('en-PH');
 // No letters or digits that look or sound alike, because the admin reads the code out on the phone.
 const codeLetters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const cleanCode = code => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -140,11 +148,14 @@ function catalogItems(items, catalog) {
 }
 
 export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now, trustProxy = false, maps,
-  errorLog = createErrorLog(join(dirname(dbPath), 'errors.log'), { now }), backup } = {}) {
+  errorLog = createErrorLog(join(dirname(dbPath), 'errors.log'), { now }), backup, pushPost } = {}) {
   const db = await openDatabase(dbPath);
   const app = Fastify({ trustProxy });
   const backups = backup && createBackups({ db, now, ...backup, onError: error => errorLog.write(error, { route: 'backup' }) });
+  const alerts = createAlerts({ db, now, post: pushPost, onError: error => errorLog.write(error, { route: 'alerts' }) });
   app.addHook('onClose', async () => {
+    clearInterval(watch);
+    alerts.close();
     backups?.stop();
     db.close();
   });
@@ -407,8 +418,89 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       .run(request.id, input.quoteId, JSON.stringify(request));
     check(result.changes, 'Finish or cancel your current request first.', 409);
     record(user, 'request.create', request);
+    offerJob(request);
+    warnAdmins(request);
     return request;
   }));
+  const onlineUntil = id => {
+    const row = db.prepare(`SELECT since FROM rider_online JOIN sessions ON token=session
+      WHERE rider_online.userId=? AND expires>? AND since>?`).get(id, now(), now() - onlineTime);
+    return row ? row.since + onlineTime : null;
+  };
+  app.put('/api/online', auth('rider'), async ({ user, body, cookies }) => {
+    const { online } = z.object({ online: z.boolean() }).parse(body);
+    db.prepare('DELETE FROM rider_online WHERE userId=?').run(user.id);
+    if (online) db.prepare('INSERT INTO rider_online VALUES (?, ?, ?)').run(user.id, cookies.session, now());
+    return { online: onlineUntil(user.id) };
+  });
+  app.get('/api/push', auth(), async () => ({ key: alerts.publicKey }));
+  const endpointInput = z.object({ endpoint: string(2000) });
+  app.post('/api/push', auth(), async req => {
+    const endpoint = checkEndpoint(endpointInput.parse(req.body).endpoint);
+    transaction(db, () => alerts.subscribe(req.user.id, req.cookies.session, endpoint, req.protocol + '://' + req.host));
+    return { on: true };
+  });
+  app.post('/api/push/off', auth(), async ({ user, body }) => {
+    alerts.unsubscribe(user.id, endpointInput.parse(body).endpoint);
+    return { on: false };
+  });
+  app.post('/api/alerts', auth(), async ({ user, body }) =>
+    ({ alerts: alerts.unseen(user.id, endpointInput.partial().parse(body).endpoint) }));
+
+  const activeRiders = () => accounts('rider').filter(r => !r.blockedAt)
+    .map(({ id, name }) => ({ id, name, free: isFree(id), online: !!onlineUntil(id) }));
+  // Area, store and fee only. Riders never get customer details before accepting.
+  function offerJob(r) {
+    for (const rider of activeRiders()) {
+      if (!rider.online || !rider.free || r.rejections?.some(x => x.id === rider.id)) continue;
+      alerts.add(rider.id, 'job:' + r.id, 'New request in ' + r.area + (r.store ? ': ' + r.store.name : '') +
+        '. Delivery fee ' + pesos(r.fee) + '.');
+    }
+  }
+  function warnAdmins(r, riders = activeRiders()) {
+    for (const reason of attention(r, { limits: config('settings').limits, riders, now: now() })) {
+      // Once for each problem and step: the minutes in the text keep changing.
+      const once = [r.id, stepSince(r), reason.replace(/\d+/g, '')].join(':');
+      for (const { id } of accounts('admin')) alerts.add(id, 'admin:' + r.id, r.reference + ': ' + reason, once);
+    }
+  }
+  const watch = setInterval(() => {
+    try {
+      const riders = activeRiders();
+      transaction(db, () => {
+        for (const row of db.prepare("SELECT snapshot FROM requests WHERE status NOT IN ('completed', 'cancelled')").all()) {
+          warnAdmins(JSON.parse(row.snapshot), riders);
+        }
+      });
+    } catch (error) { errorLog.write(error, { route: 'alerts' }); }
+  }, 60000).unref();
+  // Tells the other people on a booking what just happened.
+  function announce(action, r, user, previousRider) {
+    const tell = (id, text) => id && id !== user.id && alerts.add(id, 'booking:' + r.id, text);
+    const customer = text => tell(r.customerId, text);
+    const rider = text => tell(r.riderId, r.reference + ': ' + text);
+    const searching = 'Your rider could not continue. We are finding another rider.';
+    switch (action) {
+      case 'accept': customer(r.riderName + ' accepted your request.'); break;
+      case 'release': customer(searching); offerJob(r); break;
+      case 'reassign':
+        tell(previousRider, r.reference + ': an admin moved this booking to another rider.');
+        rider('an admin gave you this booking.');
+        customer(r.riderId ? r.riderName + ' is your new rider.' : searching);
+        if (!r.riderId) offerJob(r);
+        break;
+      case 'propose': customer('Your rider checked the list. Please review it so the rider can buy.'); break;
+      case 'approve': rider('the customer agreed to the list. You can buy now.'); break;
+      case 'return': rider('the customer asked for changes to the list.'); break;
+      case 'purchase': customer('Your order is bought. Please prepare ' + pesos(r.total) + ' in cash.'); break;
+      case 'fail': customer('Your delivery could not be finished.'); rider('an admin closed this delivery as failed.'); break;
+      case 'settle': rider('the admin has the food. ' + pesos(r.food) + ' is repaid to you.'); break;
+      case 'ask-cancel': rider('the customer asked to cancel. Do not buy yet.'); break;
+      case 'decline-cancel': customer('Your booking was not cancelled. Open the app to see why.'); rider('not cancelled. You can continue.'); break;
+      case 'cancel': customer('Your booking was cancelled.'); rider('this booking was cancelled. Do not buy.'); break;
+    }
+    warnAdmins(r);
+  }
   const trackable = ['claimed', 'approval', 'confirmed', 'purchased'];
   // One active trip per rider across shopping requests and legacy orders.
   const isFree = id => !db.prepare(`
@@ -431,7 +523,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     const request = transitionRequest(before, params.action, body, user,
       { quoted: JSON.parse(row.quoted), settings: JSON.parse(row.settings), rider }, now());
     if (rider) check(isFree(rider.id), rider.name + ' has another active delivery.', 409);
-    if (params.action === 'accept') checkFree(user);
+    if (params.action === 'accept') {
+      check(onlineUntil(user.id), 'Go online first to accept requests.', 409);
+      checkFree(user);
+    }
     if (params.action === 'purchase') {
       db.prepare('INSERT INTO request_receipts VALUES (?, ?)').run(request.id, receiptPhoto.parse(body.photo));
     }
@@ -442,6 +537,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     }
     db.prepare('UPDATE requests SET snapshot=? WHERE id=?').run(JSON.stringify(request), request.id);
     record(user, 'request.' + params.action, request);
+    announce(params.action, request, user, riderId);
     if (params.action === 'fail') {
       // "Other" is not the customer's fault, for example an accident on the way.
       const { failures } = db.prepare(`SELECT count(*) AS failures FROM requests WHERE customerId=? AND status='failed'
@@ -472,7 +568,12 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   }
   app.post('/api/requests/:id/location', perUser(60), async ({ user, params, body }) => {
     const position = pin.extend({ accuracy: z.number().min(0).max(1e6) }).parse(body);
-    riderPositions.set(riderTrip(user, params.id).id, { ...position, at: now() });
+    const request = riderTrip(user, params.id);
+    riderPositions.set(request.id, { ...position, at: now() });
+    if (request.status === 'purchased' && progress([request.pin, request.pin], position).off <= nearDistance) {
+      alerts.add(request.customerId, 'booking:' + request.id, 'Your rider is near. Please prepare ' + pesos(request.total) + ' in cash.',
+        'near:' + request.id + ':' + user.id);
+    }
     return { saved: true };
   });
   // Only the booking's customer and admins may follow the rider.
@@ -508,8 +609,24 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       check(!detailsOver(request, now()), 'Chat closes 24 hours after a booking ends.', 409);
       db.prepare('INSERT INTO request_messages(requestId, senderId, at, body) VALUES (?, ?, ?, ?)')
         .run(params.id, user.id, now(), message);
+      const from = user.role === 'customer' ? 'the customer' : user.name;
+      for (const id of [request.customerId, request.riderId]) {
+        if (id !== user.id) alerts.add(id, 'chat:' + request.id, 'New message from ' + from + '. ' + request.reference);
+      }
       return { sent: true };
     }));
+  app.post('/api/requests/:id/read', auth(), async ({ user, params, body }) => {
+    const { lastId } = z.object({ lastId: z.int().min(1) }).parse(body);
+    participant(user, params.id);
+    db.prepare(`INSERT INTO chat_reads VALUES (?, ?, ?)
+      ON CONFLICT DO UPDATE SET lastId=max(lastId, excluded.lastId)`).run(params.id, user.id, lastId);
+    return { read: true };
+  });
+  function unreadMessages(user, r) {
+    return db.prepare(`SELECT count(*) AS n FROM request_messages WHERE requestId=:id AND senderId<>:user AND at>=:since
+      AND id>coalesce((SELECT lastId FROM chat_reads WHERE requestId=:id AND userId=:user), 0)`)
+      .get({ id: r.id, user: user.id, since: user.role === 'rider' ? r.claimedAt : 0 }).n;
+  }
   const sendPhoto = (reply, row) => {
     check(row, 'No photo yet.', 404);
     return reply.type('image/jpeg').send(Buffer.from(row.image));
@@ -586,14 +703,16 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     if (!user) return [];
     const where = user.role === 'admin' ? '' : user.role === 'rider'
       ? "WHERE status='open' OR riderId=?" : 'WHERE customerId=?';
+    const online = user.role === 'rider' && onlineUntil(user.id);
     const phones = new Map(user.role === 'rider' ? [] :
       db.prepare("SELECT id, phone FROM users WHERE role='rider'").all().map(r => [r.id, r.phone]));
     return db.prepare('SELECT snapshot FROM requests ' + where + ' ORDER BY rowid DESC')
       .all(...(where ? [user.id] : []))
       .map(row => JSON.parse(row.snapshot))
-      .filter(r => !(user.role === 'rider' && r.status === 'open' && r.rejections?.some(x => x.id === user.id)))
+      .filter(r => !(user.role === 'rider' && r.status === 'open' && (!online || r.rejections?.some(x => x.id === user.id))))
       .map(r => {
         const view = viewRequest(r, user, now());
+        if (user.role !== 'admin' && r.riderId && !view.chatClosed) view.unread = unreadMessages(user, r);
         // The customer may call the rider from acceptance until the chat closes.
         const phone = (user.role === 'admin' || !view.chatClosed) && phones.get(r.riderId);
         return phone ? { ...view, riderPhone: phone } : view;
@@ -608,12 +727,19 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     if (headers['if-none-match']?.replace(/^W\//, '') === tag) return reply.code(304).send();
     return { ...state, serverTime };
   });
+  const availability = () => {
+    const online = activeRiders().filter(r => r.online);
+    return !online.length ? 'none' : online.some(r => r.free) ? 'free' : 'busy';
+  };
   const readState = user => ({
     user, menu: config('menu'), settings: config('settings'), orders: visibleOrders(user),
     requests: visibleRequests(user),
     ...(user?.role === 'admin' && {
-      riders: accounts('rider').filter(r => !r.blockedAt).map(({ id, name }) => ({ id, name, free: isFree(id) })),
+      riders: activeRiders(),
     }),
+    ...(user?.role === 'rider' && { online: onlineUntil(user.id) }),
+    ...((!user || user.role === 'customer') && { availability: availability() }),
+    alert: user && alerts.latest(user.id),
   });
   app.get('/api/revenue', admin, async () => {
     const totals = { food: 0, fee: 0, total: 0, platform: 0, riderPay: 0 };

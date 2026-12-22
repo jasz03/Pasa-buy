@@ -11,9 +11,10 @@ import {
   House,
   ShieldCheck,
 } from 'lucide-react'
-import { Modal, WeakSignal, api } from './ui'
+import { Modal, Unread, WeakSignal, api } from './ui'
 import { loadState, poll, readDraft, saveDraft } from './net'
 import Storefront, { isActive } from './Storefront'
+import { AlertCenter, AlertSettings, InstallApp } from './Alerts'
 import './style.css'
 
 const Operations = lazy(() => import('./Operations'))
@@ -190,6 +191,7 @@ function App() {
   const user = state?.user,
     shop = !user || user.role === 'customer'
   // A shopper with nothing in progress needs fewer updates.
+  const unread = state?.requests.reduce((sum, r) => sum + (r.unread ?? 0), 0)
   const idle = state && shop && !state.requests.some(isActive)
   useEffect(() => poll(refresh, idle ? 30000 : 7000, 60000), [idle])
   async function logout(path = 'logout') {
@@ -207,6 +209,7 @@ function App() {
   return (
     <>
       <WeakSignal />
+      <AlertCenter user={user} alert={state?.alert} refresh={refresh} />
       <header className="top" data-shop={shop}>
         <div className="wrap row">
           <a className="brand" href="/">
@@ -232,6 +235,7 @@ function App() {
               >
                 <ClipboardList size={19} />
                 <span>My requests</span>
+                <Unread count={unread} />
               </button>
             )}
             {user ? (
@@ -278,6 +282,7 @@ function App() {
             onClick={() => (user ? open('requests') : setAuth(true))}
           >
             <ClipboardList size={21} /> My requests
+            <Unread count={unread} />
           </button>
           <button
             aria-current={sheet === 'account' ? 'page' : undefined}
@@ -295,6 +300,8 @@ function App() {
               <p>{user.email}</p>
               {user.phone && <p>{user.phone}</p>}
             </div>
+            <AlertSettings />
+            <InstallApp />
             <button className="soft" onClick={() => logout()}>
               <LogOut size={17} /> Log out
             </button>

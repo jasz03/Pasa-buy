@@ -984,3 +984,52 @@ body:has(dialog[open], .mapBox.expanded) {
   font-weight: 600;
   box-shadow: 0 4px 16px #1d1d2040;
 }
+
+.alertToast {
+  position: fixed;
+  z-index: 1190;
+  inset: 12px auto auto 50%;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(420px, calc(100vw - 24px));
+  margin: 0;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 8px 28px #1d1d2040;
+}
+.alertToast span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.alertToast svg {
+  flex-shrink: 0;
+  color: var(--red);
+}
+.unread {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--warn-tint);
+  color: var(--warn);
+  font-size: 13px;
+  text-align: center;
+}
+.quickReplies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bottomNav button {
+  position: relative;
+}
+.bottomNav .unread {
+  position: absolute;
+  top: 4px;
+  left: calc(50% + 8px);
+}

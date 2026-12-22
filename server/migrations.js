@@ -163,6 +163,31 @@ export const migrations = [
       );
     `,
   },
+  {
+    id: 9,
+    name: 'alerts, riders online and read chat messages',
+    // Logging out ends the session, and with it the alerts of that phone and the rider's online time.
+    sql: `
+      CREATE TABLE rider_online(
+        userId TEXT PRIMARY KEY REFERENCES users(id),
+        session TEXT NOT NULL REFERENCES sessions(token) ON DELETE CASCADE, since INTEGER NOT NULL
+      );
+      CREATE TABLE alerts(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, userId TEXT NOT NULL REFERENCES users(id), at INTEGER NOT NULL,
+        topic TEXT NOT NULL, text TEXT NOT NULL, once TEXT, UNIQUE(userId, once)
+      );
+      CREATE INDEX alerts_user ON alerts(userId, id);
+      CREATE TABLE push_subscriptions(
+        endpoint TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id),
+        session TEXT NOT NULL REFERENCES sessions(token) ON DELETE CASCADE, origin TEXT NOT NULL,
+        seen INTEGER NOT NULL, pushed INTEGER NOT NULL
+      );
+      CREATE TABLE chat_reads(
+        requestId TEXT NOT NULL REFERENCES requests(id), userId TEXT NOT NULL REFERENCES users(id),
+        lastId INTEGER NOT NULL, PRIMARY KEY(requestId, userId)
+      );
+    `,
+  },
 ];
 
 function fingerprint(migration) {

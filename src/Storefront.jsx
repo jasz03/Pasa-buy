@@ -1,14 +1,30 @@
 import React, { useEffect, useState } from 'react'
 import { Bike, ChevronRight, MapPin, Phone, Plus, ShieldCheck, Store, Trash2 } from 'lucide-react'
-import { api, Modal, money, stamp } from './ui'
+import { api, Modal, money, stamp, Unread } from './ui'
 import Location, { MapView } from './Map'
 import { RiderLocation, trackable } from './Tracking'
-import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt, statusText } from './RequestParts'
+import {
+  Chat,
+  FeeLines,
+  ItemsList,
+  LazyDetails,
+  PricedList,
+  Receipt,
+  statusText,
+  UnreadMessages,
+} from './RequestParts'
+import { AlertSettings } from './Alerts'
 import { blankItem, mergeItems, parseRequestText } from '../shared/requests'
 import { minutesInStep } from '../shared/attention'
 import { notSent, poll, readDraft, saveDraft, send } from './net'
 
 export const isActive = (r) => !['completed', 'cancelled', 'failed'].includes(r.status)
+
+const availabilityText = {
+  free: 'A rider is available now.',
+  busy: 'All riders are on a trip, so this may take longer.',
+  none: 'No rider is online now, so this may take longer. You can still send your request.',
+}
 
 // The four stages after sending, as shown while tracking a request.
 function Steps({ status }) {
@@ -163,6 +179,7 @@ function RequestDetails({ request: r, user, act, busy, now, limits }) {
           </b>
           <small>{r.riderName ? 'Rider: ' + r.riderName : r.area + ' · ' + r.band + ' rate'}</small>
         </div>
+        <UnreadMessages request={r} />
         {r.riderPhone && (
           <a className="callLink" href={'tel:' + r.riderPhone}>
             <Phone size={17} /> Call {r.riderName} · {r.riderPhone}
@@ -234,7 +251,13 @@ function RequestDetails({ request: r, user, act, busy, now, limits }) {
           (isActive(r) ? (
             <Chat request={r} user={user} />
           ) : (
-            <LazyDetails summary="Private chat">
+            <LazyDetails
+              summary={
+                <>
+                  Private chat <Unread count={r.unread} />
+                </>
+              }
+            >
               <Chat request={r} user={user} />
             </LazyDetails>
           ))}
@@ -699,6 +722,11 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                   {error}
                 </p>
               )}
+              {!live && (
+                <p className={state.availability === 'none' ? 'warning' : ''}>
+                  {availabilityText[state.availability]}
+                </p>
+              )}
               {user?.blocked && (
                 <p className="warning">
                   Your account cannot send new requests. Please contact PASA-BUY.
@@ -775,6 +803,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                 {reqError}
               </p>
             )}
+            {live && <AlertSettings compact />}
             {requests.length === 0 ? (
               <p>You haven’t sent a shopping request yet.</p>
             ) : (

@@ -196,7 +196,7 @@ export function Reassign({ request: r, riders, act, busy }) {
             </option>
             {others.map((x) => (
               <option key={x.id} value={x.id} disabled={!x.free}>
-                {x.name + (x.free ? '' : ' (busy)')}
+                {x.name + (x.free ? (x.online ? '' : ' (offline)') : ' (busy)')}
               </option>
             ))}
           </select>

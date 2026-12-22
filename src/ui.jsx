@@ -17,6 +17,14 @@ export const stamp = (t) =>
   })
 export { api } from './net'
 
+export function Unread({ count }) {
+  return count ? (
+    <b className="unread" role="img" aria-label={'Unread messages: ' + count}>
+      {count}
+    </b>
+  ) : null
+}
+
 export function WeakSignal() {
   return useSyncExternalStore(onRetrying, isRetrying) ? (
     <p className="weakSignal" role="status">
