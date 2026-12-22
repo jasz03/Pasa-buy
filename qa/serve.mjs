@@ -8,4 +8,4 @@ const app = await buildApp({
   dbPath: path.join(directory, 'pilot.sqlite'),
   trustProxy: process.env.TRUST_PROXY || false,
 })
-console.log(await app.listen({ host: '127.0.0.1', port: 3100 }))
+console.log(await app.listen({ host: '127.0.0.1', port: Number(process.env.PORT || 3100) }))

@@ -2,9 +2,45 @@
 
 **Applies to:** the SQLite pilot (`data/pasa-buy.sqlite`, WAL mode) and the automatic migration runner in `server/migrations.js`.
 
-**Last verified:** 20 December 2026 on Windows, Node v24.15.0.
+**Last verified:** 22 December 2026 on Windows, Node v24.15.0.
 
-This runbook is written for the single-host pilot. No public deployment exists yet, and no scheduled backup is configured — these are manual operator procedures until automated, off-host backups are added.
+This runbook is written for the single-host pilot. No public deployment exists yet.
+
+## Automatic daily backups
+
+The running server (`npm.cmd start`) makes two copies each day, at startup or within an hour after midnight in Manila. Failed copies are tried again every hour.
+
+| Copy | Where | Encrypted | Kept |
+|---|---|---|---|
+| First | `backups/daily/pasa-buy-DATE.sqlite` | No | Newest 14 |
+| Second | `BACKUP_COPY_DIR` in `.env`, now the owner's OneDrive folder `PASA-BUY Backups` | Yes, AES-256-GCM | Newest 14 |
+
+- **The key is in `data/backup-key.txt`. Save it in a password manager or on paper, away from this computer.** Without it, nobody can open the second copies if this computer is lost. Do not store it in the same OneDrive.
+- Every admin screen shows the last backup times, and a warning if a copy failed or OneDrive is not running. The app cannot see whether OneDrive finished uploading; check the OneDrive icon or website sometimes.
+- No backup is made while the server is off. Up to one day of bookings can be lost.
+- `data/accounts.txt`, `data/backup-key.txt` and `.env` are not in the backups.
+- The test servers in `qa/` never make backups of the live database.
+- To use a USB drive instead, change `BACKUP_COPY_DIR` and restart the server. You may upload the `.enc` files to another cloud service by hand.
+
+Make today's backup again now:
+
+```powershell
+npm.cmd run backup
+```
+
+Open a second copy, for example on a new computer. The last value is the key file; leave it out to use `data/backup-key.txt`:
+
+```powershell
+npm.cmd run backup:open -- "C:/path/pasa-buy-DATE.sqlite.enc" "restored.sqlite" "C:/path/backup-key.txt"
+```
+
+Then follow section 3 with the new file, and delete any extra copy: it holds personal details that are no longer encrypted.
+
+If the app says the backup key is missing, put the saved key back. The app does not make a new key while older copies exist. If the key is truly lost, move the old `.enc` files out of the folder and a new key is made; the old files can never be opened.
+
+## Error log
+
+Server errors go to `data/errors.log`, one per line, with time, route, booking ID, message and code location. Request bodies, web addresses and users are never written, and quoted text, emails and long numbers in messages are hidden. At 1 MB the file becomes `errors.log.old`. Admins see the last 24 hours in the dashboard.
 
 ---
 
@@ -23,7 +59,7 @@ Do **not** copy only `pasa-buy.sqlite` while the server is running: recent commi
 
 ---
 
-## 2. Online backup (safe while the app is running)
+## 2. Manual online backup, for example before an upgrade (safe while the app is running)
 
 SQLite's `VACUUM INTO` writes a consistent, compacted single-file copy of the live database, including uncheckpointed WAL data. It refuses to overwrite an existing file. Run this from the project folder in PowerShell:
 
@@ -67,7 +103,7 @@ Record the expected row counts, copy the backup off the machine (encrypted stora
 
 - Before every application upgrade or server restart that deploys new code with pending migrations.
 - Before any manual data correction.
-- On a regular schedule agreed for the pilot (not yet automated).
+- Daily backups are automatic; see the top of this document.
 
 ---
 
@@ -135,7 +171,8 @@ In that case:
 
 ## 6. Current limitations
 
-- No scheduled/automated backups and no point-in-time recovery.
-- No backup encryption or off-host rotation built in; the operator must provide both.
+- Daily copies only: no point-in-time recovery, and no backup while the server is off.
+- Copies on this computer are not encrypted.
+- The app cannot confirm that OneDrive finished uploading.
 - SQLite is single-host. The blueprint's PostgreSQL/PostGIS target will need its own backup tooling (e.g. `pg_dump`/managed snapshots) when that migration happens.
 - `data/accounts.txt` stays plaintext by design for first-run bootstrap; move credentials into a password manager and remove the file when operationally ready.

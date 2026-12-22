@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-const baseURL = 'http://127.0.0.1:3100'
+const baseURL = process.env.URL || 'http://127.0.0.1:3100'
 const root = '.superpowers/sdd/pilot/'
 const accounts = Object.fromEntries(
   readFileSync(root + 'qa-db/accounts.txt', 'utf8')

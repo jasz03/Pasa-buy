@@ -30,6 +30,7 @@ try {
     const page = await context.newPage()
     page.setDefaultTimeout(6000)
     page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => /Content Security Policy/.test(m.text()) && errors.push(m.text()))
     await post(page, path, data)
     return page
   }

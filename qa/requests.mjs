@@ -22,6 +22,7 @@ try {
     const page = await (await browser.newContext({ viewport: { width, height: 850 } })).newPage()
     page.setDefaultTimeout(5000)
     page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => /Content Security Policy/.test(m.text()) && errors.push(m.text()))
     await post(page, path, data)
     await page.goto(url)
     return page

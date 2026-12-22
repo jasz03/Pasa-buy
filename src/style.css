@@ -29,6 +29,7 @@
   background: #f6c6cd;
 }
 body {
+  margin: 0;
   font-size: 15px;
   line-height: 1.5;
 }

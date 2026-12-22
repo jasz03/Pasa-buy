@@ -33,6 +33,7 @@ try {
   page.setDefaultTimeout(5000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => /Content Security Policy/.test(m.text()) && errors.push(m.text()))
   await page.request.post(url + '/api/register', {
     data: {
       name: 'Pin Tester',

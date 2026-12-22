@@ -27,6 +27,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } })
     page.setDefaultTimeout(6000)
     page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => /Content Security Policy/.test(m.text()) && errors.push(m.text()))
     const [email, password] = accounts.find((line) => line.startsWith(role + '@')).split(' ')
     const response = await page.request.post(url + 'api/login', { data: { email, password, role } })
     assert.equal(response.status(), 200)

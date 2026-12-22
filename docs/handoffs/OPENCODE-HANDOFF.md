@@ -2,18 +2,27 @@
 
 **Last updated:** 22 December 2026
 **Branch:** `main` (no Git remote configured)
-**Latest code commit:** `feat(navigation): add free addresses, rider navigation and live location`
+**Latest code commit:** `feat(reliability): add automatic backups, error log, security headers and sign-in limit`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: red design and full-screen map
+## Latest change: Stage 1 of the feature roadmap
+
+- Built R2, R3, R14 and R15 from [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md). **Stage 2 and later are not approved; ask the owner first.**
+- Backups: `server/backup.js`, started only by `server/index.js`. The owner chose OneDrive for the encrypted second copy. Details and the key are in [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
+- Errors: `server/errors.js` writes `data/errors.log`. `GET /api/system` (admin) returns backup status and errors from the last 24 hours.
+- Security headers are set in `server/app.js` (`pageHeaders`). A new outside resource, such as another map server, must be added to the content policy. Avoid inline scripts and styles.
+- Sign-in: 10 failed tries for one email pause it for 15 minutes, in memory. Someone who knows an email can cause that pause on purpose.
+- No migration, price or permission change.
+
+## Before that: red design and full-screen map
 
 - The customer, rider and admin screens follow a delivery-app layout with a red theme. Rules and tokens are in `DESIGN.md`.
 - Every map has Expand map. Escape closes only the large map, not the dialog. `qa/pins.mjs` checks this.
 - Customers on phones have a bottom navigation; Log out is under Account there.
 - No server, price, permission or database change. `public/ride.svg` and `public/empty.svg` are no longer used.
 
-## Before that: addresses, rider navigation, live location
+## Earlier: addresses, rider navigation, live location
 
 - `server/geoapify.js` (needs `GEOAPIFY_KEY` in `.env`), `src/Tracking.jsx`, `shared/route.js`, `qa/navigation.mjs`.
 - Endpoints: `POST` and `GET /api/requests/:id/location`, `POST /api/requests/:id/route`, `POST /api/address`.
@@ -42,9 +51,9 @@ The owner asked for the whole journey to work, so milestones 2–5 and 7 were de
 
 ## Verification (22 December 2026, Node 24.15.0)
 
-- `npm test`: 51/51 pass. `npm run build`: pass.
-- `qa/requests.mjs`, `navigation.mjs`, `pins.mjs`, `ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs`: all pass. The last three need `node qa/serve.mjs` on port 3100. The checks are independent and can run in parallel, except run `accounts` after `browser`.
-- The live database was backed up to `backups/pasa-buy-2026-12-22T07-20-00-351Z.sqlite` (integrity ok, 3 users). The live database is now on migration 5 with a 25% share.
+- `npm test`: 59/59 pass. `npm run build`: pass.
+- `qa/requests.mjs`, `navigation.mjs`, `pins.mjs`, `ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs`, `system.mjs`: all pass. `browser`, `accounts` and `customer` need `node qa/serve.mjs` on port 3100, or another port through `PORT` and `URL`. The checks are independent and can run in parallel, except run `accounts` after `browser`.
+- The live database was backed up to `backups/pasa-buy-2026-12-22T09-22-14-684Z.sqlite` (integrity ok) before Stage 1. The live database is now on migration 5 with a 25% share.
 
 ## Not built
 
@@ -60,9 +69,9 @@ Decided: riders keep 75% of the delivery fee and remit 25%. Open: pins outside c
 ## Ready-to-copy continuation prompt
 
 ```text
-Continue PASA-BUY in D:\PASA-BUY on branch main; do not rebuild it. Read docs/handoffs/OPENCODE-HANDOFF.md, docs/PERSONAL-SHOPPING.md and docs/PROJECT-STATUS.md section 13. Confirm the baseline with git status, npm test (51/51) and npm run build.
+Continue PASA-BUY in D:\PASA-BUY on branch main; do not rebuild it. Read docs/handoffs/OPENCODE-HANDOFF.md, docs/PERSONAL-SHOPPING.md and docs/PROJECT-STATUS.md section 13. Confirm the baseline with git status, npm test (59/59) and npm run build.
 
-Next task: if docs/DISTANCE-FEE-DECISIONS.md is filled in, build the distance fee. Otherwise finish Milestone 6 (customer verification). After purchase the customer can confirm the itemised purchase or report an issue with a reason; the rider and admin see it; admin can resolve it with a note. Do not decide refund or non-payment rules: ask the owner. Also add the Long Waiting Time charge to requests using the existing rule (over 30 minutes at the store, rider requests, admin confirms, once only).
+Read docs/FEATURE-ROADMAP.md and ask the owner which stage is approved. Earlier plan: if docs/DISTANCE-FEE-DECISIONS.md is filled in, build the distance fee. Otherwise finish Milestone 6 (customer verification). After purchase the customer can confirm the itemised purchase or report an issue with a reason; the rider and admin see it; admin can resolve it with a note. Do not decide refund or non-payment rules: ask the owner. Also add the Long Waiting Time charge to requests using the existing rule (over 30 minutes at the store, rider requests, admin confirms, once only).
 
 Rules: never edit migrations 1-5, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
 ```

@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-const baseURL = 'http://127.0.0.1:3100'
+const baseURL = process.env.URL || 'http://127.0.0.1:3100'
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome' })
 const page = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 } })
 page.setDefaultTimeout(12000)

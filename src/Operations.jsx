@@ -17,6 +17,7 @@ import { closed, History, Queue } from './OpsOrders'
 import { Fees, Riders, Menu } from './OpsSettings'
 import { asOrder, Requests } from './OpsRequests'
 import Remittance from './Remittance'
+import SystemStatus from './SystemStatus'
 import './operations.css'
 
 const day = (time) => new Date(time + 8 * 3600000).toISOString().slice(0, 10)
@@ -216,6 +217,7 @@ export default function Operations({ state, refresh }) {
             ))}
           </nav>
           <div className="ops-content">
+            <SystemStatus />
             {tab === 'Requests' && <Requests requests={requests} user={user} refresh={refresh} />}
             {tab === 'Remittance' && <Remittance user={user} />}
             {tab === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}

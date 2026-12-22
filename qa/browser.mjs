@@ -16,6 +16,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 940 } })
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => /Content Security Policy/.test(m.text()) && errors.push(m.text()))
     await page.goto(process.env.URL || 'http://127.0.0.1:3100')
     await page.getByRole('heading', { name: 'What would you like us to buy for you?' }).waitFor()
     assert.equal(await page.locator('.product').count(), 0, 'Old product cards must not render')

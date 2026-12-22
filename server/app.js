@@ -5,6 +5,7 @@ import serve from '@fastify/static';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { defaults, resolveArea, quote, isValidQuote, validateSettings } from './pricing.js';
 import { openDatabase, passwordHash, transaction } from './db.js';
@@ -12,6 +13,8 @@ import { createOrder, transition, subtotal, price, requireCondition as check } f
 import { createRequest, transitionRequest, uniqueReference, viewRequest } from './requests.js';
 import { parseRequestText, requestLimits } from '../shared/requests.js';
 import { createMaps } from './geoapify.js';
+import { createBackups } from './backup.js';
+import { createErrorLog } from './errors.js';
 import boundaries from './areas.json' with { type: 'json' };
 
 const local = file => fileURLToPath(new URL('../' + file, import.meta.url));
@@ -61,6 +64,17 @@ const shoppingRequest = z.object({
 }).refine(input => input.requestText.trim().length > 0 || input.items?.length, {
   message: 'Describe what you would like us to buy.', path: ['requestText'],
 });
+
+// Map pictures are the only thing the browser loads from another site. OpenStreetMap needs the referrer.
+const pageHeaders = {
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; " +
+    "font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=()',
+};
+const loginLimit = { tries: 10, window: 15 * 60000 };
 
 function simpleRing(points) {
   const n = points.length;
@@ -113,10 +127,19 @@ function catalogItems(items, catalog) {
   return result;
 }
 
-export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now, trustProxy = false, maps } = {}) {
+export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now, trustProxy = false, maps,
+  errorLog = createErrorLog(join(dirname(dbPath), 'errors.log'), { now }), backup } = {}) {
   const db = await openDatabase(dbPath);
   const app = Fastify({ trustProxy });
-  app.addHook('onClose', async () => db.close());
+  const backups = backup && createBackups({ db, now, ...backup, onError: error => errorLog.write(error, { route: 'backup' }) });
+  app.addHook('onClose', async () => {
+    backups?.stop();
+    db.close();
+  });
+  app.addHook('onRequest', async (req, reply) => {
+    reply.headers(pageHeaders);
+    if (req.protocol === 'https') reply.header('Strict-Transport-Security', 'max-age=15552000');
+  });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
   const sensitive = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
@@ -141,7 +164,9 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       return reply.code(400).send({ error: [path.join('.'), message].filter(Boolean).join(' · ') });
     }
     const code = error.statusCode || 500;
-    if (code >= 500) req.log.error(error);
+    if (code >= 500) {
+      errorLog.write(error, { route: req.method + ' ' + (req.routeOptions.url ?? 'unknown'), booking: req.params?.id });
+    }
     return reply.code(code).send({ error: code >= 500 ? 'Could not complete this request.' : error.message });
   });
   app.decorateRequest('user', null);
@@ -183,14 +208,29 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     check(result.changes, 'This email is already registered.', 409);
     return user;
   }
+  // Failed sign-ins per email, whether or not the account exists. Kept in memory only.
+  const loginTries = new Map();
+  function countLogin(email) {
+    const at = now();
+    if (loginTries.size > 1000) for (const [key, { until }] of loginTries) if (until <= at) loginTries.delete(key);
+    const saved = loginTries.get(email);
+    const entry = saved?.until > at ? saved : { count: 0, until: at + loginLimit.window };
+    check(entry.count < loginLimit.tries, 'Too many sign-in attempts for this account. Try again in ' +
+      Math.ceil((entry.until - at) / 60000) + ' minutes.', 429);
+    // Counted before the slow password check, so parallel guesses cannot slip through.
+    entry.count++;
+    loginTries.set(email, entry);
+  }
   app.post('/api/register', sensitive, async (req, reply) =>
     signIn(req, reply, await createUser(req.body, 'customer')));
   app.post('/api/login', sensitive, async (req, reply) => {
     const { email, password, role } = credentials.extend({ role: string(30) }).parse(req.body);
+    countLogin(email);
     const row = db.prepare('SELECT * FROM users WHERE email=?').get(email);
     const hash = await passwordHash(password, row?.hash.split(':')[0]);
     check(row && timingSafeEqual(Buffer.from(row.hash), Buffer.from(hash)) && row.role === role,
       'Check your role, email and password.', 401);
+    loginTries.delete(email);
     const { hash: hidden, ...user } = row;
     return signIn(req, reply, user);
   });
@@ -199,6 +239,11 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     reply.clearCookie('session', { path: '/', httpOnly: true, sameSite: 'strict' });
     return { user: null };
   });
+  app.get('/api/system', admin, async () => ({
+    backup: await backups?.status() ?? null,
+    // Backup failures have their own message in the backup status.
+    errors: errorLog.recent(now() - 86400000).filter(e => e.route !== 'backup'),
+  }));
   app.get('/api/staff', admin, async () => ({
     riders: db.prepare("SELECT id, name, email FROM users WHERE role='rider' ORDER BY name").all(),
   }));
@@ -335,7 +380,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     participant(user, params.id);
     const row = db.prepare('SELECT image FROM request_receipts WHERE requestId=?').get(params.id);
     check(row, 'No receipt photo yet.', 404);
-    return reply.header('X-Content-Type-Options', 'nosniff').type('image/jpeg').send(Buffer.from(row.image));
+    return reply.type('image/jpeg').send(Buffer.from(row.image));
   });
   app.get('/api/remittances', auth(), async ({ user }) => {
     check(user.role !== 'customer');
@@ -461,5 +506,6 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     return order;
   }));
   if (existsSync(local('dist'))) await app.register(serve, { root: local('dist') });
+  backups?.start();
   return app;
 }
