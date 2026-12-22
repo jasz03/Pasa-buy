@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import serve from '@fastify/static';
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { defaults, resolveArea, quote, isValidQuote, validateSettings, validateLimits } from './pricing.js';
 import { openDatabase, passwordHash, transaction } from './db.js';
 import { createOrder, transition, subtotal, price, requireCondition as check } from './orders.js';
-import { createRequest, transitionRequest, uniqueReference, viewRequest } from './requests.js';
+import { createRequest, detailsOver, hideCustomer, transitionRequest, uniqueReference, viewRequest } from './requests.js';
 import { parseRequestText, requestLimits } from '../shared/requests.js';
 import { createMaps } from './geoapify.js';
 import { createBackups } from './backup.js';
@@ -75,6 +75,15 @@ const pageHeaders = {
   'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=()',
 };
 const loginLimit = { tries: 10, window: 15 * 60000 };
+// How long a sign-in lasts without use, in seconds. Admins control money, so theirs is shorter.
+const signInTime = role => (role === 'admin' ? 1 : 30) * 86400;
+// Failed deliveries caused by the customer before the account is blocked.
+const failuresToBlock = 2;
+const resetTime = 30 * 60000;
+// No letters or digits that look or sound alike, because the admin reads the code out on the phone.
+const codeLetters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const cleanCode = code => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const codeHash = code => createHash('sha256').update(cleanCode(code)).digest('hex');
 
 function simpleRing(points) {
   const n = points.length;
@@ -177,8 +186,18 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       check(req.headers.origin === req.protocol + '://' + req.host, 'Invalid request origin.');
     }
     if (req.cookies.session) {
-      req.user = db.prepare(`SELECT u.id, name, email, role, phone FROM sessions s JOIN users u ON u.id=s.userId
-        WHERE token=? AND expires>?`).get(req.cookies.session, now()) || null;
+      const row = db.prepare(`SELECT u.id, name, email, role, phone, expires,
+        EXISTS(SELECT 1 FROM user_blocks WHERE userId=u.id) AS blocked
+        FROM sessions s JOIN users u ON u.id=s.userId WHERE token=? AND expires>?`).get(req.cookies.session, now());
+      if (!row) return;
+      const { expires, blocked, ...user } = row;
+      req.user = { ...user, blocked: !!blocked };
+      // Every use extends the sign-in. Saved at most once an hour, because screens refresh every few seconds.
+      const until = now() + signInTime(user.role) * 1000;
+      if (until - expires >= 3600000) {
+        db.prepare('UPDATE sessions SET expires=? WHERE token=?').run(until, req.cookies.session);
+        setSession(req, reply, req.cookies.session, user.role);
+      }
     }
   });
   const auth = role => ({ preHandler: async req => {
@@ -187,50 +206,56 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   } });
   const admin = auth('admin');
   const customer = auth('customer');
+  const buyer = { preHandler: [customer.preHandler, async ({ user }) =>
+    check(!user.blocked, 'Your account cannot send new requests. Please contact PASA-BUY.')] };
+  const setSession = (req, reply, token, role) => reply.setCookie('session', token, {
+    httpOnly: true, sameSite: 'strict', secure: req.protocol === 'https', path: '/', maxAge: signInTime(role),
+  });
   const signOut = req => db.prepare('DELETE FROM sessions WHERE token=? OR expires<=?').run(req.cookies.session || '', now());
   function signIn(req, reply, user) {
     signOut(req);
     const token = randomBytes(32).toString('hex');
-    const maxAge = 86400;
-    db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(token, user.id, now() + maxAge * 1000);
-    reply.setCookie('session', token, {
-      httpOnly: true, sameSite: 'strict', secure: req.protocol === 'https', path: '/', maxAge,
-    });
+    db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(token, user.id, now() + signInTime(user.role) * 1000);
+    setSession(req, reply, token, user.role);
     return { user };
   }
   async function createUser(body, role) {
-    const schema = credentials.extend({ name: string(80), phone: role === 'customer' ? phone : phone.optional() });
+    const schema = credentials.extend({ name: string(80), phone });
     const { password, ...input } = schema.parse(body);
-    const user = { id: randomUUID(), role, phone: '', ...input };
+    const user = { id: randomUUID(), role, ...input };
     const hash = await passwordHash(password);
     const result = db.prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
       .run(user.id, user.name, user.email, role, user.phone, hash);
     check(result.changes, 'This email is already registered.', 409);
     return user;
   }
-  // Failed sign-ins per email, whether or not the account exists. Kept in memory only.
+  // Failed sign-ins and reset codes per email, whether or not the account exists. Kept in memory only.
   const loginTries = new Map();
-  function countLogin(email) {
+  function countTry(key) {
     const at = now();
-    if (loginTries.size > 1000) for (const [key, { until }] of loginTries) if (until <= at) loginTries.delete(key);
-    const saved = loginTries.get(email);
+    if (loginTries.size > 1000) for (const [old, { until }] of loginTries) if (until <= at) loginTries.delete(old);
+    const saved = loginTries.get(key);
     const entry = saved?.until > at ? saved : { count: 0, until: at + loginLimit.window };
-    check(entry.count < loginLimit.tries, 'Too many sign-in attempts for this account. Try again in ' +
+    check(entry.count < loginLimit.tries, 'Too many attempts for this account. Try again in ' +
       Math.ceil((entry.until - at) / 60000) + ' minutes.', 429);
     // Counted before the slow password check, so parallel guesses cannot slip through.
     entry.count++;
-    loginTries.set(email, entry);
+    loginTries.set(key, entry);
   }
+  const clearTries = email => ['', 'reset '].forEach(kind => loginTries.delete(kind + email));
+  const signOutEverywhere = id => db.prepare('DELETE FROM sessions WHERE userId=?').run(id);
+  const isBlocked = id => !!db.prepare('SELECT 1 FROM user_blocks WHERE userId=?').get(id);
   app.post('/api/register', sensitive, async (req, reply) =>
     signIn(req, reply, await createUser(req.body, 'customer')));
   app.post('/api/login', sensitive, async (req, reply) => {
     const { email, password, role } = credentials.extend({ role: string(30) }).parse(req.body);
-    countLogin(email);
+    countTry(email);
     const row = db.prepare('SELECT * FROM users WHERE email=?').get(email);
     const hash = await passwordHash(password, row?.hash.split(':')[0]);
     check(row && timingSafeEqual(Buffer.from(row.hash), Buffer.from(hash)) && row.role === role,
       'Check your role, email and password.', 401);
-    loginTries.delete(email);
+    check(row.role !== 'rider' || !isBlocked(row.id), 'This rider account is suspended. Please contact the admin.');
+    clearTries(email);
     const { hash: hidden, ...user } = row;
     return signIn(req, reply, user);
   });
@@ -239,14 +264,78 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     reply.clearCookie('session', { path: '/', httpOnly: true, sameSite: 'strict' });
     return { user: null };
   });
+  app.post('/api/logout-all', auth(), async ({ user }, reply) => {
+    signOutEverywhere(user.id);
+    reply.clearCookie('session', { path: '/', httpOnly: true, sameSite: 'strict' });
+    return { user: null };
+  });
+  // Uses a one-time code the admin gave by phone. One message for every mistake, so emails cannot be checked here.
+  app.post('/api/reset-password', sensitive, async req => {
+    const { email, code, password } = credentials.extend({ code: string(20) }).parse(req.body);
+    countTry('reset ' + email);
+    const hash = await passwordHash(password);
+    transaction(db, () => {
+      const row = db.prepare(`DELETE FROM password_resets WHERE hash=? AND expires>?
+        AND userId=(SELECT id FROM users WHERE email=?) RETURNING userId`).get(codeHash(code), now(), email);
+      check(row, 'This email and code do not match, or the code has expired. Ask PASA-BUY for a new code.', 400);
+      db.prepare('UPDATE users SET hash=? WHERE id=?').run(hash, row.userId);
+      signOutEverywhere(row.userId);
+      record({ id: row.userId }, 'user.reset-password', { id: row.userId });
+    });
+    clearTries(email);
+    return { changed: true };
+  });
   app.get('/api/system', admin, async () => ({
     backup: await backups?.status() ?? null,
     // Backup failures have their own message in the backup status.
     errors: errorLog.recent(now() - 86400000).filter(e => e.route !== 'backup'),
   }));
+  const accounts = role => db.prepare(`SELECT id, name, email, phone, b.at AS blockedAt, b.reason AS blockReason
+    FROM users LEFT JOIN user_blocks b ON b.userId=id WHERE role=? ORDER BY name`).all(role);
   app.get('/api/staff', admin, async () => ({
-    riders: db.prepare("SELECT id, name, email FROM users WHERE role='rider' ORDER BY name").all(),
+    riders: accounts('rider'),
   }));
+  app.get('/api/customers', admin, async () => ({ customers: accounts('customer') }));
+  app.put('/api/staff/:id', admin, async ({ user, params, body }) => {
+    const input = z.object({ phone }).parse(body);
+    const { changes } = db.prepare("UPDATE users SET phone=? WHERE id=? AND role='rider'").run(input.phone, params.id);
+    check(changes, 'Rider not found.', 404);
+    record(user, 'user.phone', { id: params.id, ...input });
+    return input;
+  });
+  // For customers and riders only, never for another admin.
+  const accountAction = (action, run) => app.post('/api/users/:id/' + action, admin,
+    async ({ user, params, body }) => transaction(db, () => {
+      const target = db.prepare("SELECT id, email, role FROM users WHERE id=? AND role<>'admin'").get(params.id);
+      check(target, 'Account not found.', 404);
+      return run(target, user, body);
+    }));
+  function block(actor, id, reason) {
+    const { changes } = db.prepare('INSERT INTO user_blocks VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(id, now(), reason);
+    if (changes) record(actor, 'user.block', { id, reason });
+  }
+  accountAction('block', (target, user, body) => {
+    const { reason } = z.object({ reason: string(300) }).parse(body);
+    if (target.role === 'rider') {
+      check(isFree(target.id), 'This rider has an active booking. Move or close it first.', 409);
+      signOutEverywhere(target.id);
+    }
+    block(user, target.id, reason);
+    return { blocked: true };
+  });
+  accountAction('unblock', (target, user) => {
+    db.prepare('DELETE FROM user_blocks WHERE userId=?').run(target.id);
+    record(user, 'user.unblock', { id: target.id });
+    return { blocked: false };
+  });
+  accountAction('reset-code', (target, user) => {
+    const code = Array.from({ length: 8 }, () => codeLetters[randomInt(codeLetters.length)]).join('');
+    const expires = now() + resetTime;
+    db.prepare('INSERT OR REPLACE INTO password_resets VALUES (?, ?, ?)').run(target.id, codeHash(code), expires);
+    clearTries(target.email);
+    record(user, 'user.reset-code', { id: target.id });
+    return { code: code.slice(0, 4) + '-' + code.slice(4), expires };
+  });
   app.post('/api/staff', { ...admin, ...sensitive }, async req => {
     const user = await createUser(req.body, 'rider');
     record(req.user, 'staff', user);
@@ -265,7 +354,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   app.put('/api/menu', admin, async req => persist('menu', unique(menu.parse(req.body?.items)), req.user));
   app.get('/api/zones', admin, async () => ({ zones: config('zones') }));
   app.put('/api/zones', admin, async req => persist('zones', zones.parse(req.body?.zones), req.user));
-  app.post('/api/request-quotes', customer, async ({ user, body }) => {
+  app.post('/api/request-quotes', buyer, async ({ user, body }) => {
     const input = requestQuote.parse(body);
     check(candidates(input.pin, config('zones')).includes(input.area), 'Confirm a supported destination.', 400);
     const settings = config('settings');
@@ -274,7 +363,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     db.prepare('INSERT INTO quotes VALUES (?, ?, ?, ?)').run(q.id, user.id, JSON.stringify(q), JSON.stringify(settings));
     return q;
   });
-  app.post('/api/requests', customer, async ({ user, body }) => transaction(db, () => {
+  app.post('/api/requests', buyer, async ({ user, body }) => transaction(db, () => {
     const input = shoppingRequest.parse(body);
     const row = db.prepare('SELECT * FROM quotes WHERE id=? AND customerId=?').get(input.quoteId, user.id);
     check(row, 'Delivery quote not found.', 404);
@@ -315,6 +404,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     if (params.action === 'reassign' && body?.riderId) {
       rider = db.prepare("SELECT id, name FROM users WHERE id=? AND role='rider'").get(string(80).parse(body.riderId));
       check(rider, 'Rider not found.', 404);
+      check(!isBlocked(rider.id), rider.name + ' is suspended.', 409);
     }
     const before = JSON.parse(row.snapshot);
     const { riderId } = before;
@@ -332,8 +422,16 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     }
     db.prepare('UPDATE requests SET snapshot=? WHERE id=?').run(JSON.stringify(request), request.id);
     record(user, 'request.' + params.action, request);
+    if (params.action === 'fail') {
+      // "Other" is not the customer's fault, for example an accident on the way.
+      const { failures } = db.prepare(`SELECT count(*) AS failures FROM requests WHERE customerId=? AND status='failed'
+        AND json_extract(snapshot, '$.failure.reason')<>'other'`).get(request.customerId);
+      if (request.failure.reason !== 'other' && failures >= failuresToBlock) {
+        block(user, request.customerId, 'Blocked automatically after ' + failures + ' failed deliveries.');
+      }
+    }
     if (!trackable.includes(request.status) || request.riderId !== riderId) riderPositions.delete(request.id);
-    return viewRequest(request, user);
+    return viewRequest(request, user, now());
   }));
   // Only the customer, the assigned rider and admins may open a request's chat or receipt.
   function participant(user, id) {
@@ -376,6 +474,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   });
   app.get('/api/requests/:id/messages', auth(), async ({ user, params }) => {
     const request = participant(user, params.id);
+    check(user.role !== 'rider' || !detailsOver(request, now()), 'Chat is hidden 24 hours after a booking ends.');
     // A replacement rider must not read the previous rider's conversation.
     const since = user.role === 'rider' ? request.claimedAt : 0;
     return { messages: db.prepare(`SELECT m.id, m.at, m.body, u.name, u.role FROM request_messages m
@@ -386,6 +485,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       const message = string(1000).parse(body?.body);
       const request = participant(user, params.id);
       check(request.riderId && request.status !== 'cancelled', 'Chat opens when a rider accepts the request.', 409);
+      check(!detailsOver(request, now()), 'Chat closes 24 hours after a booking ends.', 409);
       db.prepare('INSERT INTO request_messages(requestId, senderId, at, body) VALUES (?, ?, ?, ?)')
         .run(params.id, user.id, now(), message);
       return { sent: true };
@@ -458,9 +558,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       .all(...(where ? [user.id] : []));
     return rows.map(row => {
       const order = JSON.parse(row.snapshot);
-      if (user.role === 'rider' && order.status === 'open') {
-        for (const key of ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId']) delete order[key];
-      }
+      if (user.role === 'rider' && (order.status === 'open' || detailsOver(order, now()))) hideCustomer(order);
       return order;
     });
   }
@@ -468,18 +566,24 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     if (!user) return [];
     const where = user.role === 'admin' ? '' : user.role === 'rider'
       ? "WHERE status='open' OR riderId=?" : 'WHERE customerId=?';
+    const phones = new Map(user.role === 'rider' ? [] :
+      db.prepare("SELECT id, phone FROM users WHERE role='rider'").all().map(r => [r.id, r.phone]));
     return db.prepare('SELECT snapshot FROM requests ' + where + ' ORDER BY rowid DESC')
       .all(...(where ? [user.id] : []))
       .map(row => JSON.parse(row.snapshot))
       .filter(r => !(user.role === 'rider' && r.status === 'open' && r.rejections?.some(x => x.id === user.id)))
-      .map(r => viewRequest(r, user));
+      .map(r => {
+        const view = viewRequest(r, user, now());
+        // The customer may call the rider from acceptance until the chat closes.
+        const phone = (user.role === 'admin' || !view.chatClosed) && phones.get(r.riderId);
+        return phone ? { ...view, riderPhone: phone } : view;
+      });
   }
   app.get('/api/state', async ({ user }) => ({
     user, menu: config('menu'), settings: config('settings'), orders: visibleOrders(user),
     requests: visibleRequests(user), serverTime: now(),
     ...(user?.role === 'admin' && {
-      riders: db.prepare("SELECT id, name FROM users WHERE role='rider' ORDER BY name").all()
-        .map(r => ({ ...r, free: isFree(r.id) })),
+      riders: accounts('rider').filter(r => !r.blockedAt).map(({ id, name }) => ({ id, name, free: isFree(id) })),
     }),
   }));
   app.get('/api/revenue', admin, async () => {
@@ -500,7 +604,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   });
   app.post('/api/address', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async ({ body }) => maps.address(pin.parse(body)));
-  app.post('/api/quotes', customer, async ({ user, body }) => {
+  app.post('/api/quotes', buyer, async ({ user, body }) => {
     const input = basket.parse(body);
     check(candidates(input.pin, config('zones')).includes(input.area), 'Confirm a supported destination.', 400);
     const items = catalogItems(input.items, config('menu'));
@@ -510,7 +614,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     db.prepare('INSERT INTO quotes VALUES (?, ?, ?, ?)').run(q.id, user.id, JSON.stringify(q), JSON.stringify(settings));
     return q;
   });
-  app.post('/api/orders', customer, async ({ user, body }) => transaction(db, () => {
+  app.post('/api/orders', buyer, async ({ user, body }) => transaction(db, () => {
     const quoteId = string(80).parse(body?.quoteId);
     const row = db.prepare('SELECT * FROM quotes WHERE id=? AND customerId=?').get(quoteId, user.id);
     check(row, 'Quote not found.', 404);

@@ -348,11 +348,29 @@ summary:hover {
   border-radius: 8px;
 }
 .username {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: inherit;
+  font-size: 14px;
+}
+.username svg {
+  flex-shrink: 0;
+}
+.username span {
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+}
+.callLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--red);
+  font-weight: 600;
 }
 .top .primary,
 .top .soft {
@@ -816,7 +834,7 @@ body:has(dialog[open], .mapBox.expanded) {
   .requestLayout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .username {
+  .username span {
     display: none;
   }
 }

@@ -9,12 +9,14 @@ import {
   RefreshCw,
   ShoppingBag,
   SlidersHorizontal,
+  Users,
   Utensils,
 } from 'lucide-react'
 import { money, stamp } from './ui'
 import { ZoneEditor } from './Map'
 import { closed, History, Queue } from './OpsOrders'
-import { Fees, Riders, Menu } from './OpsSettings'
+import { Fees, Menu } from './OpsSettings'
+import { Customers, Riders } from './People'
 import { asOrder, Requests } from './OpsRequests'
 import Remittance from './Remittance'
 import SystemStatus from './SystemStatus'
@@ -203,6 +205,7 @@ const tabs = [
   ['Zones', MapPinned],
   ['Menu', Utensils],
   ['Riders', Bike],
+  ['Customers', Users],
 ]
 
 export default function Operations({ state, refresh }) {
@@ -250,6 +253,7 @@ export default function Operations({ state, refresh }) {
             {tab === 'Fees' && <Fees settings={state.settings} refresh={refresh} />}
             {tab === 'Menu' && <Menu menu={state.menu} refresh={refresh} />}
             {tab === 'Riders' && <Riders />}
+            {tab === 'Customers' && <Customers requests={requests} />}
           </div>
         </>
       )}

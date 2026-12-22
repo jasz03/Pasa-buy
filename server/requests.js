@@ -269,15 +269,28 @@ export function transitionRequest(request, action, body, user, { quoted, setting
 }
 
 // What each role may see. Riders get no customer identity until they accept.
-export function viewRequest(request, user) {
-  if (user.role === 'admin') return request;
+// Riders see customer details, and everyone can chat, until this long after a booking ends.
+const detailsTime = 24 * 3600000;
+export function detailsOver(booking, now) {
+  const ended = booking.completedAt ?? booking.cancelledAt ?? booking.failure?.at
+    // Old menu orders do not record when they were cancelled.
+    ?? (booking.status === 'cancelled' ? booking.createdAt : null);
+  return ended != null && now - ended >= detailsTime;
+}
+
+const customerDetails = ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId', 'approvals', 'cancelAsk', 'cancelAsks'];
+export function hideCustomer(booking) {
+  for (const key of customerDetails) delete booking[key];
+}
+
+export function viewRequest(request, user, now) {
   const view = { ...request };
+  if (detailsOver(request, now)) view.chatClosed = true;
+  if (user.role === 'admin') return view;
   delete view.rejections;
   delete view.handovers;
   // The rider's note is about the customer, for the admin only.
   if (user.role === 'customer' && view.failure) view.failure = { reason: view.failure.reason, at: view.failure.at };
-  if (user.role === 'rider' && view.status === 'open') {
-    for (const key of ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId', 'approvals', 'cancelAsk', 'cancelAsks']) delete view[key];
-  }
+  if (user.role === 'rider' && (view.status === 'open' || view.chatClosed)) hideCustomer(view);
   return view;
 }

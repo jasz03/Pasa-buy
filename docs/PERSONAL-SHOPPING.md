@@ -235,6 +235,6 @@ Do not invent rules for these. Record them as open questions until the owner dec
 7. Image size/count limits, allowed formats, retention period and deletion policy for chat/receipt/item photos.
 8. **Decided 22 December 2026:** food is limited to ₱1,000 per booking, and a booking can move to another rider, who pays the first rider for bought food. Still open: handling of multiple stores per request (for the Separate Store/Shop charge).
 9. Whether one active request per customer stays the rule for the new model.
-10. Retention and privacy policy for request snapshots, chat messages and audit events (Data Privacy Act review).
+10. **Decided 22 December 2026:** riders lose customer details and chat 24 hours after a booking ends, and a customer is blocked after 2 failed deliveries. Still open: retention and privacy policy for request snapshots, chat messages and audit events (Data Privacy Act review).
 11. Online payment is still out of scope; do not enable the online-payment charge without a hosted gateway decision.
 12. Distance fee values, maximum distance and more than one store. Services are decided (free only, Geoapify): [DISTANCE-FEE-DECISIONS.md](DISTANCE-FEE-DECISIONS.md).

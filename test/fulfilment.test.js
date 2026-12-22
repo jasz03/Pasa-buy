@@ -43,7 +43,7 @@ async function setup(t) {
   };
   const admin = await staff('admin'), rider = await staff('rider');
   const password = 'test-password';
-  await admin('/staff', { name: 'Second Rider', email: 'r2@test.test', password });
+  await admin('/staff', { name: 'Second Rider', email: 'r2@test.test', password, phone: '09170000002' });
   const rider2 = client();
   await rider2('/login', { role: 'rider', email: 'r2@test.test', password });
   const customer = async name => {
@@ -57,7 +57,8 @@ async function setup(t) {
   };
   const act = (call, r, action, body = {}, status = 200) => call('/requests/' + r.id + '/' + action, body, status);
   return {
-    admin, rider, rider2, buyer: await customer('sam'), customer, send, act, dbPath, routes,
+    admin, rider, rider2, buyer: await customer('sam'), customer, send, act, dbPath, routes, client, password,
+    advance: ms => { time += ms; },
     restart: async () => { await app.close(); app = await buildApp({ dbPath, now: () => ++time }); },
   };
 }
@@ -474,7 +475,7 @@ test('migration 6 keeps bookings, remittances and settings, and still limits act
   add('1', 'completed');
   add('2', 'claimed');
   db.exec("INSERT INTO remittances VALUES ('m', 'u', 'u', 1, 1125, 1125, 'n')");
-  assert.deepEqual(runMigrations(db).applied, [6]);
+  assert.deepEqual(runMigrations(db, { definitions: migrations.slice(0, 6) }).applied, [6]);
   const settings = JSON.parse(db.prepare("SELECT value FROM config WHERE key='settings'").get().value);
   assert.deepEqual(settings, { ...old, limits });
   assert.deepEqual({ ...db.prepare('SELECT due, received, paid, note FROM remittances').get() }, { due: 1125, received: 1125, paid: 0, note: 'n' });
@@ -482,4 +483,150 @@ test('migration 6 keeps bookings, remittances and settings, and still limits act
   db.exec(`UPDATE requests SET snapshot=json_set(snapshot, '$.status', 'failed') WHERE id='2'`);
   add('4', 'claimed');
   db.close();
+});
+
+const hour = 3600000;
+
+test('two failed deliveries caused by the customer block new requests until an admin unblocks', async t => {
+  const box = await setup(t);
+  const { admin, rider, buyer, act, send } = box;
+  const fail = async reason => act(rider, await buy(box), 'fail', { reason, note: 'Note', photo });
+  await fail('refused');
+  await fail('other');
+  assert.equal((await buyer('/state')).user.blocked, false);
+  await fail('not-found');
+  assert.equal((await buyer('/state')).user.blocked, true);
+  await buyer('/request-quotes', delivery, 403);
+  const [saved] = (await admin('/customers')).customers;
+  assert.match(saved.blockReason, /^Blocked automatically after 2 failed deliveries/);
+  assert.equal(saved.hash, undefined);
+  await buyer('/users/' + saved.id + '/unblock', {}, 403);
+  await admin('/users/' + saved.id + '/unblock', {});
+  // Unblocked, but the next failure blocks again.
+  await fail('cannot-pay');
+  await buyer('/request-quotes', delivery, 403);
+  await admin('/users/' + saved.id + '/unblock', {});
+
+  // A block by hand keeps the booking in progress working.
+  const active = await send(buyer);
+  await admin('/users/' + saved.id + '/block', {}, 400);
+  await admin('/users/' + saved.id + '/block', { reason: 'Rude' });
+  await act(rider, active, 'accept');
+  assert.equal((await buyer('/state')).user.blocked, true);
+  assert.ok(!JSON.stringify(await buyer('/state')).includes('Rude'));
+  await buyer('/requests/' + active.id + '/messages', { body: 'Hello' });
+});
+
+test('a suspended rider is logged out, cannot return and gets no bookings', async t => {
+  const { admin, rider, rider2, buyer, send, act, client, password } = await setup(t);
+  const second = (await admin('/state')).riders.find(x => x.name === 'Second Rider');
+  const path = '/users/' + second.id;
+  const r = await send(buyer);
+  await act(rider2, r, 'accept');
+  assert.match((await admin(path + '/block', { reason: 'Left' }, 409)).error, /active booking/);
+  await act(rider2, r, 'release', { reason: 'No answer' });
+  await rider(path + '/block', { reason: 'x' }, 403);
+  await admin(path + '/block', { reason: 'Left' });
+  await rider2('/remittances', undefined, 401);
+  const login = { role: 'rider', email: 'r2@test.test', password };
+  assert.match((await client()('/login', login, 403)).error, /suspended/);
+  await client()('/login', { ...login, password: 'wrong-password' }, 401);
+  assert.deepEqual((await admin('/state')).riders.map(x => x.name), ['Pilot Rider']);
+  await act(rider, r, 'accept');
+  await act(admin, r, 'reassign', { riderId: second.id, reason: 'x' }, 409);
+  await admin(path + '/unblock', {});
+  await client()('/login', login);
+  // Admin accounts cannot be blocked or reset here.
+  for (const action of ['block', 'reset-code']) await admin('/users/' + admin.user.id + '/' + action, { reason: 'x' }, 404);
+});
+
+test('a reset code works once, expires, ends old sessions and is never stored in plain text', async t => {
+  const { admin, rider, buyer, client, password, advance, dbPath } = await setup(t);
+  const { id } = (await buyer('/state')).user;
+  const guest = client(), next = 'brand-new-password';
+  const issue = async () => (await admin('/users/' + id + '/reset-code', {})).code;
+  const use = (code, status = 200, email = 'sam@test.test') => guest('/reset-password', { email, code, password: next }, status);
+  await rider('/users/' + id + '/reset-code', {}, 403);
+  const old = await issue(), code = await issue();
+  assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  const wrong = await use('AAAA-AAAA', 400);
+  assert.deepEqual(await use('AAAA-AAAA', 400, 'nobody@test.test'), wrong);
+  await use(old, 400);
+  await use(code, 400, 'r2@test.test');
+  const db = new DatabaseSync(dbPath);
+  const saved = JSON.stringify([db.prepare('SELECT * FROM password_resets').all(), db.prepare('SELECT * FROM events').all()]);
+  db.close();
+  assert.ok(!saved.includes(code) && !saved.includes(code.replace('-', '')));
+  await use(code.toLowerCase().replace('-', ' '));
+  await use(code, 400);
+  await buyer('/remittances', undefined, 401);
+  await guest('/login', { role: 'customer', email: 'sam@test.test', password }, 401);
+  await guest('/login', { role: 'customer', email: 'sam@test.test', password: next });
+
+  const late = await issue();
+  advance(31 * 60000);
+  await use(late, 400);
+  // Guessing is limited, and a new code from the admin starts again.
+  for (let i = 0; i < 9; i++) await use('AAAA-AAAA', 400);
+  await use('AAAA-AAAA', 429);
+  await use(await issue());
+});
+
+test('use keeps people signed in: 30 days, and 24 hours for admins', async t => {
+  const { admin, rider, buyer, client, password, advance } = await setup(t);
+  for (let i = 0; i < 3; i++) {
+    advance(20 * hour);
+    assert.equal((await admin('/state')).user.role, 'admin');
+  }
+  advance(25 * hour);
+  assert.equal((await admin('/state')).user, null);
+  advance(25 * 24 * hour);
+  assert.equal((await rider('/state')).user.role, 'rider');
+  advance(20 * 24 * hour);
+  assert.equal((await rider('/state')).user.role, 'rider');
+  assert.equal((await buyer('/state')).user, null);
+
+  const phone = client(), laptop = client(), login = { role: 'customer', email: 'sam@test.test', password };
+  await phone('/login', login);
+  await laptop('/login', login);
+  await phone('/logout-all', {});
+  assert.equal((await laptop('/state')).user, null);
+  assert.equal((await rider('/state')).user.role, 'rider');
+});
+
+test('customer and rider can call each other, and details close 24 hours after the booking', async t => {
+  const box = await setup(t);
+  const { admin, rider, rider2, buyer, act, send, advance } = box;
+  const riderId = rider.user.id;
+  await rider('/staff/' + riderId, { phone: '09171112222' }, 403, 'PUT');
+  await admin('/staff/' + riderId, { phone: 'none' }, 400, 'PUT');
+  await admin('/staff/' + riderId, { phone: '09171112222' }, 200, 'PUT');
+  await admin('/staff/' + (await buyer('/state')).user.id, { phone: '09171112222' }, 404, 'PUT');
+  await admin('/staff', { name: 'No Phone', email: 'x@test.test', password: 'test-password' }, 400);
+  const waiting = await send(buyer);
+  assert.equal((await buyer('/state')).requests[0].riderPhone, undefined);
+  await act(buyer, waiting, 'cancel');
+
+  const r = await buy(box);
+  assert.equal((await buyer('/state')).requests[0].riderPhone, '09171112222');
+  assert.ok(!JSON.stringify(await rider2('/state')).includes('09171112222'));
+  await rider('/requests/' + r.id + '/messages', { body: 'Outside' });
+  await act(rider, r, 'deliver', { cash: 28500 });
+  advance(23 * hour);
+  await admin('/state');
+  assert.equal((await rider('/state')).requests[0].phone, delivery.phone);
+  await buyer('/requests/' + r.id + '/messages', { body: 'I left my bag' });
+
+  advance(2 * hour);
+  const [hidden] = (await rider('/state')).requests;
+  for (const key of ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId']) assert.equal(hidden[key], undefined);
+  assert.equal(hidden.total, r.food + r.fee);
+  await rider('/requests/' + r.id + '/messages', undefined, 403);
+  await rider('/requests/' + r.id + '/messages', { body: 'Hi' }, 409);
+  await buyer('/requests/' + r.id + '/messages', { body: 'Hi' }, 409);
+  const [own] = (await buyer('/state')).requests;
+  assert.deepEqual([own.address, own.riderPhone], [delivery.address, undefined]);
+  assert.equal((await buyer('/requests/' + r.id + '/messages')).messages.length, 2);
+  const kept = (await admin('/state')).requests.find(x => x.id === r.id);
+  assert.deepEqual([kept.phone, kept.riderPhone], [delivery.phone, '09171112222']);
 });

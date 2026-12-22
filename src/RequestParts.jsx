@@ -160,7 +160,8 @@ export function Chat({ request: r, user }) {
           </p>
         ))}
       </div>
-      {r.status !== 'cancelled' && (
+      {r.chatClosed && <small>This chat is closed.</small>}
+      {r.status !== 'cancelled' && !r.chatClosed && (
         <form className="row" onSubmit={send}>
           <input
             aria-label="Message"

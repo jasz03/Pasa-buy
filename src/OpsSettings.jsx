@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { Pencil, Plus } from 'lucide-react'
 import { api, money, Modal } from './ui'
 
@@ -225,73 +225,6 @@ export function Fees({ settings, refresh }) {
         </section>
       </fieldset>
     </form>
-  )
-}
-
-export function Riders() {
-  const [riders, setRiders] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [error, fail] = useState('')
-  useEffect(() => {
-    api('staff')
-      .then((result) => setRiders(result.riders))
-      .catch((e) => fail(e.message))
-  }, [])
-  async function submit(e) {
-    e.preventDefault()
-    const form = e.currentTarget
-    if (busy) return
-    setBusy(true)
-    fail('')
-    try {
-      const { user } = await api('staff', Object.fromEntries(new FormData(form)))
-      setRiders([user, ...riders])
-      form.reset()
-    } catch (e) {
-      fail(e.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="ops-cols">
-      <form className="panel stack" onSubmit={submit}>
-        <h2>Add a rider</h2>
-        <label>
-          Rider name
-          <input name="name" required maxLength={80} />
-        </label>
-        <label>
-          Email address
-          <input type="email" name="email" required autoComplete="off" maxLength={254} />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            name="password"
-            minLength={8}
-            maxLength={256}
-            required
-            autoComplete="new-password"
-            placeholder="At least 8 characters"
-          />
-        </label>
-        <ErrorMessage error={error} />
-        <button className="primary" disabled={busy || !riders}>
-          Create rider
-        </button>
-      </form>
-      <section className="panel stack">
-        <h2>Rider accounts</h2>
-        {riders?.map((r) => (
-          <div key={r.id} className="rule">
-            <b>{r.name}</b>
-            <p>{r.email}</p>
-          </div>
-        ))}
-      </section>
-    </div>
   )
 }
 

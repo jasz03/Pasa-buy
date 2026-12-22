@@ -126,12 +126,14 @@ try {
   await fits(admin)
   await capture(admin, 'admin-report')
   await admin.setViewportSize({ width: 360, height: 800 })
-  for (const tab of ['Revenue', 'Fees', 'Menu', 'Riders']) {
+  for (const tab of ['Revenue', 'Fees', 'Menu', 'Riders', 'Customers']) {
     await click(admin, tab)
     await fits(admin)
     await capture(admin, 'admin-' + tab)
   }
+  await click(admin, 'Riders')
   await fill(admin, 'Rider name', 'Ana Rider')
+  await admin.getByLabel('Mobile number', { exact: true }).fill('09170000003')
   await fill(admin, 'Email', 'ana@example.org')
   await fill(admin, 'Password', randomUUID())
   await click(admin, 'Create rider')

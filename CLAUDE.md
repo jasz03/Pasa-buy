@@ -8,7 +8,14 @@ It is not a restaurant marketplace. The customer pins the actual store to buy fr
 
 - **Customer:** registers, sends a request, approves the final list, chats, pays on delivery. One active request at a time.
 - **Rider:** account created by an admin. Accepts, buys, delivers, remits. One active trip at a time.
-- **Admin:** monitors requests, cancels with a reason, sets fees and zones, adds riders, records remittances.
+- **Admin:** monitors requests, cancels with a reason, sets fees and zones, manages riders and customers, records remittances.
+
+Account rules:
+
+- A customer is blocked automatically after 2 failed deliveries that were their fault (reason "Other" does not count). A blocked customer can finish a current booking but cannot send new requests. After an unblock, the next such failure blocks again.
+- A suspended rider is logged out and cannot log in. A rider with an active booking cannot be suspended.
+- Forgotten password: the admin calls the registered number, then gives a one-time code that works for 30 minutes. There is no reset for admins.
+- Sign-in lasts 30 days without use, 24 hours for admins. Every use starts the time again.
 
 ## Booking flow
 
@@ -62,6 +69,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `src/RequestParts.jsx` | Lists, fees, receipt and chat shared by all roles |
 | `src/Operations.jsx` | Staff dashboard and tabs |
 | `src/Incidents.jsx` | Attention list, cancellation requests, failed deliveries, rider changes |
+| `src/People.jsx` | Rider and customer accounts, suspend or block, password reset codes |
 | `src/SystemStatus.jsx` | Backup and server error notices for admins |
 | `test/`, `qa/` | Server tests; browser checks using Chrome |
 
@@ -79,6 +87,7 @@ node qa/pins.mjs     # delivery pin and fee display
 node qa/navigation.mjs # rider navigation and live location
 node qa/ops.mjs
 node qa/incidents.mjs # no rider, cancel request, rider change, failed delivery
+node qa/people.mjs   # riders, customers, calling, password reset
 node qa/system.mjs   # backup warning, error list, security headers
 npm.cmd run backup   # back up the live database now
 ```
@@ -89,9 +98,9 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 
 1. Nothing is bought before the customer agrees to the exact list. Never substitute silently.
 2. Never change `request.request`, the customer's original list.
-3. Riders must not receive customer name, phone, address, notes or pin before accepting.
+3. Riders must not receive customer name, phone, address, notes or pin before accepting. They lose these details and the chat 24 hours after the booking ends. The customer sees the rider's number from acceptance until the same time.
 4. Money is whole centavos. Prices, fees and permissions are decided on the server.
-5. Never edit or reorder migrations 1–6. Add a new one, and back up the live database before upgrading it.
+5. Never edit or reorder migrations 1–7. Add a new one, and back up the live database before upgrading it.
 6. Never use `data/pasa-buy.sqlite` for tests. Never commit or share `data/`, `backups/` or `.superpowers/`; `data/accounts.txt` holds staff passwords and `data/backup-key.txt` opens the encrypted backups.
 7. Do not expand the legacy menu and order code, but keep its tests passing.
 8. Use only free services that need no credit card. Keep `GEOAPIFY_KEY` in `.env`, never in the client or Git. If a limit is reached or a service is down, never charge or guess.
@@ -101,7 +110,7 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 ## Not built or undecided
 
 - **Undecided:** distance fee values, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), how long to keep photos and chat.
-- **Not built:** distance-based fee, voice or turn-by-turn directions (Google Maps link instead), online payment, phone verification, push or SMS alerts, password recovery, rider suspension, customer issue reports, long-waiting charge for requests.
+- **Not built:** distance-based fee, voice or turn-by-turn directions (Google Maps link instead), online payment, phone verification, push or SMS alerts, self-service password recovery, changing your own password, customer issue reports, long-waiting charge for requests.
 - Runs locally on one computer. It is not publicly deployed.
 
 ## More detail

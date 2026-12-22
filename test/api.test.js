@@ -182,7 +182,7 @@ test('a rider can hold only one active delivery at a time', async t => {
   const third = client();
   await third('/register', { ...account, email: 'third@buyer.test' });
   const rider = await login('rider');
-  const secondRider = { name: 'Kai', email: 'kai@riders.test', password: randomUUID() };
+  const secondRider = { name: 'Kai', email: 'kai@riders.test', password: randomUUID(), phone: basket.phone };
   await admin('/staff', secondRider);
   const rival = client();
   await rival('/login', { ...secondRider, role: 'rider' });
@@ -221,7 +221,7 @@ test('a rider can hold only one active delivery at a time', async t => {
 test('only the assigned rider can purchase and settle, with verified adjustments and food approvals', async t => {
   const { buyer, admin, login, client, advance, restart } = await setup(t);
   const rider = await login('rider');
-  const second = { name: 'Kai', email: 'kai@riders.test', password: randomUUID() };
+  const second = { name: 'Kai', email: 'kai@riders.test', password: randomUUID(), phone: basket.phone };
   await admin('/staff', second);
   assert.equal((await admin('/staff')).riders.length, 2);
   const rival = client();

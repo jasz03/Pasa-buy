@@ -2,13 +2,23 @@
 
 **Last updated:** 22 December 2026
 **Branch:** `main` (no Git remote configured)
-**Latest code commit:** `feat(requests): add failed deliveries, cancel requests, rider changes and warnings`
+**Latest code commit:** `feat(accounts): add rider and customer management, password reset and calling`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: Stage 2 of the feature roadmap
+## Latest change: Stage 3 of the feature roadmap
 
-- Built D6, D7, C10, A2, A3 and A4. The owner's five answers are in section 10 of [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md). **Stage 3 and later are not approved.**
+- Built A6, C4, A7, R5, R7 and R13. The owner's answers are in section 10 of [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md). **Stage 4 and later are not approved.**
+- `user_blocks` holds blocked customers and suspended riders. `password_resets` holds one hashed code per person.
+- Admin endpoints: `GET /api/customers`, `PUT /api/staff/:id` (phone), `POST /api/users/:id/block`, `unblock` and `reset-code`. Public: `POST /api/reset-password`. Signed in: `POST /api/logout-all`.
+- `detailsOver` in `server/requests.js` decides when details and chat close. `chatClosed` tells the screens. Nothing is deleted: the admin still sees everything.
+- Riders need a mobile number. Riders made before this have none until the admin adds it.
+- An open screen refreshes by itself and counts as use, so an open admin dashboard stays signed in.
+- Migration 7 runs at the next server start.
+
+## Before that: Stage 2 of the feature roadmap
+
+- Built D6, D7, C10, A2, A3 and A4. The owner's five answers are in section 10 of [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md).
 - New request actions: `fail`, `settle`, `ask-cancel`, `decline-cancel`, `reassign`. New final status: `failed`.
 - `settings.limits` holds the food limit and warning minutes. Settings saved with older quotes do not have it, so `validateSettings` does not require it.
 - `movedAt` is the time a booking entered its step; `shared/attention.js` uses it.
@@ -60,15 +70,15 @@ The owner asked for the whole journey to work, so milestones 2–5 and 7 were de
 
 ## Verification (22 December 2026, Node 24.15.0)
 
-- `npm test`: 66/66 pass. `npm run build`: pass.
-- `qa/requests.mjs`, `navigation.mjs`, `pins.mjs`, `ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs`, `system.mjs`, `incidents.mjs`: all pass. `browser`, `accounts` and `customer` need `node qa/serve.mjs` on port 3100, or another port through `PORT` and `URL`. The checks are independent and can run in parallel, except run `accounts` after `browser`.
-- The live database was backed up to `backups/pasa-buy-2026-12-22T09-33-23-419Z.sqlite` before Stage 2, and migration 6 was rehearsed on a copy of it. The live database moves to migration 6 at its next server start.
+- `npm test`: 71/71 pass. `npm run build`: pass.
+- `qa/requests.mjs`, `navigation.mjs`, `pins.mjs`, `ops.mjs`, `browser.mjs`, `accounts.mjs`, `customer.mjs`, `system.mjs`, `incidents.mjs`, `people.mjs`: all pass. `browser`, `accounts` and `customer` need `node qa/serve.mjs` on port 3100, or another port through `PORT` and `URL`. The checks are independent and can run in parallel, except run `accounts` after `browser`.
+- The live database was backed up to `backups/pasa-buy-2026-12-22T09-43-18-158Z.sqlite` before Stage 3, and the upgrade to migration 7 was rehearsed on a copy of it. The live database is upgraded at its next server start.
 
 ## Not built
 
 - Long Waiting Time charge for requests, image messages, item photos, and a formal customer verify or report-issue button.
 - Push or SMS notifications: screens poll every 5–7 seconds.
-- Customer management, rider suspension, password recovery, phone verification, audit timeline, retention rules.
+- Self-service password recovery, changing your own password, phone verification, audit timeline, retention rules.
 - Retirement of the legacy menu and order screens. State and history lists are not paginated.
 
 ## Owner decisions still needed
@@ -78,9 +88,9 @@ Decided: riders keep 75% of the delivery fee and remit 25%. Open: pins outside c
 ## Ready-to-copy continuation prompt
 
 ```text
-Continue PASA-BUY in D:\PASA-BUY on branch main; do not rebuild it. Read docs/handoffs/OPENCODE-HANDOFF.md, docs/PERSONAL-SHOPPING.md and docs/PROJECT-STATUS.md section 13. Confirm the baseline with git status, npm test (66/66) and npm run build.
+Continue PASA-BUY in D:\PASA-BUY on branch main; do not rebuild it. Read docs/handoffs/OPENCODE-HANDOFF.md, docs/PERSONAL-SHOPPING.md and docs/PROJECT-STATUS.md section 13. Confirm the baseline with git status, npm test (71/71) and npm run build.
 
 Read docs/FEATURE-ROADMAP.md and ask the owner which stage is approved. Earlier plan: if docs/DISTANCE-FEE-DECISIONS.md is filled in, build the distance fee. Otherwise finish Milestone 6 (customer verification). After purchase the customer can confirm the itemised purchase or report an issue with a reason; the rider and admin see it; admin can resolve it with a note. Do not decide refund or non-payment rules: ask the owner. Also add the Long Waiting Time charge to requests using the existing rule (over 30 minutes at the store, rider requests, admin confirms, once only).
 
-Rules: never edit migrations 1-6, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
+Rules: never edit migrations 1-7, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
 ```

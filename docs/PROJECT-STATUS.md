@@ -5,6 +5,8 @@
 
 ---
 
+> **Update, 22 December 2026 (Stage 3):** rider and customer management, suspend and block, password reset codes, calling the rider, longer sign-in, and customer details hidden from riders after 24 hours. Migration 7 is new, and 71 tests pass.
+>
 > **Update, 22 December 2026 (Stage 2):** every booking can now end: failed deliveries with rider repayment, cancellation requests, rider changes, a food limit and warnings for unclaimed or stuck bookings. Migration 6 is new, and 66 tests pass.
 >
 > **Update, 22 December 2026 (Stage 1):** daily backups with an encrypted second copy, an error log, browser security headers and a sign-in limit per account are in place, and 59 tests pass. This replaces what sections 7 to 10 say about manual backups, missing headers and missing logging.

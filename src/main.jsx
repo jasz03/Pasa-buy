@@ -19,6 +19,8 @@ const Operations = lazy(() => import('./Operations'))
 function Access({ done }) {
   const [role, setRole] = useState('customer'),
     [signup, setSignup] = useState(false),
+    [reset, setReset] = useState(false),
+    [notice, setNotice] = useState(''),
     [error, fail] = useState(''),
     [busy, setBusy] = useState(false)
   return (
@@ -31,6 +33,14 @@ function Access({ done }) {
         if (!signup) body.role = role
         setBusy(true)
         try {
+          if (reset) {
+            await api('reset-password', body)
+            setReset(false)
+            setNotice('Password changed. Log in with your new password.')
+            fail('')
+            e.target.reset()
+            return
+          }
           await api(signup ? 'register' : 'login', body)
           await done()
         } catch (e) {
@@ -53,6 +63,8 @@ function Access({ done }) {
             onClick={() => {
               setRole(id)
               setSignup(false)
+              setReset(false)
+              setNotice('')
               fail('')
             }}
           >
@@ -61,6 +73,17 @@ function Access({ done }) {
           </button>
         ))}
       </div>
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {reset && (
+        <p>
+          Ask PASA-BUY for a code. We call the mobile number on your account and read the code to you. It
+          works for 30 minutes.
+        </p>
+      )}
       {signup && (
         <>
           <label>
@@ -77,15 +100,27 @@ function Access({ done }) {
         Email address
         <input type="email" name="email" required autoComplete="username" />
       </label>
+      {reset && (
+        <label>
+          Code
+          <input
+            name="code"
+            required
+            maxLength={20}
+            autoComplete="one-time-code"
+            placeholder="XXXX-XXXX"
+          />
+        </label>
+      )}
       <label>
-        Password
+        {reset ? 'New password' : 'Password'}
         <input
           name="password"
           type="password"
           minLength="8"
           placeholder="At least 8 characters"
           required
-          autoComplete={signup ? 'new-password' : 'current-password'}
+          autoComplete={signup || reset ? 'new-password' : 'current-password'}
         />
       </label>
       {error && (
@@ -94,14 +129,34 @@ function Access({ done }) {
         </div>
       )}
       <button className="primary" disabled={busy}>
-        {busy ? 'One moment…' : signup ? 'Create customer account' : 'Log in as ' + role}
+        {busy
+          ? 'One moment…'
+          : reset
+            ? 'Change password'
+            : signup
+              ? 'Create customer account'
+              : 'Log in as ' + role}
       </button>
-      {role === 'customer' && (
+      {role !== 'admin' && !signup && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            setReset(!reset)
+            setNotice('')
+            fail('')
+          }}
+        >
+          {reset ? 'Back to login' : 'Forgot password?'}
+        </button>
+      )}
+      {role === 'customer' && !reset && (
         <button
           type="button"
           className="link"
           onClick={() => {
             setSignup(!signup)
+            setNotice('')
             fail('')
           }}
         >
@@ -138,9 +193,9 @@ function App() {
   }, [])
   const user = state?.user,
     shop = !user || user.role === 'customer'
-  async function logout() {
+  async function logout(path = 'logout') {
     try {
-      await api('logout', {})
+      await api(path, {})
       setState(null)
       setLoc(null)
       open('')
@@ -180,10 +235,13 @@ function App() {
             )}
             {user ? (
               <>
-                <span className="username">
-                  {user.name} · {user.role}
-                </span>
-                <button className="soft" aria-label="Log out" onClick={logout}>
+                <button className="username" aria-label="Account" onClick={() => open('account')}>
+                  <UserRound size={18} />
+                  <span>
+                    {user.name} · {user.role}
+                  </span>
+                </button>
+                <button className="soft" aria-label="Log out" onClick={() => logout()}>
                   <LogOut size={17} />
                   <span>Log out</span>
                 </button>
@@ -236,9 +294,13 @@ function App() {
               <p>{user.email}</p>
               {user.phone && <p>{user.phone}</p>}
             </div>
-            <button className="soft" onClick={logout}>
+            <button className="soft" onClick={() => logout()}>
               <LogOut size={17} /> Log out
             </button>
+            <button className="link" onClick={() => logout('logout-all')}>
+              Log out on all devices
+            </button>
+            <small>Use this if you lost a phone or used a shared one.</small>
           </div>
         </Modal>
       )}

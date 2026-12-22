@@ -38,7 +38,16 @@ try {
   await page.getByText('Test failure').waitFor()
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
   // Every screen, including the map, must load under the security headers.
-  for (const tab of ['Remittance', 'Revenue', 'Orders', 'Fees', 'Zones', 'Menu', 'Riders']) {
+  for (const tab of [
+    'Remittance',
+    'Revenue',
+    'Orders',
+    'Fees',
+    'Zones',
+    'Menu',
+    'Riders',
+    'Customers',
+  ]) {
     await page.getByRole('button', { name: tab, exact: true }).click()
     if (tab === 'Zones') await page.locator('.leaflet-tile-loaded').first().waitFor()
   }

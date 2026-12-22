@@ -51,7 +51,12 @@ try {
   const admin = await staff('admin', 1300)
   const rider = await staff('rider', 390)
   const second = { role: 'rider', email: 'r2@example.test', password: randomUUID() }
-  await post(admin, 'staff', { name: 'Second Rider', email: second.email, password: second.password })
+  await post(admin, 'staff', {
+    name: 'Second Rider',
+    email: second.email,
+    password: second.password,
+    phone: '09170000002',
+  })
   const rider2 = await open(390, 'login', second)
   const buyer = await open(390, 'register', {
     name: 'Ana Buyer',

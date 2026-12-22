@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Bike, ChevronRight, MapPin, Plus, ShieldCheck, Store, Trash2 } from 'lucide-react'
+import { Bike, ChevronRight, MapPin, Phone, Plus, ShieldCheck, Store, Trash2 } from 'lucide-react'
 import { api, Modal, money, stamp } from './ui'
 import Location, { MapView } from './Map'
 import { RiderLocation, trackable } from './Tracking'
@@ -162,6 +162,11 @@ function RequestDetails({ request: r, user, act, busy, now, limits }) {
           </b>
           <small>{r.riderName ? 'Rider: ' + r.riderName : r.area + ' · ' + r.band + ' rate'}</small>
         </div>
+        {r.riderPhone && (
+          <a className="callLink" href={'tel:' + r.riderPhone}>
+            <Phone size={17} /> Call {r.riderName} · {r.riderPhone}
+          </a>
+        )}
         <Steps status={r.status} />
         {r.status === 'approval' && <Decision request={r} act={act} busy={busy} key={r.proposal.id} />}
         <NoRider request={r} now={now} limit={limits.unclaimed} act={act} busy={busy} />
@@ -662,11 +667,16 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
                   {error}
                 </p>
               )}
+              {user?.blocked && (
+                <p className="warning">
+                  Your account cannot send new requests. Please contact PASA-BUY.
+                </p>
+              )}
               <button
                 type="submit"
                 form="request-form"
                 className="primary submitRequest"
-                disabled={busy || !!live}
+                disabled={busy || !!live || user?.blocked}
               >
                 {busy
                   ? 'Sending request…'

@@ -355,7 +355,16 @@ function RequestTicket({ request: r, user, refresh, riders }) {
           Rider keeps {money(r.riderPay)} · Remits {money(r.platform)} ({r.share}% of delivery)
         </small>
       )}
-      {admin && <b>{r.riderName || 'No rider yet'}</b>}
+      {admin && (
+        <div className="row">
+          <b>{r.riderName || 'No rider yet'}</b>
+          {r.riderPhone && (
+            <a className="callLink" href={'tel:' + r.riderPhone}>
+              <Phone size={15} /> {r.riderPhone}
+            </a>
+          )}
+        </div>
+      )}
       {r.store && (
         <div className="ops-contact">
           <b>Buy from: {r.store.name}</b>
@@ -399,6 +408,9 @@ function RequestTicket({ request: r, user, refresh, riders }) {
             )}
           </div>
         </div>
+      )}
+      {!admin && r.chatClosed && (
+        <small>Customer details are hidden 24 hours after a booking ends.</small>
       )}
       <CancelAsk request={r} admin={admin} act={act} busy={busy} />
       {r.failure && <Failure request={r} admin={admin} act={act} busy={busy} />}
@@ -502,7 +514,7 @@ function RequestTicket({ request: r, user, refresh, riders }) {
           <Chat request={r} user={user} />
         </LazyDetails>
       )}
-      {!admin && r.status !== 'open' && <Chat request={r} user={user} />}
+      {!admin && r.status !== 'open' && !r.chatClosed && <Chat request={r} user={user} />}
     </article>
   )
 }

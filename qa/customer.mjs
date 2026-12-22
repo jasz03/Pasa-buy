@@ -30,7 +30,10 @@ try {
   await click('Create customer account')
   // On phones, Log out is under Account in the bottom navigation.
   await click('Account')
-  await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Log out' }).waitFor()
+  await page
+    .getByRole('dialog', { name: 'Account' })
+    .getByRole('button', { name: 'Log out', exact: true })
+    .waitFor()
   await click('Close')
 
   await page.getByLabel('Your shopping request').fill(sample)

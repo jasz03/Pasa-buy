@@ -139,6 +139,19 @@ export const migrations = [
         WHERE key='settings';
     `,
   },
+  {
+    id: 7,
+    name: 'blocked accounts and password reset codes',
+    // A blocked customer cannot send requests. A blocked (suspended) rider cannot sign in.
+    sql: `
+      CREATE TABLE user_blocks(
+        userId TEXT PRIMARY KEY REFERENCES users(id), at INTEGER NOT NULL, reason TEXT NOT NULL
+      );
+      CREATE TABLE password_resets(
+        userId TEXT PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL, expires INTEGER NOT NULL
+      );
+    `,
+  },
 ];
 
 function fingerprint(migration) {
