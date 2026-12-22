@@ -91,6 +91,29 @@ export const migrations = [
       CREATE INDEX IF NOT EXISTS requests_status ON requests(status);
     `,
   },
+  {
+    id: 4,
+    name: 'request messages, receipts and remittances',
+    sql: `
+      CREATE TABLE request_messages(
+        id INTEGER PRIMARY KEY, requestId TEXT NOT NULL REFERENCES requests(id),
+        senderId TEXT NOT NULL REFERENCES users(id), at INTEGER NOT NULL, body TEXT NOT NULL
+      );
+      CREATE INDEX request_messages_request ON request_messages(requestId, id);
+      CREATE TABLE request_receipts(
+        requestId TEXT PRIMARY KEY REFERENCES requests(id), image BLOB NOT NULL
+      );
+      CREATE TABLE remittances(
+        id TEXT PRIMARY KEY, riderId TEXT NOT NULL REFERENCES users(id),
+        adminId TEXT NOT NULL REFERENCES users(id), at INTEGER NOT NULL,
+        due INTEGER NOT NULL, received INTEGER NOT NULL CHECK(received >= 0), note TEXT NOT NULL
+      );
+      CREATE TABLE remittance_items(
+        requestId TEXT PRIMARY KEY REFERENCES requests(id),
+        remittanceId TEXT NOT NULL REFERENCES remittances(id)
+      );
+    `,
+  },
 ];
 
 function fingerprint(migration) {

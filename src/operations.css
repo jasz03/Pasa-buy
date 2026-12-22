@@ -260,3 +260,29 @@
     padding: 11px;
   }
 }
+
+.ops .ops-listrow {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) 92px auto;
+  gap: 8px;
+  align-items: end;
+}
+.ops .ops-listrow input {
+  padding: 10px 7px;
+}
+.ops .ops-remit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ops .ops-remit input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.ops .ops-remit span {
+  flex: 1;
+}
+.ops .ops-remit small {
+  display: block;
+}

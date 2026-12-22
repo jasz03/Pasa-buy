@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { defaults, resolveArea, quote, isValidQuote, validateSettings } from './pricing.js';
 import { openDatabase, passwordHash, transaction } from './db.js';
 import { createOrder, transition, subtotal, price, requireCondition as check } from './orders.js';
-import { createRequest, uniqueReference } from './requests.js';
+import { createRequest, transitionRequest, uniqueReference, viewRequest } from './requests.js';
 import { parseRequestText, requestLimits } from '../shared/requests.js';
 import boundaries from './areas.json' with { type: 'json' };
 
@@ -44,10 +44,17 @@ const requestItem = z.object({
 const requestQuote = z.object({
   pin, area, phone, address: string(300), notes: z.string().trim().max(500).default(''),
 });
+const requestItems = z.array(requestItem).min(1).max(requestLimits.items);
+const receiptPhoto = z.string().max(940_000).transform(s => Buffer.from(s, 'base64'))
+  .refine(b => b.length > 3 && b.readUIntBE(0, 3) === 0xffd8ff, 'Attach a JPEG photo of the receipt.');
+const remittance = z.object({
+  riderId: string(80), requestIds: z.array(string(80)).max(1000), received: price,
+  note: z.string().trim().max(300).default(''),
+});
 const shoppingRequest = z.object({
   quoteId: string(80),
   requestText: z.string().max(requestLimits.text).default(''),
-  items: z.array(requestItem).min(1).max(requestLimits.items).optional(),
+  items: requestItems.optional(),
   instructions: z.string().trim().max(requestLimits.instructions).optional(),
 }).refine(input => input.requestText.trim().length > 0 || input.items?.length, {
   message: 'Describe what you would like us to buy.', path: ['requestText'],
@@ -101,9 +108,9 @@ function catalogItems(items, catalog) {
   return result;
 }
 
-export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now } = {}) {
+export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = Date.now, trustProxy = false } = {}) {
   const db = await openDatabase(dbPath);
-  const app = Fastify();
+  const app = Fastify({ trustProxy });
   app.addHook('onClose', async () => db.close());
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
@@ -222,11 +229,8 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     check(isValidQuote(q, at), 'Quote expired. Request a new quote.', 409);
     check(candidates(q.pin, config('zones')).includes(q.area), 'Delivery zone changed. Check your pin.', 409);
     const parsed = parseRequestText(input.requestText);
-    const items = input.items?.length ? input.items : parsed.items.map(item => ({
-      name: item.name, qty: item.qty, store: '', brand: '', size: '', flavor: '',
-      instructions: '', alternatives: '',
-    }));
-    check(items.length > 0, 'List at least one item you want us to buy.', 400);
+    check(input.items?.length || parsed.items.length, 'List at least one item you want us to buy.', 400);
+    const items = input.items?.length ? input.items : requestItems.parse(parsed.items);
     const request = createRequest({
       quote: q, settings: JSON.parse(row.settings), user,
       requestText: input.requestText, items,
@@ -239,20 +243,92 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     record(user, 'request.create', request);
     return request;
   }));
-  app.post('/api/requests/:id/:action', auth(), async ({ user, params }) => transaction(db, () => {
-    const row = db.prepare('SELECT snapshot FROM requests WHERE id=?').get(params.id);
+  // One active trip per rider across shopping requests and legacy orders.
+  const checkFree = user => check(!db.prepare(`
+    SELECT 1 FROM orders WHERE riderId=:id AND status NOT IN ('completed', 'cancelled')
+    UNION ALL SELECT 1 FROM requests WHERE riderId=:id AND status NOT IN ('completed', 'cancelled') LIMIT 1
+  `).get({ id: user.id }), 'Finish your current delivery before claiming another order.', 409);
+  app.post('/api/requests/:id/:action', auth(), async ({ user, params, body }) => transaction(db, () => {
+    const row = db.prepare(`SELECT r.snapshot, q.snapshot AS quoted, q.settings
+      FROM requests r JOIN quotes q ON r.quoteId=q.id WHERE r.id=?`).get(params.id);
+    check(row, 'Shopping request not found.', 404);
+    const request = transitionRequest(JSON.parse(row.snapshot), params.action, body, user,
+      { quoted: JSON.parse(row.quoted), settings: JSON.parse(row.settings) }, now());
+    if (params.action === 'accept') checkFree(user);
+    if (params.action === 'purchase') {
+      db.prepare('INSERT INTO request_receipts VALUES (?, ?)').run(request.id, receiptPhoto.parse(body.photo));
+    }
+    db.prepare('UPDATE requests SET snapshot=? WHERE id=?').run(JSON.stringify(request), request.id);
+    record(user, 'request.' + params.action, request);
+    return viewRequest(request, user);
+  }));
+  // Only the customer, the assigned rider and admins may open a request's chat or receipt.
+  function participant(user, id) {
+    const row = db.prepare('SELECT snapshot FROM requests WHERE id=?').get(id);
     check(row, 'Shopping request not found.', 404);
     const request = JSON.parse(row.snapshot);
-    check(params.action === 'cancel', 'Unknown request action.', 404);
-    check(user.id === request.customerId || user.role === 'admin', 'Access denied.', 403);
-    check(request.status === 'open', 'This request can no longer be cancelled.', 409);
-    request.status = 'cancelled';
-    request.cancelledAt = now();
-    request.cancelledBy = user.id;
-    request.cancelledByRole = user.role;
-    db.prepare('UPDATE requests SET snapshot=? WHERE id=?').run(JSON.stringify(request), request.id);
-    record(user, 'request.cancel', request);
+    check(user.role === 'admin' || user.id === request.customerId || user.id === request.riderId);
     return request;
+  }
+  app.get('/api/requests/:id/messages', auth(), async ({ user, params }) => {
+    const request = participant(user, params.id);
+    // A replacement rider must not read the previous rider's conversation.
+    const since = user.role === 'rider' ? request.claimedAt : 0;
+    return { messages: db.prepare(`SELECT m.id, m.at, m.body, u.name, u.role FROM request_messages m
+      JOIN users u ON u.id=m.senderId WHERE requestId=? AND at>=? ORDER BY m.id`).all(params.id, since) };
+  });
+  app.post('/api/requests/:id/messages', { ...auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async ({ user, params, body }) => transaction(db, () => {
+      const message = string(1000).parse(body?.body);
+      const request = participant(user, params.id);
+      check(request.riderId && request.status !== 'cancelled', 'Chat opens when a rider accepts the request.', 409);
+      db.prepare('INSERT INTO request_messages(requestId, senderId, at, body) VALUES (?, ?, ?, ?)')
+        .run(params.id, user.id, now(), message);
+      return { sent: true };
+    }));
+  app.get('/api/requests/:id/receipt', auth(), async ({ user, params }, reply) => {
+    participant(user, params.id);
+    const row = db.prepare('SELECT image FROM request_receipts WHERE requestId=?').get(params.id);
+    check(row, 'No receipt photo yet.', 404);
+    return reply.header('X-Content-Type-Options', 'nosniff').type('image/jpeg').send(Buffer.from(row.image));
+  });
+  app.get('/api/remittances', auth(), async ({ user }) => {
+    check(user.role !== 'customer');
+    const scope = user.role === 'admin' ? null : user.id;
+    const bookings = db.prepare(`SELECT r.snapshot, i.remittanceId FROM requests r
+      LEFT JOIN remittance_items i ON i.requestId=r.id
+      WHERE status='completed' AND (:scope IS NULL OR riderId=:scope) ORDER BY r.rowid DESC`).all({ scope });
+    return {
+      bookings: bookings.map(row => {
+        const r = JSON.parse(row.snapshot);
+        return { id: r.id, reference: r.reference, riderId: r.riderId, riderName: r.riderName,
+          completedAt: r.completedAt, collected: r.total, food: r.food, riderPay: r.riderPay, due: r.platform,
+          remittanceId: row.remittanceId };
+      }),
+      remittances: db.prepare(`SELECT m.*, u.name AS riderName, a.name AS adminName FROM remittances m
+        JOIN users u ON u.id=m.riderId JOIN users a ON a.id=m.adminId
+        WHERE :scope IS NULL OR m.riderId=:scope ORDER BY m.rowid DESC`).all({ scope }),
+    };
+  });
+  app.post('/api/remittances', admin, async ({ user, body }) => transaction(db, () => {
+    const input = remittance.parse(body);
+    const ids = new Set(input.requestIds);
+    check(ids.size || input.received, 'Choose bookings or enter the cash received.', 400);
+    check(db.prepare("SELECT 1 FROM users WHERE id=? AND role='rider'").get(input.riderId), 'Rider not found.', 404);
+    let due = 0;
+    for (const id of ids) {
+      const row = db.prepare(`SELECT snapshot FROM requests WHERE id=? AND riderId=? AND status='completed'
+        AND id NOT IN (SELECT requestId FROM remittance_items)`).get(id, input.riderId);
+      check(row, 'A booking was already remitted or is not completed. Refresh and try again.', 409);
+      due += JSON.parse(row.snapshot).platform;
+    }
+    check(input.received === due || input.note, 'Explain why the cash received differs from the amount due.', 400);
+    const saved = { id: randomUUID(), riderId: input.riderId, adminId: user.id, at: now(), due,
+      received: input.received, note: input.note };
+    db.prepare('INSERT INTO remittances VALUES (:id, :riderId, :adminId, :at, :due, :received, :note)').run(saved);
+    for (const id of ids) db.prepare('INSERT INTO remittance_items VALUES (?, ?)').run(id, saved.id);
+    record(user, 'remittance', { ...saved, requestIds: [...ids] });
+    return saved;
   }));
 
   function visibleOrders(user) {
@@ -273,15 +349,11 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     if (!user) return [];
     const where = user.role === 'admin' ? '' : user.role === 'rider'
       ? "WHERE status='open' OR riderId=?" : 'WHERE customerId=?';
-    const rows = db.prepare('SELECT snapshot FROM requests ' + where + ' ORDER BY rowid DESC')
-      .all(...(where ? [user.id] : []));
-    return rows.map(row => {
-      const request = JSON.parse(row.snapshot);
-      if (user.role === 'rider' && request.status === 'open') {
-        for (const key of ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId']) delete request[key];
-      }
-      return request;
-    });
+    return db.prepare('SELECT snapshot FROM requests ' + where + ' ORDER BY rowid DESC')
+      .all(...(where ? [user.id] : []))
+      .map(row => JSON.parse(row.snapshot))
+      .filter(r => !(user.role === 'rider' && r.status === 'open' && r.rejections?.some(x => x.id === user.id)))
+      .map(r => viewRequest(r, user));
   }
   app.get('/api/state', async ({ user }) => ({
     user, menu: config('menu'), settings: config('settings'), orders: visibleOrders(user),
@@ -289,7 +361,8 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   }));
   app.get('/api/revenue', admin, async () => {
     const totals = { food: 0, fee: 0, total: 0, platform: 0, riderPay: 0 };
-    const rows = db.prepare("SELECT snapshot FROM orders WHERE status='completed'").all();
+    const rows = db.prepare(`SELECT snapshot FROM orders WHERE status='completed'
+      UNION ALL SELECT snapshot FROM requests WHERE status='completed'`).all();
     for (const row of rows) {
       const order = JSON.parse(row.snapshot);
       for (const key of Object.keys(totals)) totals[key] += order[key];
@@ -333,11 +406,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     const row = db.prepare('SELECT o.snapshot, q.settings FROM orders o JOIN quotes q ON o.quoteId=q.id WHERE o.id=?')
       .get(params.id);
     check(row, 'Order not found.', 404);
-    if (params.action === 'claim') {
-      const busy = db.prepare("SELECT 1 FROM orders WHERE riderId=? AND status NOT IN ('completed', 'cancelled') LIMIT 1")
-        .get(user.id);
-      check(!busy, 'Finish your current delivery before claiming another order.', 409);
-    }
+    if (params.action === 'claim') checkFree(user);
     const order = transition(JSON.parse(row.snapshot), params.action, body, user, JSON.parse(row.settings), now());
     db.prepare('UPDATE orders SET snapshot=? WHERE id=?').run(JSON.stringify(order), order.id);
     record(user, params.action, order);

@@ -15,6 +15,8 @@ export const requestLimits = {
 const instructionStart = /^(please|note|notes|instruction|instructions|special instructions?|reminder|make sure)\b/i;
 const bullet = /^[-*•·]\s+/;
 const numbered = /^\d+[.)]\s+/;
+// Product names that start with a number, not a quantity: "7 Up", "3 in 1 coffee".
+const numberedName = /^(?:7[\s-]*up|\d+\s*in\s*1)\b/i;
 
 export function parseRequestText(text = '') {
   const items = [];
@@ -28,7 +30,7 @@ export function parseRequestText(text = '') {
     if (!line) continue;
     // A heading such as "Please buy the following:" introduces the list.
     if (/:$/.test(line)) continue;
-    const quantity = line.match(/^(\d{1,2})\s*(?:x|×)?\s+(.+)$/i);
+    const quantity = !numberedName.test(line) && line.match(/^(\d{1,2})\s*(?:x|×)?\s+(.+)$/i);
     if (quantity) {
       const qty = Math.max(1, Math.min(requestLimits.qty, Number(quantity[1])));
       const name = quantity[2].trim();

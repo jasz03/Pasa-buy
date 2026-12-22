@@ -4,8 +4,10 @@ import {
   ChartNoAxesCombined,
   ClipboardList,
   Download,
+  HandCoins,
   MapPinned,
   RefreshCw,
+  ShoppingBag,
   SlidersHorizontal,
   Utensils,
 } from 'lucide-react'
@@ -13,6 +15,8 @@ import { money, stamp } from './ui'
 import { ZoneEditor } from './Map'
 import { closed, History, Queue } from './OpsOrders'
 import { Fees, Riders, Menu } from './OpsSettings'
+import { asOrder, Requests } from './OpsRequests'
+import Remittance from './Remittance'
 import './operations.css'
 
 const day = (time) => new Date(time + 8 * 3600000).toISOString().slice(0, 10)
@@ -134,12 +138,13 @@ function Revenue({ orders, now }) {
   )
 }
 
-function Rider({ orders, now, refresh }) {
+function Rider({ orders, requests, user, now, refresh }) {
   const active = orders.filter((o) => !closed(o) && o.status !== 'open')
   const history = orders.filter(closed)
-  const done = history.filter((o) => o.status === 'completed')
+  const all = [...orders, ...requests.map(asOrder)]
+  const done = all.filter((o) => o.status === 'completed')
   const earned = totals(done)
-  const advanced = totals(active.filter((o) => o.status === 'purchased'))
+  const advanced = totals(all.filter((o) => o.status === 'purchased'))
   return (
     <>
       <Metrics
@@ -150,6 +155,11 @@ function Rider({ orders, now, refresh }) {
           ['Net COD collected', earned.total, 'Includes ' + money(earned.platform) + ' platform share'],
         ]}
       />
+      <Requests requests={requests} user={user} refresh={refresh} />
+      <section className="stack">
+        <h2>My remittance</h2>
+        <Remittance user={user} version={done.length} />
+      </section>
       {active.length > 0 && <Queue title="My deliveries" orders={active} now={now} refresh={refresh} />}
       <Queue
         title="Available orders"
@@ -166,6 +176,8 @@ function Rider({ orders, now, refresh }) {
 }
 
 const tabs = [
+  ['Requests', ShoppingBag],
+  ['Remittance', HandCoins],
   ['Revenue', ChartNoAxesCombined],
   ['Orders', ClipboardList],
   ['Fees', SlidersHorizontal],
@@ -175,8 +187,8 @@ const tabs = [
 ]
 
 export default function Operations({ state, refresh }) {
-  const [tab, setTab] = useState('Revenue')
-  const { user, orders, serverTime: now } = state
+  const [tab, setTab] = useState('Requests')
+  const { user, orders, requests, serverTime: now } = state
   const admin = user.role === 'admin'
   const active = orders.filter((o) => !closed(o))
   return (
@@ -198,7 +210,9 @@ export default function Operations({ state, refresh }) {
               </button>
             ))}
           </nav>
-          {tab === 'Revenue' && <Revenue orders={orders} now={now} />}
+          {tab === 'Requests' && <Requests requests={requests} user={user} refresh={refresh} />}
+          {tab === 'Remittance' && <Remittance user={user} />}
+          {tab === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
           {tab === 'Orders' && (
             <>
               <Queue title="Active orders" orders={active} admin now={now} refresh={refresh} />
@@ -214,7 +228,9 @@ export default function Operations({ state, refresh }) {
           {tab === 'Riders' && <Riders />}
         </>
       )}
-      {user.role === 'rider' && <Rider orders={orders} now={now} refresh={refresh} />}
+      {user.role === 'rider' && (
+        <Rider orders={orders} requests={requests} user={user} now={now} refresh={refresh} />
+      )}
     </div>
   )
 }

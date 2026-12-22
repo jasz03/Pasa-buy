@@ -161,7 +161,7 @@ test('legacy databases upgrade in place, keep data, and serve the app', async t 
 
   // A second start is a no-op and keeps migration timestamps stable.
   db = box.keep(await openDatabase(path, { now: () => 222 }));
-  assert.deepEqual(column(db, 'SELECT appliedAt FROM schema_migrations ORDER BY id'), [111, 111, 111]);
+  assert.deepEqual(column(db, 'SELECT appliedAt FROM schema_migrations ORDER BY id'), migrations.map(() => 111));
   assert.equal(column(db, 'SELECT COUNT(*) FROM requests')[0], 0);
   db.close();
 
@@ -192,7 +192,7 @@ test('a database that already has the trip index but no history is adopted clean
   assert.deepEqual(JSON.parse(db.prepare('SELECT snapshot FROM orders').get().snapshot), order);
   db.close();
   db = box.keep(await openDatabase(box.path, { now: () => 444 }));
-  assert.deepEqual(column(db, 'SELECT appliedAt FROM schema_migrations ORDER BY id'), [333, 333, 333]);
+  assert.deepEqual(column(db, 'SELECT appliedAt FROM schema_migrations ORDER BY id'), migrations.map(() => 333));
   db.close();
 });
 
@@ -230,7 +230,7 @@ test('an upgrade blocked by duplicate active trips fails safely and succeeds aft
   raw.close();
 
   const db = box.keep(await openDatabase(box.path, { now: () => 666 }));
-  assert.deepEqual(column(db, 'SELECT id FROM schema_migrations ORDER BY id'), [1, 2, 3]);
+  assert.deepEqual(column(db, 'SELECT id FROM schema_migrations ORDER BY id'), migrations.map(m => m.id));
   assert.equal(column(db, "SELECT COUNT(*) FROM sqlite_master WHERE name='one_active_trip'")[0], 1);
   assert.equal(column(db, "SELECT COUNT(*) FROM sqlite_master WHERE name='one_active_request'")[0], 1);
   assert.deepEqual(column(db, "SELECT id || ':' || status FROM orders ORDER BY id"), ['o-1:claimed', 'o-2:cancelled']);

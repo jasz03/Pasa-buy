@@ -1,0 +1,153 @@
+// Full request journey in Chrome: list, accept, agree, buy, deliver, remit. Isolated database; needs a build.
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { chromium } from 'playwright'
+import { buildApp } from '../server/app.js'
+
+const dir = mkdtempSync(join(tmpdir(), 'pasa-requests-qa-'))
+const app = await buildApp({ dbPath: join(dir, 'qa.sqlite') })
+let browser
+try {
+  const url = await app.listen({ port: 0, host: '127.0.0.1' })
+  browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome' })
+  const errors = []
+  async function open(width, path, data) {
+    const page = await (await browser.newContext({ viewport: { width, height: 850 } })).newPage()
+    page.setDefaultTimeout(5000)
+    page.on('pageerror', (e) => errors.push(e.message))
+    await post(page, path, data)
+    await page.goto(url)
+    return page
+  }
+  async function post(page, path, data, method = 'post') {
+    const res = await page.request[method](url + '/api/' + path, { data })
+    assert.equal(res.status(), 200, await res.text())
+    return res.json()
+  }
+  const staff = (role, width) => {
+    const line = readFileSync(join(dir, 'accounts.txt'), 'utf8')
+      .split('\n')
+      .find((x) => x.startsWith(role))
+    const [email, password] = line.trim().split(' ')
+    return open(width, 'login', { email, password, role })
+  }
+  const click = (page, name) => page.getByRole('button', { name, exact: true }).first().click()
+  const shown = (page, text) => page.getByText(text, { exact: true }).first().waitFor()
+  const fits = async (page) =>
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      'Page overflows'
+    )
+  const shot = async (page, name) => {
+    if (process.env.QA_SHOTS)
+      await page.screenshot({ path: join(process.env.QA_SHOTS, name + '.png'), fullPage: true })
+  }
+
+  const admin = await staff('admin', 1300)
+  const rider = await staff('rider', 390)
+  const { settings } = await (await admin.request.get(url + '/api/state')).json()
+  await post(admin, 'settings', { ...settings, share: 20 }, 'put')
+  const buyer = await open(390, 'register', {
+    name: 'Ana Buyer',
+    email: 'ana@example.test',
+    phone: '09123456789',
+    password: randomUUID(),
+  })
+  const quote = await post(buyer, 'request-quotes', {
+    area: 'Trento',
+    address: 'Purok 3 blue gate',
+    phone: '09123456789',
+    pin: { lat: 8.0445, lng: 126.063 },
+  })
+  const sent = await post(buyer, 'requests', {
+    quoteId: quote.id,
+    requestText: '2 Burgers\n1 <b>Fries</b>',
+  })
+  const review = async () => {
+    await buyer.reload()
+    await click(buyer, 'My requests')
+  }
+
+  await rider.reload()
+  await shown(rider, '<b>Fries</b>')
+  assert.equal(await rider.getByText('Purok 3 blue gate').count(), 0)
+  await click(rider, 'Accept request')
+  await rider.getByText('Purok 3 blue gate').waitFor()
+  await rider.getByLabel('Message').fill('Regular fries po?')
+  await click(rider, 'Send')
+  await rider.getByLabel('Line 1 price').fill('95')
+  await rider.getByLabel('Line 2 price').fill('60')
+  await shot(rider, 'rider-list')
+  await fits(rider)
+  await click(rider, 'Send list for approval')
+  await shown(rider, 'Waiting for customer')
+
+  await review()
+  await buyer.getByText('Regular fries po?').waitFor()
+  await shot(buyer, 'customer-approve')
+  await fits(buyer)
+  await click(buyer, 'Ask for changes')
+  await buyer.getByLabel('What should the rider change?').fill('Large fries please')
+  await click(buyer, 'Send back to rider')
+  await rider.reload()
+  await rider.getByText('Large fries please').waitFor()
+  assert.equal(await rider.getByLabel('Line 1 price').inputValue(), '95')
+  await rider.getByLabel('Line 2 note').fill('Large')
+  await click(rider, 'Send list for approval')
+  await shown(rider, 'Waiting for customer')
+  await review()
+  await click(buyer, 'Yes, buy this list')
+  await shown(buyer, 'List agreed · Rider is buying')
+
+  await rider.reload()
+  await rider.getByLabel('Paid for Burgers').fill('100')
+  assert(
+    await rider.getByRole('button', { name: 'Record purchase' }).isDisabled(),
+    'Overpriced purchase allowed'
+  )
+  await rider.getByLabel('Paid for Burgers').fill('90')
+  await rider.getByLabel('Receipt number').fill('OR-77')
+  await rider.getByLabel('Photo of the receipt').setInputFiles('public/food/9.jpg')
+  await click(rider, 'Record purchase')
+  await shown(rider, 'Collect from customer')
+  const total = 24000 + sent.fee
+  await rider.getByLabel('Cash from customer').fill(String(total / 100 + 5))
+  await shown(rider, '₱5')
+  await review()
+  const photo = buyer.getByAltText('Receipt photo for ' + sent.reference)
+  await photo.scrollIntoViewIfNeeded()
+  await buyer.waitForFunction(() => document.querySelector('.receiptPhoto')?.naturalWidth > 0)
+  await click(rider, 'Finish delivery')
+  await rider.getByText('Request history').waitFor()
+  await shot(rider, 'rider-done')
+  await fits(rider)
+
+  await admin.reload()
+  await click(admin, 'Remittance')
+  await shown(admin, sent.reference)
+  const due = String((sent.fee * 0.2) / 100)
+  await admin.getByLabel('Cash received').fill(due)
+  await shot(admin, 'admin-remit')
+  await click(admin, 'Record remittance')
+  await shown(admin, 'All completed bookings are remitted.')
+  await click(admin, 'Revenue')
+  await shown(admin, '₱' + total / 100)
+  for (const width of [1300, 360]) {
+    await admin.setViewportSize({ width, height: 800 })
+    for (const tab of ['Requests', 'Remittance', 'Revenue']) {
+      await click(admin, tab)
+      await fits(admin)
+    }
+  }
+  assert.deepEqual(errors, [])
+  console.log(
+    'Request journey passed: accept, chat, changes, agreement, purchase, receipt, cash and remittance'
+  )
+} finally {
+  await browser?.close()
+  await app.close()
+  rmSync(dir, { recursive: true, force: true })
+}

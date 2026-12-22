@@ -1,7 +1,7 @@
 # PASA-BUY — Personal shopping architecture and revised roadmap
 
 **Date:** 20 December 2026  
-**Status:** Business-model correction accepted. Milestone 1 is implemented; milestones 2–9 remain.
+**Status:** Milestones 1–5 and 7 are implemented. 6, 8 and 9 are partly implemented; see section 3. Updated 22 December 2026.
 
 ---
 
@@ -129,7 +129,7 @@ Rules already enforced:
   - Admin: all requests.
   - Rider: open requests and requests assigned to that rider; for open requests, `pin`, `address`, `phone`, `notes`, `customerName` and `customerId` are removed until assignment (same rule as legacy open orders).
   - Guest: empty list.
-- Rider and admin screens for requests arrive in the next milestones. Existing rider/admin dashboards still show legacy `orders` until then.
+- Rider and admin screens for requests are in `src/OpsRequests.jsx` and `src/Remittance.jsx`; see section 2.7.
 
 ### 2.5 Frontend changes
 
@@ -148,6 +148,36 @@ Rules already enforced:
 
 `PB-YYYYMMDD-XXXX`, using the Asia/Manila calendar date and four random characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (no ambiguous I/O/0/1). Uniqueness is enforced both by retry lookup and a unique index.
 
+### 2.7 Fulfilment flow
+
+`open → claimed → approval → confirmed → purchased → completed`, plus `cancelled`. The state machine is `transitionRequest` in `server/requests.js`.
+
+| Action | Who | From | Result |
+|---|---|---|---|
+| `accept` | rider | open | claimed; refused while the rider has any unfinished request or legacy order |
+| `reject` | rider | open | stays open; hidden from that rider |
+| `release` (reason) | assigned rider | claimed, approval | open again; hidden from that rider; fee returns to the quoted fee |
+| `propose` | assigned rider | claimed, approval, confirmed | approval, with a new proposal ID |
+| `approve` / `return` (reason) | customer | approval | confirmed / claimed |
+| `purchase` | assigned rider | confirmed | purchased; no price may exceed the agreed price |
+| `deliver` | assigned rider | purchased | completed; cash must cover the total |
+| `cancel` | customer or admin | open | cancelled |
+| `cancel` (reason) | admin only | claimed, approval, confirmed | cancelled |
+
+Decisions made during implementation:
+
+- `request.request` is never changed. The rider's list is `proposal`, the accepted one is `agreed`, and `purchase` holds what was paid. `approvals` keeps every customer decision with the list it was about.
+- The price on the agreed list is a maximum. Paying less needs no new approval; paying more, substituting, omitting or adding an item does.
+- Rejections and releases are kept in an append-only `rejections` list in the snapshot, visible to admins only.
+- Separate Store/Shop and Big Volume charges are part of the list the customer approves, at the amounts locked with the quote. The Long Waiting Time charge is not available for requests yet.
+- A replacement rider cannot read the chat of the rider before them.
+
+Migration 4 adds `request_messages`, `request_receipts` (JPEG stored in the database, so backups include it), `remittances` and `remittance_items`.
+
+Endpoints: `GET/POST /api/requests/:id/messages`, `GET /api/requests/:id/receipt`, `GET /api/remittances` (admin: all, rider: own), `POST /api/remittances` (admin).
+
+**Remittance:** due per booking = the platform share of the delivery fee, because food repays the rider and the rest is rider pay. Rider balance = total due − total received. Legacy orders are not included.
+
 ---
 
 ## 3. Revised development roadmap
@@ -157,16 +187,16 @@ Each milestone is one logical increment with automated tests, a GitHub-style loc
 | Milestone | User milestone | Scope | Key acceptance criteria | Status |
 |---|---|---|---|---|
 | **1** | 1 + 2 | **Customer shopping request** — homepage redesign, structured request records, preserved original instructions, delivery quote, request history, cancellation | Free-form request + structured rows; verbatim `request.text`; fixed area/day-night fee locked for 300 s; no menu dependency; guest/staff blocked; one active request per customer; `request.create`/`request.cancel` audit events; UI has no catalog/cart/checkout; tests + QA | ✅ **Done in this increment** |
-| **2** | 3 | **Rider assignment and request acceptance** — new rider request dashboard, accept/reject, one active delivery per rider, assignment lifecycle | Riders see reference, items, instructions, destination, est. delivery fee, date/time; contact/pin redacted until acceptance; accept/reject transitions and role checks; `one_active_request_trip` enforced; events; UI + tests + QA | ▶ Next |
-| **3** | 4 | **Private, order-specific messaging** — text and image messages between customer and assigned rider, admin oversight | New migration for messages/attachments; only customer, assigned rider and authorised admin can read/write; private image validation and storage; notifications via polling first; tests | Planned |
-| **4** | 5 | **Customer approval for unavailable items, substitutions and price changes** | Rider asks before substitutions or material price changes; proposal IDs prevent stale decisions; no purchase without explicit approval where required; unavailable items handled explicitly; audit + UI + tests | Planned |
-| **5** | 6 | **Actual purchase recording and receipt image uploads** | Rider records actual item name, quantity, unit price, line total, food subtotal, unavailable requested items, approved substitutions, receipt reference + receipt photo, optional item photos; original request remains unchanged; `purchase` separate from `request`; tests | Planned |
-| **6** | 7 | **Customer verification of actual purchased items** | Customer sees itemised actual purchase breakdown, can contact the rider or report an issue, and verifies/reviews the purchase; status and audit trail updated; tests | Planned |
-| **7** | 8 | **Final cash collection, change and reconciliation** | Final total = actual food + delivery fee + applicable extras; cash received and change; completion; food reimbursement, delivery fee, extras, platform share, rider payout and cash kept separate; completed-only revenue includes requests; tests | Planned |
-| **8** | 9 | **Admin dashboard for the shopping request and purchasing workflow** | Requests queue/monitoring, full request/purchase/approval evidence, messaging oversight, disputes, customer/rider management, financial summary/export; retire legacy menu/order screens or clearly separate historical orders; UI + tests + QA | Planned |
-| **9** | 10 | **Comprehensive audit trails for all financial and order-status changes** | Standard event taxonomy for request status, approvals, purchase, messages/images, cash, change, adjustments and cancellations; append-only; authorised timeline view; retention/redaction plan; tests | Planned |
+| **2** | 3 | **Rider assignment and request acceptance** | Accept, reject, release, one active trip across requests and legacy orders, privacy before acceptance | ✅ Done |
+| **3** | 4 | **Private, order-specific messaging** | Text chat for customer, assigned rider and admin. Image messages are not built | ✅ Text done |
+| **4** | 5 | **Customer approval for unavailable items, substitutions and price changes** | Every list, substitution, omission or higher price needs explicit approval; proposal IDs block stale decisions | ✅ Done |
+| **5** | 6 | **Actual purchase recording and receipt image uploads** | Prices paid, receipt number and private JPEG receipt photo. Separate item photos are not built | ✅ Done |
+| **6** | 7 | **Customer verification of actual purchased items** | Customer sees the itemised purchase and receipt before paying and can chat. No formal verify or issue button | Partial |
+| **7** | 8 | **Final cash collection, change and reconciliation** | Cash, change, completed-only revenue, per-booking remittance ledger with shortages | ✅ Done |
+| **8** | 9 | **Admin dashboard** | Request monitoring, chat oversight, cancellation, remittance, revenue and CSV. Customer management, rider suspension, disputes and legacy retirement are not built | Partial |
+| **9** | 10 | **Comprehensive audit trails** | Every request action and remittance is written to `events`. No timeline screen or retention rules | Partial |
 
-### 3.1 Proposed later migrations (confirm during each milestone design)
+### 3.1 Migration proposals from Milestone 1 (superseded by migration 4 in section 2.7)
 
 - **Migration 4:** private messaging and attachment metadata (`request_messages`, `request_attachments`) with indexes; files stored privately outside `public/`, served through authorised endpoints.
 - **Migration 5:** approval and purchase evidence structure if not kept purely in the request snapshot (`request_approvals`, `request_purchases`, `purchase_lines`), plus receipt/item image metadata.
@@ -194,7 +224,7 @@ Do not invent rules for these. Record them as open questions until the owner dec
 
 1. Platform share remains **0%** by default. Confirm the percentage and how the six additional charges (rain, separate store/shop, big volume, long waiting time, online payment above ₱1,000, remote/rough roads) are allocated between platform and rider.
 2. Policy when a customer cannot pay on delivery or refuses the purchase after the rider already paid with personal funds.
-3. Cancellation rules after rider assignment and after purchase.
+3. Cancellation rules after rider assignment and after purchase. Interim rule: only an admin can cancel after acceptance, with a reason, and nobody can cancel after purchase.
 4. Whether same-price or lower-price purchases still require customer approval, or only substitutions and material increases.
 5. Exact definition of "material price change" and any approval timeout.
 6. Maximum items/text length per request and whether the original request may ever be amended (current decision: immutable; customer can cancel only while `open`).

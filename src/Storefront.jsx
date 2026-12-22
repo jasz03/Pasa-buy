@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { api, Modal, money, stamp } from './ui'
 import Location from './Map'
+import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt, statusText } from './RequestParts'
 import { parseRequestText } from '../shared/requests'
 
 const blankItem = () => ({
@@ -23,65 +24,82 @@ const blankItem = () => ({
   alternatives: '',
 })
 const fromParsed = (rows) => rows.map((row) => ({ ...blankItem(), ...row }))
-const statusText = {
-  open: 'Finding a rider',
-  claimed: 'Rider assigned',
-  arrived: 'Rider at the store',
-  approval: 'Your approval is needed',
-  purchased: 'Out for delivery',
-  completed: 'Delivered',
-  cancelled: 'Cancelled',
-}
-const activeStatuses = ['open', 'claimed', 'arrived', 'approval', 'purchased']
+const isActive = (r) => !['completed', 'cancelled'].includes(r.status)
 
-function ItemsList({ items }) {
+function Decision({ request: r, act, busy }) {
+  const [changing, setChanging] = useState(false)
+  const { proposal } = r
   return (
-    <div className="requestLines">
-      {items.map((item, index) => {
-        const brandLine = [item.brand, item.size, item.flavor].filter(Boolean).join(' · ')
-        return (
-          <div className="requestLine" key={index}>
-            <b>{item.qty} ×</b>
-            <div>
-              <strong>{item.name}</strong>
-              {item.store && <small>Store: {item.store}</small>}
-              {brandLine && <small>{brandLine}</small>}
-              {item.instructions && <small>Instruction: {item.instructions}</small>}
-              {item.alternatives && <small>If unavailable: {item.alternatives}</small>}
-            </div>
-          </div>
-        )
-      })}
+    <div className="stack notice">
+      <h3>{r.riderName} checked your list. Is this correct?</h3>
+      <PricedList list={proposal} original={r.request.items} foodLabel="Food, up to" />
+      <FeeLines
+        request={r}
+        extras={proposal.extras}
+        total={proposal.total}
+        totalLabel="Most you will pay in cash"
+      />
+      <p>The rider buys only after you agree. You pay the actual receipt amount on delivery.</p>
+      {changing ? (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const reason = new FormData(e.currentTarget).get('reason')
+            act(r, 'return', { proposalId: proposal.id, reason })
+          }}
+        >
+          <label>
+            What should the rider change?
+            <input name="reason" required maxLength={300} autoFocus />
+          </label>
+          <button className="soft" disabled={busy}>
+            Send back to rider
+          </button>
+        </form>
+      ) : (
+        <button className="soft" disabled={busy} onClick={() => setChanging(true)}>
+          Ask for changes
+        </button>
+      )}
+      <button
+        className="primary"
+        disabled={busy}
+        onClick={() => act(r, 'approve', { proposalId: proposal.id })}
+      >
+        Yes, buy this list
+      </button>
     </div>
   )
 }
 
-function RequestDetails({ request: r, onCancel, busy }) {
+function RequestDetails({ request: r, user, act, busy }) {
+  const priced = r.purchase ?? r.agreed
   return (
-    <details className="panel requestRecord" open={activeStatuses.includes(r.status)}>
+    <details className="panel requestRecord" open={isActive(r)}>
       <summary>
         <span>
           <b>{r.reference}</b>
           <small>
-            {stamp(r.createdAt)} · {statusText[r.status] || r.status}
+            {stamp(r.createdAt)} · {statusText[r.status]}
           </small>
         </span>
-        <b>{money(r.fee)} delivery</b>
+        <b>{r.total == null ? money(r.fee) + ' delivery' : money(r.total)}</b>
       </summary>
       <div className="stack">
         <div className="row">
           <b className="requestStatus" data-status={r.status}>
-            {statusText[r.status] || r.status}
+            {statusText[r.status]}
           </b>
-          <small>
-            {r.area} · {r.band} rate
-          </small>
+          <small>{r.riderName ? 'Rider: ' + r.riderName : r.area + ' · ' + r.band + ' rate'}</small>
         </div>
+        {r.status === 'approval' && <Decision request={r} act={act} busy={busy} key={r.proposal.id} />}
+        {r.cancelReason && <p className="warning">Cancelled: {r.cancelReason}</p>}
         <div className="stack">
           <small>Your original request</small>
-          <pre className="originalRequest">{r.request.text}</pre>
+          {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}
         </div>
-        {r.request.items?.length > 0 && (
+        {!priced && (
           <div className="stack">
             <small>Items for the rider to buy</small>
             <ItemsList items={r.request.items} />
@@ -98,36 +116,36 @@ function RequestDetails({ request: r, onCancel, busy }) {
           <b>{r.address}</b>
           {r.notes && <p>{r.notes}</p>}
         </div>
-        <div className="breakdown stack">
-          <div className="row">
-            <span>Food · actual receipt total</span>
-            <b>{r.food == null ? 'Paid to rider at cost' : money(r.food)}</b>
+        {priced && (
+          <div className="stack">
+            <small>{r.purchase ? 'What the rider bought' : 'The list you agreed to'}</small>
+            <PricedList
+              list={priced}
+              original={r.request.items}
+              foodLabel={r.purchase ? 'Food · actual receipt total' : 'Food, up to'}
+            />
           </div>
-          <div className="row">
-            <span>
-              {r.area} delivery · {r.band}
-            </span>
-            <b>{money(r.base)}</b>
-          </div>
-          {(r.extras ?? []).map((extra) => (
-            <div className="row" key={extra.code}>
-              <span>{extra.label}</span>
-              <b>{money(extra.amount)}</b>
-            </div>
+        )}
+        {r.purchase && <Receipt request={r} />}
+        {r.status !== 'approval' && (
+          <FeeLines
+            request={r}
+            total={r.total ?? priced?.total ?? r.fee}
+            totalLabel={
+              r.purchase ? 'Total · Cash on delivery' : priced ? 'Most you will pay in cash' : 'Delivery fee'
+            }
+          />
+        )}
+        {r.riderId &&
+          (isActive(r) ? (
+            <Chat request={r} user={user} />
+          ) : (
+            <LazyDetails summary="Private chat">
+              <Chat request={r} user={user} />
+            </LazyDetails>
           ))}
-          <div className="row rule">
-            <strong>Delivery fee</strong>
-            <strong>{money(r.fee)}</strong>
-          </div>
-          {r.food != null && (
-            <div className="row rule">
-              <strong>Total · Cash on delivery</strong>
-              <strong>{money(r.fee + r.food)}</strong>
-            </div>
-          )}
-        </div>
-        {r.status === 'open' && onCancel && (
-          <button className="soft" disabled={busy} onClick={() => onCancel(r)}>
+        {r.status === 'open' && (
+          <button className="soft" disabled={busy} onClick={() => act(r, 'cancel')}>
             Cancel request
           </button>
         )}
@@ -149,7 +167,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
   const [reqError, failReq] = useState('')
   const [reqBusy, waitReq] = useState(false)
   const close = () => open('')
-  const live = requests.find((r) => activeStatuses.includes(r.status))
+  const live = requests.find(isActive)
   const previous = requests.find((r) => r.status === 'completed')
 
   useEffect(() => {
@@ -256,16 +274,16 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
     }
   }
 
-  async function cancelRequest(request) {
+  async function act(request, action, body = {}) {
     if (reqBusy) return
     waitReq(true)
     failReq('')
     try {
-      await api('requests/' + request.id + '/cancel', {})
-      await refresh()
+      await api('requests/' + request.id + '/' + action, body)
     } catch (e) {
       failReq(e.message)
     } finally {
+      await refresh()
       waitReq(false)
     }
   }
@@ -284,7 +302,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
         </div>
       </section>
       {live && (
-        <button className="row live" onClick={() => open('requests')}>
+        <button className="row live" data-status={live.status} onClick={() => open('requests')}>
           <Bike />{' '}
           {live.status === 'open'
             ? 'Your request ' + live.reference + ' is finding a rider'
@@ -517,9 +535,9 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
             <h3>How PASA-BUY works</h3>
             <ol>
               <li>You describe what you want. No menu prices needed.</li>
-              <li>A rider accepts your request and opens a private chat.</li>
-              <li>The rider buys the items and records the actual receipt.</li>
-              <li>You approve any substitution or price change first.</li>
+              <li>A rider accepts, checks your list and can chat or call you.</li>
+              <li>You approve the final list and its highest price. Changes need your OK again.</li>
+              <li>The rider buys everything and records the actual receipt with a photo.</li>
               <li>Pay the actual food cost plus the fixed delivery fee in cash.</li>
             </ol>
           </section>
@@ -555,7 +573,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
               <p>You haven’t sent a shopping request yet.</p>
             ) : (
               requests.map((r) => (
-                <RequestDetails key={r.id} request={r} busy={reqBusy} onCancel={cancelRequest} />
+                <RequestDetails key={r.id} request={r} user={user} busy={reqBusy} act={act} />
               ))
             )}
           </div>

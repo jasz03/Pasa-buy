@@ -2,7 +2,7 @@
 
 PasaBuy is a personal food-buying and delivery service with cash on delivery on one host. The customer describes what they want. A rider buys it with personal funds, records the actual purchase and delivers it. The customer pays the actual food cost plus the fixed delivery fee on handoff. The browser adapts to phone, tablet and desktop layouts. Customers, riders and administrators share the same API and persistent SQLite database.
 
-**Current milestone:** Milestone 1 (customer shopping request) is implemented. The customer homepage is a free-form shopping request form, not a restaurant catalog. Rider assignment, private messaging, customer approvals, actual purchase recording, receipt uploads, cash reconciliation and the new admin request dashboard are the next milestones in [docs/PERSONAL-SHOPPING.md](docs/PERSONAL-SHOPPING.md). The old menu/catalog configuration and staff order screens remain temporarily for legacy data and tests; they are not part of the new customer workflow.
+**Current state:** the full cash-on-delivery journey works: the customer lists what they want, a rider accepts, both agree on a final priced list, the rider buys and photographs the receipt, delivers, collects cash, and the admin records the remittance. Details and remaining work are in [docs/PERSONAL-SHOPPING.md](docs/PERSONAL-SHOPPING.md). The old menu and staff order screens remain for legacy data and tests only.
 
 ## Start locally
 
@@ -14,7 +14,7 @@ npm.cmd run build
 npm.cmd start
 ```
 
-Open [PasaBuy](http://127.0.0.1:3000/). With dependencies installed, `npm.cmd run dev` builds and starts the same service. Stop the foreground server with Ctrl+C. Rebuild after client changes. The server binds to loopback by default. Set PORT to change the port.
+Open [PasaBuy](http://127.0.0.1:3000/). With dependencies installed, `npm.cmd run dev` builds and starts the same service. Stop the foreground server with Ctrl+C. Rebuild after client changes. The server binds to loopback by default. Set PORT to change the port. Behind an HTTPS proxy, set TRUST_PROXY to the proxy address (for example 127.0.0.1); otherwise sign-in is refused.
 
 **Database upgrades.** Schema migrations in `server/migrations.js` run automatically at startup, before seeding or accepting requests, and are recorded in `schema_migrations`. Migration 3 adds the `requests` table for personal shopping requests. Existing pilot databases upgrade in place. Read [docs/BACKUP-AND-RECOVERY.md](docs/BACKUP-AND-RECOVERY.md) before upgrading, restoring or recovering a real database.
 
@@ -47,13 +47,16 @@ On the phone open `http://<computer-LAN-IPv4>:3000`. The computer must remain on
 2. **Location** — choose **Set delivery location** and place a pin near Trento Poblacion (manual test coordinates: 8.0445, 126.0630), use GPS, or enter coordinates. Add a street address, landmark and delivery notes. The server resolves the fixed service area and shows the day/night delivery fee.
 3. **Send** — sign in or create a customer account, then press **Send Shopping Request**. The server locks the delivery fee from a 300-second quote and creates a request with reference `PB-YYYYMMDD-XXXX`. The original text is kept verbatim and the structured items are stored separately. The request is saved with status `open` and an audit event.
 4. **My requests** — see your request reference, status, original request, structured items, delivery fee and a **Cancel request** button while the request is still open. You can have only one active request at a time. A new request can be sent after the current one is completed or cancelled.
-5. **Next milestones** — rider assignment/acceptance, private chat, customer approvals for substitutions and price changes, actual purchase recording with receipt photos, customer verification, cash/change reconciliation and the admin request dashboard are not implemented yet. See [docs/PERSONAL-SHOPPING.md](docs/PERSONAL-SHOPPING.md).
+5. **Rider** — signs in, sees open requests without customer details, then accepts or rejects. After accepting, the rider can call or chat, enters the highest expected price per item, and sends the final list. **Can't reach customer** returns the request to other riders.
+6. **Agree** — the customer presses **Yes, buy this list** or asks for changes. Nothing can be bought before that. Any later change, substitution or higher price needs a new agreement.
+7. **Buy and deliver** — the rider records the prices paid, receipt number and receipt photo, then collects the actual food cost plus delivery and enters the cash received.
+8. **Remit** — Admin → **Remittance** lists each rider's completed bookings and the amount due. A booking can be remitted once. A short or excess amount needs a note and stays on the rider's balance.
 
 **Legacy pilot screens:** Admin → Fees, Zones, Menu and Riders plus the old rider/admin order screens still use the previous menu-based order API for legacy data and regression tests. The Menu tab is deprecated and will be retired with the new admin dashboard.
 
 ### Revenue rules
 
-Food is reimbursement to the rider for the actual receipt, never platform revenue. In the personal shopping model the food amount comes only from the rider's recorded actual purchase (next milestones); at request time food and total are unset and the delivery fee is fixed from the 28 service areas. Net customer cash equals cash tendered less change. Platform revenue is the configured percentage of the entire delivery component, rounded to a centavo. Rider earnings are the remainder of the delivery component. The percentage snapshots with the quote. **Default share is 0%** pending a business decision. A ₱420 food bill with ₱45 delivery and a 20% example share means ₱465 collected, ₱420 recovered, ₱36 rider earnings and ₱9 platform revenue. Reports track allocated amounts. Actual remittance, unpaid losses, accounting profit and bank settlements require separate reconciliation.
+Food is reimbursement to the rider for the actual receipt, never platform revenue. In the personal shopping model the food amount comes only from the rider's recorded actual purchase; at request time food and total are unset and the delivery fee is fixed from the 28 service areas. Net customer cash equals cash tendered less change. Platform revenue is the configured percentage of the entire delivery component, rounded to a centavo. Rider earnings are the remainder of the delivery component. The percentage snapshots with the quote. **Default share is 0%** pending a business decision. A ₱420 food bill with ₱45 delivery and a 20% example share means ₱465 collected, ₱420 recovered, ₱36 rider earnings and ₱9 platform revenue. Reports track allocated amounts. Actual remittance, unpaid losses, accounting profit and bank settlements require separate reconciliation.
 
 ## Map coverage and limits
 
@@ -80,6 +83,7 @@ See [docs/PROJECT-STATUS.md](docs/PROJECT-STATUS.md) for the full review, verifi
 npm.cmd test
 npm.cmd run build
 node qa/ops.mjs
+node qa/requests.mjs
 ```
 
 The browser checks use an installed Chrome browser. Start `node qa/serve.mjs` in another terminal on port 3100, then run `node qa/browser.mjs`, `node qa/accounts.mjs` and `node qa/customer.mjs`. `qa/browser.mjs` and `qa/customer.mjs` now exercise the personal shopping request flow; `qa/accounts.mjs` and `qa/ops.mjs` exercise the legacy staff screens. Set LIVE_TILES to 1 to require the external map tiles to render. The test server stores its own database under .superpowers/sdd/pilot/qa-db. Keep that local test directory private. The live app uses data/pasa-buy.sqlite.
