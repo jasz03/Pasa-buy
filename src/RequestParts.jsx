@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api, money, stamp } from './ui'
+import { forget, poll, send } from './net'
 
 export const statusText = {
   open: 'Finding a rider',
@@ -126,18 +127,16 @@ export function Chat({ request: r, user }) {
       .catch((e) => fail(e.message))
   const closed = ['completed', 'cancelled', 'failed'].includes(r.status)
   useEffect(() => {
+    if (!closed) return poll(load, 5000)
     load()
-    if (closed) return
-    const timer = setInterval(load, 5000)
-    return () => clearInterval(timer)
   }, [r.id, closed])
-  async function send(e) {
+  async function submit(e) {
     e.preventDefault()
     if (busy || !body.trim()) return
     setBusy(true)
     fail('')
     try {
-      await api(path, { body })
+      await send(path, { body })
       setBody('')
       await load()
     } catch (e) {
@@ -162,12 +161,16 @@ export function Chat({ request: r, user }) {
       </div>
       {r.chatClosed && <small>This chat is closed.</small>}
       {r.status !== 'cancelled' && !r.chatClosed && (
-        <form className="row" onSubmit={send}>
+        <form className="row" onSubmit={submit}>
           <input
             aria-label="Message"
             maxLength={1000}
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={(e) => {
+              // Edited text is a new message.
+              forget(path)
+              setBody(e.target.value)
+            }}
             placeholder="Write a message"
           />
           <button className="soft" disabled={busy || !body.trim()}>

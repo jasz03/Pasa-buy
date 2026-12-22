@@ -6,8 +6,9 @@ import { RiderLocation, trackable } from './Tracking'
 import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt, statusText } from './RequestParts'
 import { blankItem, mergeItems, parseRequestText } from '../shared/requests'
 import { minutesInStep } from '../shared/attention'
+import { notSent, poll, readDraft, saveDraft, send } from './net'
 
-const isActive = (r) => !['completed', 'cancelled', 'failed'].includes(r.status)
+export const isActive = (r) => !['completed', 'cancelled', 'failed'].includes(r.status)
 
 // The four stages after sending, as shown while tracking a request.
 function Steps({ status }) {
@@ -115,8 +116,8 @@ function AskCancel({ request: r, act, busy }) {
             className="stack"
             onSubmit={(e) => {
               e.preventDefault()
-              act(r, 'ask-cancel', { reason: new FormData(e.currentTarget).get('reason') })
-              setAsking(false)
+              const reason = new FormData(e.currentTarget).get('reason')
+              act(r, 'ask-cancel', { reason }).then((done) => done && setAsking(false))
             }}
           >
             <label>
@@ -250,14 +251,17 @@ function RequestDetails({ request: r, user, act, busy, now, limits }) {
 
 export default function Storefront({ state, refresh, open, sheet, loc, setLoc, setAuth }) {
   const { user, requests = [] } = state
-  const [requestText, setRequestText] = useState('')
-  const [items, setItems] = useState([])
-  const [instructions, setInstructions] = useState('')
-  const [ownInstructions, setOwnInstructions] = useState(false)
-  const [shop, setShop] = useState(null)
+  const [draft] = useState(readDraft)
+  const [requestText, setRequestText] = useState(draft.requestText ?? '')
+  const [items, setItems] = useState(draft.items ?? [])
+  const [instructions, setInstructions] = useState(draft.instructions ?? '')
+  const [ownInstructions, setOwnInstructions] = useState(draft.ownInstructions ?? false)
+  const [shop, setShop] = useState(draft.shop ?? null)
+  // The quote and content of a request that got no reply yet.
+  const [sending, setSending] = useState(draft.sending ?? null)
   const shownItems = items.filter((item) => !item.hidden)
   const edited = items.some((item) => item.hidden || item.touched?.length)
-  const [phone, setPhone] = useState('')
+  const [phone, setPhone] = useState(draft.phone ?? '')
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
   const [lastSent, setLastSent] = useState('')
@@ -268,8 +272,17 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
   const previous = requests.find((r) => r.status === 'completed')
 
   useEffect(() => {
-    if (user?.phone) setPhone(user.phone)
+    if (user?.phone) setPhone((own) => own || user.phone)
   }, [user?.id])
+  useEffect(() => {
+    saveDraft({ requestText, items, instructions, ownInstructions, shop, loc, phone, sending })
+  }, [requestText, items, instructions, ownInstructions, shop, loc, phone, sending])
+  // The reply was lost, but the request did arrive: do not offer to send it again.
+  const arrived = sending && requests.find((r) => r.quoteId === sending.quote.id)
+  useEffect(() => {
+    if (arrived) finish(arrived.reference)
+  }, [arrived?.id])
+  useEffect(() => failReq((old) => (old === notSent ? '' : old)), [live?.status, live?.movedAt])
   useEffect(() => {
     if (!loc) return
     let current = true
@@ -284,11 +297,10 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
         /* A fresh server quote is always required when sending the request. */
       }
     }
-    check()
-    const id = setInterval(check, 60000)
+    const stop = poll(check, 60000)
     return () => {
       current = false
-      clearInterval(id)
+      stop()
     }
   }, [loc?.pin, state.settings.rain])
 
@@ -322,6 +334,17 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
     )
   }
 
+  function finish(reference) {
+    setSending(null)
+    setRequestText('')
+    setItems([])
+    setInstructions('')
+    setOwnInstructions(false)
+    setShop(null)
+    fail('')
+    setLastSent(reference)
+  }
+
   async function submit(e) {
     e.preventDefault()
     if (busy) return
@@ -351,16 +374,34 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
       open('location')
       return
     }
+    const place = {
+      store: { name: shop.name, pin: shop.pin, address: shop.address },
+      pin: loc.pin,
+      area: loc.area,
+      address: loc.address,
+      notes: loc.notes || '',
+      phone: phone.trim() || user.phone,
+    }
+    const list = { requestText, items: rows, instructions: instructions.trim() }
+    const content = JSON.stringify([place, list])
+    const sendList = async (quote) => {
+      const created = await send('requests', { quoteId: quote.id, ...list })
+      finish(created.reference)
+      await refresh()
+      open('requests')
+    }
     wait(true)
     try {
-      const quote = await api('request-quotes', {
-        store: { name: shop.name, pin: shop.pin, address: shop.address },
-        pin: loc.pin,
-        area: loc.area,
-        address: loc.address,
-        notes: loc.notes || '',
-        phone: phone.trim() || user.phone,
-      })
+      // The server accepts one request per quote, so the same quote cannot be sent twice.
+      if (sending?.content === content) {
+        try {
+          return await sendList(sending.quote)
+        } catch (e) {
+          if (e.lost) throw e
+          // It never arrived and the quote has expired. Continue with a new one.
+        }
+      }
+      const quote = await send('request-quotes', place)
       // The customer must see the exact fee before sending, for example after the 6 PM night rate starts.
       if (quote.fee !== loc.estimate.fee) {
         setLoc({ ...loc, estimate: quote })
@@ -372,22 +413,12 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
             ' rate). Check it, then send again.'
         )
       }
-      const created = await api('requests', {
-        quoteId: quote.id,
-        requestText,
-        items: rows,
-        instructions: instructions.trim(),
-      })
-      setRequestText('')
-      setItems([])
-      setInstructions('')
-      setOwnInstructions(false)
-      setShop(null)
-      setLastSent(created.reference)
-      await refresh()
-      open('requests')
+      setSending({ quote: { id: quote.id }, content })
+      await sendList(quote)
     } catch (e) {
+      if (!e.lost) setSending(null)
       fail(e.message)
+      refresh()
     } finally {
       wait(false)
     }
@@ -398,7 +429,8 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
     waitReq(true)
     failReq('')
     try {
-      await api('requests/' + request.id + '/' + action, body)
+      await send('requests/' + request.id + '/' + action, body)
+      return true
     } catch (e) {
       failReq(e.message)
     } finally {

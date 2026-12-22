@@ -152,6 +152,17 @@ export const migrations = [
       );
     `,
   },
+  {
+    id: 8,
+    name: 'one-time numbers of finished actions',
+    // A phone repeats an action when the reply was lost. The number shows that it was already done.
+    sql: `
+      CREATE TABLE sent_actions(
+        userId TEXT NOT NULL REFERENCES users(id), key TEXT NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY(userId, key)
+      );
+    `,
+  },
 ];
 
 function fingerprint(migration) {

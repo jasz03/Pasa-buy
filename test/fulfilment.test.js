@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { gunzipSync } from 'node:zlib';
 import { buildApp } from '../server/app.js';
 import { parseRequestText } from '../shared/requests.js';
 import { attention } from '../shared/attention.js';
@@ -27,12 +28,14 @@ async function setup(t) {
   t.after(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
   const client = () => {
     let cookies = {};
-    return async (path, payload, status = 200, method = payload ? 'POST' : 'GET') => {
+    const call = async (path, payload, status = 200, method = payload ? 'POST' : 'GET') => {
       const res = await app.inject({ method, url: '/api' + path, cookies, payload });
       assert.equal(res.statusCode, status, method + ' ' + path + ' ' + res.body);
       if (res.cookies.length) cookies = { [res.cookies[0].name]: res.cookies[0].value };
       return res.headers['content-type'].includes('json') ? res.json() : res;
     };
+    call.cookies = () => cookies;
+    return call;
   };
   const passwords = Object.fromEntries(readFileSync(join(dir, 'accounts.txt'), 'utf8').trim()
     .split(/\r?\n/).map(line => line.split(' ')));
@@ -58,6 +61,7 @@ async function setup(t) {
   const act = (call, r, action, body = {}, status = 200) => call('/requests/' + r.id + '/' + action, body, status);
   return {
     admin, rider, rider2, buyer: await customer('sam'), customer, send, act, dbPath, routes, client, password,
+    inject: options => app.inject(options), sessionOf: call => call.cookies(),
     advance: ms => { time += ms; },
     restart: async () => { await app.close(); app = await buildApp({ dbPath, now: () => ++time }); },
   };
@@ -629,4 +633,70 @@ test('customer and rider can call each other, and details close 24 hours after t
   assert.equal((await buyer('/requests/' + r.id + '/messages')).messages.length, 2);
   const kept = (await admin('/state')).requests.find(x => x.id === r.id);
   assert.deepEqual([kept.phone, kept.riderPhone], [delivery.phone, '09171112222']);
+});
+
+test('an action repeated with the same one-time number counts once', async t => {
+  const { admin, rider, buyer, send, act, restart, advance, ...box } = await setup(t);
+  const raw = (cookie, path, payload, key) => box.inject({
+    method: 'POST', url: '/api' + path, payload, cookies: cookie, headers: { 'idempotency-key': key },
+  });
+  const cookieOf = async (role, email, password) => {
+    const res = await raw({}, '/login', { role, email, password }, 'login-key-1');
+    return { session: res.cookies[0].value };
+  };
+  const sam = await cookieOf('customer', 'sam@test.test', box.password);
+  const kai = await cookieOf('rider', 'r2@test.test', box.password);
+  const r = await send(buyer), path = '/requests/' + r.id;
+
+  assert.equal((await raw(kai, path + '/accept', {}, 'number-0001')).statusCode, 200);
+  const again = await raw(kai, path + '/accept', {}, 'number-0001');
+  assert.deepEqual([again.statusCode, again.json()], [200, { repeated: true }]);
+  assert.equal((await raw(kai, path + '/accept', {}, 'number-0002')).statusCode, 409);
+  assert.equal((await raw(kai, path + '/accept', {}, 'short')).statusCode, 400);
+
+  const say = key => raw(sam, path + '/messages', { body: 'ok' }, key);
+  // The same number from another person is a different action.
+  for (const key of ['number-0001', 'number-0001', 'number-0003', 'number-0003']) assert.equal((await say(key)).statusCode, 200);
+  assert.equal((await buyer(path + '/messages')).messages.length, 2);
+  await restart();
+  await say('number-0003');
+  assert.equal((await buyer(path + '/messages')).messages.length, 2);
+
+  // A refused action is not remembered, so it can be sent again.
+  assert.equal((await raw(kai, path + '/propose', { items: [] }, 'number-0004')).statusCode, 400);
+  const sent = await raw(kai, path + '/propose', list, 'number-0004');
+  assert.equal(sent.json().status, 'approval');
+  // Remembered for a day.
+  advance(25 * hour);
+  await say('number-0003');
+  assert.equal((await buyer(path + '/messages')).messages.length, 3);
+});
+
+test('a remittance repeated after a lost reply is recorded once', async t => {
+  const box = await setup(t);
+  const { admin, rider, inject, sessionOf } = box;
+  const pay = () => inject({
+    method: 'POST', url: '/api/remittances', cookies: sessionOf(admin), headers: { 'idempotency-key': 'payment-0001' },
+    payload: { riderId: rider.user.id, requestIds: [], received: 5000, note: 'Advance' },
+  });
+  await pay();
+  assert.deepEqual((await pay()).json(), { repeated: true });
+  assert.equal((await admin('/remittances')).remittances.length, 1);
+});
+
+test('an unchanged state is not sent again, and large replies are compressed', async t => {
+  const { buyer, send, inject, sessionOf, advance } = await setup(t);
+  const get = headers => inject({ url: '/api/state', cookies: sessionOf(buyer), headers });
+  const first = await get({});
+  const tag = { 'if-none-match': first.headers.etag };
+  advance(5000);
+  const same = await get(tag);
+  assert.deepEqual([same.statusCode, same.body], [304, '']);
+  assert.ok(Number(same.headers['x-server-time']) >= first.json().serverTime + 5000);
+  // Another person's state never matches.
+  assert.equal((await inject({ url: '/api/state', headers: tag })).statusCode, 200);
+  await send(buyer);
+  const changed = await get({ ...tag, 'accept-encoding': 'gzip, br' });
+  assert.deepEqual([changed.statusCode, changed.headers['content-encoding']], [200, 'gzip']);
+  assert.equal(JSON.parse(gunzipSync(changed.rawPayload)).requests.length, 1);
 });

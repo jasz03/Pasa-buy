@@ -11,8 +11,9 @@ import {
   House,
   ShieldCheck,
 } from 'lucide-react'
-import { Modal, api } from './ui'
-import Storefront from './Storefront'
+import { Modal, WeakSignal, api } from './ui'
+import { loadState, poll, readDraft, saveDraft } from './net'
+import Storefront, { isActive } from './Storefront'
 import './style.css'
 
 const Operations = lazy(() => import('./Operations'))
@@ -172,12 +173,12 @@ function App() {
     [auth, setAuth] = useState(false),
     [error, setError] = useState(''),
     [sheet, open] = useState(''),
-    [loc, setLoc] = useState(null)
+    [loc, setLoc] = useState(() => readDraft().loc ?? null)
   const seq = useRef(0)
   async function refresh() {
     const id = ++seq.current
     try {
-      const data = await api('state')
+      const data = await loadState()
       if (id === seq.current) {
         setState({ ...data, offset: data.serverTime - Date.now() })
         setError('')
@@ -186,16 +187,15 @@ function App() {
       if (id === seq.current) setError('Connection lost. Retrying…')
     }
   }
-  useEffect(() => {
-    refresh()
-    const t = setInterval(refresh, 7000)
-    return () => clearInterval(t)
-  }, [])
   const user = state?.user,
     shop = !user || user.role === 'customer'
+  // A shopper with nothing in progress needs fewer updates.
+  const idle = state && shop && !state.requests.some(isActive)
+  useEffect(() => poll(refresh, idle ? 30000 : 7000, 60000), [idle])
   async function logout(path = 'logout') {
     try {
       await api(path, {})
+      saveDraft(null)
       setState(null)
       setLoc(null)
       open('')
@@ -206,6 +206,7 @@ function App() {
   }
   return (
     <>
+      <WeakSignal />
       <header className="top" data-shop={shop}>
         <div className="wrap row">
           <a className="brand" href="/">

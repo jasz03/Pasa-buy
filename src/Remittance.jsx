@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api, money, stamp } from './ui'
+import { send } from './net'
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0)
 
@@ -181,7 +182,7 @@ export default function Remittance({ user, version }) {
       onRemit={
         user.role === 'admin'
           ? async (body) => {
-              await api('remittances', { riderId, ...body })
+              await send('remittances', { riderId, ...body })
               await load()
             }
           : undefined

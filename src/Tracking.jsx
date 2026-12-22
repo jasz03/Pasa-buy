@@ -3,6 +3,7 @@ import { Navigation } from 'lucide-react'
 import { api } from './ui'
 import { MapView } from './Map'
 import { progress } from '../shared/route'
+import { poll } from './net'
 
 const distanceText = (m) => (m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km')
 const minutes = (s) => Math.max(1, Math.round(s / 60)) + ' min'
@@ -194,17 +195,15 @@ export function RiderLocation({ request: r }) {
   useEffect(() => {
     let active = true
     const load = () => {
-      if (document.visibilityState !== 'visible') return
-      api('requests/' + r.id + '/location').then(
+      return api('requests/' + r.id + '/location').then(
         (x) => active && setState(x),
         () => active && setState((old) => ({ position: old?.position ?? null, failed: true }))
       )
     }
-    load()
-    const id = setInterval(load, 10000)
+    const stop = poll(load, 10000)
     return () => {
       active = false
-      clearInterval(id)
+      stop()
     }
   }, [r.id])
   const position = state?.position

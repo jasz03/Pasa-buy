@@ -5,6 +5,8 @@
 
 ---
 
+> **Update, 22 December 2026 (Stage 4):** the unsent request is kept on the phone, lost replies are repeated safely and count once, and the app uses less data. Migration 8 is new, and 74 tests pass.
+>
 > **Update, 22 December 2026 (Stage 3):** rider and customer management, suspend and block, password reset codes, calling the rider, longer sign-in, and customer details hidden from riders after 24 hours. Migration 7 is new, and 71 tests pass.
 >
 > **Update, 22 December 2026 (Stage 2):** every booking can now end: failed deliveries with rider repayment, cancellation requests, rider changes, a food limit and warnings for unclaimed or stuck bookings. Migration 6 is new, and 66 tests pass.

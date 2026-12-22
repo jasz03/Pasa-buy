@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useSyncExternalStore } from 'react'
 import { X } from 'lucide-react'
+import { isRetrying, onRetrying } from './net'
 export const money = (n) =>
   (n < 0 ? '−₱' : '₱') +
   Math.abs(n / 100).toLocaleString('en-PH', {
@@ -14,14 +15,14 @@ export const stamp = (t) =>
     hour: 'numeric',
     minute: '2-digit',
   })
-export async function api(path, body, method = body ? 'POST' : 'GET') {
-  const res = await fetch('/api/' + path, {
-    method,
-    ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
-  })
-  const obj = res.status === 204 ? {} : await res.json()
-  if (!res.ok) throw new Error(obj.error || obj.message || 'Please try again')
-  return obj
+export { api } from './net'
+
+export function WeakSignal() {
+  return useSyncExternalStore(onRetrying, isRetrying) ? (
+    <p className="weakSignal" role="status">
+      Weak signal. Sending again…
+    </p>
+  ) : null
 }
 export function Modal({ title, close, children, size = '' }) {
   const ref = useRef(null)
@@ -43,6 +44,7 @@ export function Modal({ title, close, children, size = '' }) {
         if (e.target === ref.current) close()
       }}
     >
+      <WeakSignal />
       <div className="dialog-content">
         <div className="row modalhead">
           <h2>{title}</h2>

@@ -1,9 +1,10 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Navigation, Phone, Plus, Trash2 } from 'lucide-react'
 import { api, money, stamp } from './ui'
 import { RiderLocation, RiderNavigation, trackable } from './Tracking'
 import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt } from './RequestParts'
 import { CancelAsk, Failure, FailForm, Reassign } from './Incidents'
+import { notSent, send } from './net'
 
 const statuses = {
   open: 'Available',
@@ -314,12 +315,14 @@ function RequestTicket({ request: r, user, refresh, riders }) {
     [busy, setBusy] = useState(false),
     [revising, setRevising] = useState(false)
   const admin = user.role === 'admin'
+  // The booking moved on, so the action did arrive.
+  useEffect(() => fail((old) => (old === notSent ? '' : old)), [r.status, r.movedAt])
   async function act(action, body = {}) {
     if (busy) return
     setBusy(true)
     fail('')
     try {
-      await api('requests/' + r.id + '/' + action, body)
+      await send('requests/' + r.id + '/' + action, body)
       setRevising(false)
     } catch (e) {
       fail(e.message)

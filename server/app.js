@@ -5,6 +5,7 @@ import serve from '@fastify/static';
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { defaults, resolveArea, quote, isValidQuote, validateSettings, validateLimits } from './pricing.js';
@@ -80,6 +81,8 @@ const signInTime = role => (role === 'admin' ? 1 : 30) * 86400;
 // Failed deliveries caused by the customer before the account is blocked.
 const failuresToBlock = 2;
 const resetTime = 30 * 60000;
+// How long a repeated action is recognised.
+const repeatTime = 86400000;
 // No letters or digits that look or sound alike, because the admin reads the code out on the phone.
 const codeLetters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const cleanCode = code => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -167,6 +170,23 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     record(user, key, value);
     return { [key]: value };
   });
+  // Runs an action once for each one-time number, so a repeat after a lost reply changes nothing.
+  // The number is saved together with the action: both succeed or neither does.
+  const once = ({ user, headers }, work) => transaction(db, () => {
+    const key = z.string().min(8).max(80).optional().parse(headers['idempotency-key']);
+    if (key) {
+      const at = now();
+      db.prepare('DELETE FROM sent_actions WHERE at<?').run(at - repeatTime);
+      const { changes } = db.prepare('INSERT INTO sent_actions VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(user.id, key, at);
+      if (!changes) return { repeated: true };
+    }
+    return work();
+  });
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (typeof payload !== 'string' || payload.length < 1024 || !/\bgzip\b/.test(req.headers['accept-encoding'])) return payload;
+    reply.headers({ 'content-encoding': 'gzip', vary: 'accept-encoding' });
+    return gzipSync(payload);
+  });
   app.setErrorHandler((error, req, reply) => {
     if (error instanceof z.ZodError) {
       const { path, message } = error.issues[0];
@@ -226,7 +246,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     const hash = await passwordHash(password);
     const result = db.prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
       .run(user.id, user.name, user.email, role, user.phone, hash);
-    check(result.changes, 'This email is already registered.', 409);
+    check(result.changes, 'This email is already registered.' + (role === 'customer' ? ' Try logging in.' : ''), 409);
     return user;
   }
   // Failed sign-ins and reset codes per email, whether or not the account exists. Kept in memory only.
@@ -396,7 +416,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     UNION ALL SELECT 1 FROM requests WHERE riderId=:id AND status NOT IN ('completed', 'cancelled', 'failed') LIMIT 1
   `).get({ id });
   const checkFree = user => check(isFree(user.id), 'Finish your current delivery before claiming another order.', 409);
-  app.post('/api/requests/:id/:action', auth(), async ({ user, params, body }) => transaction(db, () => {
+  app.post('/api/requests/:id/:action', auth(), async ({ user, params, body, headers }) => once({ user, headers }, () => {
     const row = db.prepare(`SELECT r.snapshot, q.snapshot AS quoted, q.settings
       FROM requests r JOIN quotes q ON r.quoteId=q.id WHERE r.id=?`).get(params.id);
     check(row, 'Shopping request not found.', 404);
@@ -481,7 +501,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       JOIN users u ON u.id=m.senderId WHERE requestId=? AND at>=? ORDER BY m.id`).all(params.id, since) };
   });
   app.post('/api/requests/:id/messages', { ...auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
-    async ({ user, params, body }) => transaction(db, () => {
+    async ({ user, params, body, headers }) => once({ user, headers }, () => {
       const message = string(1000).parse(body?.body);
       const request = participant(user, params.id);
       check(request.riderId && request.status !== 'cancelled', 'Chat opens when a rider accepts the request.', 409);
@@ -525,7 +545,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
         WHERE :scope IS NULL OR m.riderId=:scope ORDER BY m.rowid DESC`).all({ scope }),
     };
   });
-  app.post('/api/remittances', admin, async ({ user, body }) => transaction(db, () => {
+  app.post('/api/remittances', admin, async ({ user, body, headers }) => once({ user, headers }, () => {
     const input = remittance.parse(body);
     const ids = new Set(input.requestIds);
     check(ids.size || input.received || input.paid, 'Choose bookings or enter the cash amount.', 400);
@@ -579,13 +599,22 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
         return phone ? { ...view, riderPhone: phone } : view;
       });
   }
-  app.get('/api/state', async ({ user }) => ({
+  app.get('/api/state', async ({ user, headers }, reply) => {
+    const state = readState(user);
+    // Screens ask every few seconds. When nothing changed, only the time is sent.
+    const tag = '"' + createHash('sha256').update(JSON.stringify(state)).digest('base64url') + '"';
+    const serverTime = now();
+    reply.headers({ etag: tag, 'x-server-time': serverTime });
+    if (headers['if-none-match']?.replace(/^W\//, '') === tag) return reply.code(304).send();
+    return { ...state, serverTime };
+  });
+  const readState = user => ({
     user, menu: config('menu'), settings: config('settings'), orders: visibleOrders(user),
-    requests: visibleRequests(user), serverTime: now(),
+    requests: visibleRequests(user),
     ...(user?.role === 'admin' && {
       riders: accounts('rider').filter(r => !r.blockedAt).map(({ id, name }) => ({ id, name, free: isFree(id) })),
     }),
-  }));
+  });
   app.get('/api/revenue', admin, async () => {
     const totals = { food: 0, fee: 0, total: 0, platform: 0, riderPay: 0 };
     const rows = db.prepare(`SELECT snapshot FROM orders WHERE status='completed'
@@ -642,7 +671,17 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     record(user, params.action, order);
     return order;
   }));
-  if (existsSync(local('dist'))) await app.register(serve, { root: local('dist') });
+  if (existsSync(local('dist'))) {
+    await app.register(serve, {
+      root: local('dist'),
+      // The build writes a compressed copy next to each text file.
+      preCompressed: true,
+      // Built files have a new name after every change, so phones may keep them.
+      setHeaders: (reply, path) => {
+        if (/[\\/]assets[\\/]/.test(path)) reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+      },
+    });
+  }
   backups?.start();
   return app;
 }

@@ -62,6 +62,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `server/geoapify.js` | Address of a pin and road routes from the Geoapify free plan; daily cap and cache |
 | `shared/attention.js` | When a booking needs the admin |
 | `shared/route.js` | Distance off a route and distance left |
+| `src/net.js` | All calls to the server: time limit, safe repeats, polling, unsent draft |
 | `src/Tracking.jsx` | Rider navigation; live rider location for the customer and admin |
 | `shared/requests.js` | Turns typed text into item rows, keeps manual edits; limits |
 | `src/Storefront.jsx` | Customer screens |
@@ -88,6 +89,7 @@ node qa/navigation.mjs # rider navigation and live location
 node qa/ops.mjs
 node qa/incidents.mjs # no rider, cancel request, rider change, failed delivery
 node qa/people.mjs   # riders, customers, calling, password reset
+node qa/signal.mjs   # lost replies, kept draft, no duplicates
 node qa/system.mjs   # backup warning, error list, security headers
 npm.cmd run backup   # back up the live database now
 ```
@@ -100,12 +102,13 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 2. Never change `request.request`, the customer's original list.
 3. Riders must not receive customer name, phone, address, notes or pin before accepting. They lose these details and the chat 24 hours after the booking ends. The customer sees the rider's number from acceptance until the same time.
 4. Money is whole centavos. Prices, fees and permissions are decided on the server.
-5. Never edit or reorder migrations 1–7. Add a new one, and back up the live database before upgrading it.
+5. Never edit or reorder migrations 1–8. Add a new one, and back up the live database before upgrading it.
 6. Never use `data/pasa-buy.sqlite` for tests. Never commit or share `data/`, `backups/` or `.superpowers/`; `data/accounts.txt` holds staff passwords and `data/backup-key.txt` opens the encrypted backups.
 7. Do not expand the legacy menu and order code, but keep its tests passing.
 8. Use only free services that need no credit card. Keep `GEOAPIFY_KEY` in `.env`, never in the client or Git. If a limit is reached or a service is down, never charge or guess.
 9. A rider's live location is visible only to that booking's customer and admins, is never stored, and ends with the booking.
-10. Ask the owner about undecided business rules. Do not invent them.
+10. An action that must happen once goes through `send()` in `src/net.js` and `once()` in `server/app.js`, so a repeat after a lost reply counts once.
+11. Ask the owner about undecided business rules. Do not invent them.
 
 ## Not built or undecided
 
