@@ -47,6 +47,7 @@ function beep() {
 // Sound and message while the app is open. Also keeps this phone's registration up to date.
 export function AlertCenter({ user, alert, refresh }) {
   const [shown, setShown] = useState(null)
+  const [, moveAlert] = useState(0)
   const seen = useRef({})
   const latest = useRef(refresh)
   latest.current = refresh
@@ -89,7 +90,11 @@ export function AlertCenter({ user, alert, refresh }) {
       className="alertToast"
       role="status"
       popover="manual"
-      ref={(el) => el?.showPopover?.()}
+      ref={(el) => {
+        if (el?.isConnected) el.showPopover?.()
+        // Its dialog closed in the same moment, so draw it again in what is open now.
+        else if (el) moveAlert((n) => n + 1)
+      }}
     >
       <Bell size={18} />
       <span>{shown.text}</span>
