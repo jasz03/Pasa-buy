@@ -22,6 +22,13 @@ The running server (`npm.cmd start`) makes two copies each day, at startup or wi
 - The test servers in `qa/` never make backups of the live database.
 - To use a USB drive instead, change `BACKUP_COPY_DIR` and restart the server. You may upload the `.enc` files to another cloud service by hand.
 
+### Deleted personal details
+
+Customer details removed after 90 days, and deleted accounts, stay in older backups until those are replaced (the newest 14 daily copies are kept).
+
+- Backups made by hand directly in `backups/` are never removed automatically. Delete old ones yourself when you no longer need them.
+- After restoring a backup, delete again every account that was deleted after that backup. Old booking details are removed again when the server starts.
+
 Make today's backup again now:
 
 ```powershell

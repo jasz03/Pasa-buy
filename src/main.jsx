@@ -7,7 +7,7 @@ import { loadState, poll, readDraft, saveDraft } from './net'
 import Storefront from './Storefront'
 import { isActive } from './Requests'
 import { AlertCenter, AlertSettings, InstallApp } from './Alerts'
-import { saveSupport, Support } from './Support'
+import { PrivacyNotice, saveSupport, Support } from './Support'
 import ServiceSwitch from './ServiceSwitch'
 import './style.css'
 
@@ -120,6 +120,12 @@ function Access({ done }) {
           autoComplete={signup || reset ? 'new-password' : 'current-password'}
         />
       </label>
+      {signup && (
+        <section className="notice" aria-label="Your privacy">
+          <b>Your privacy</b>
+          <PrivacyNotice />
+        </section>
+      )}
       {error && (
         <div role="alert" className="warning">
           {error}
@@ -302,6 +308,12 @@ function App() {
             </div>
             <AlertSettings />
             <InstallApp />
+            {user.role === 'customer' && (
+              <details>
+                <summary>Your privacy</summary>
+                <PrivacyNotice />
+              </details>
+            )}
             <Support />
             <button className="soft" onClick={() => logout()}>
               <LogOut size={17} /> Log out

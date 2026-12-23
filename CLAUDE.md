@@ -19,6 +19,8 @@ Account rules:
 - A rider goes online to see, accept and get alerts for new requests. Going offline is automatic 12 hours after going online and at logout. A trip in progress continues offline. Customers can send a request when nobody is online and see a notice.
 - A customer can report a problem from acceptance until 24 hours after a booking ends, one open report at a time. Only the customer and admins see it, never the rider. The admin answers and closes it.
 - An admin can pause the service or set daily opening hours. This stops new requests only; bookings in progress continue.
+- Personal details, typed words and photos of a booking are removed 90 days after it ends (`server/privacy.js`). It waits for an open report, a missing remittance or a rider's shortage or excess. Items, prices and money stay.
+- An admin can delete a customer or rider, never an admin and never with an active booking, an open report or an unpaid rider balance. A customer's booking details go at once, or as soon as they no longer wait. If the account was blocked, a hash of its number is kept and that number still cannot register.
 - Sign-in lasts 30 days without use, 24 hours for admins. Every use starts the time again.
 
 ## Booking flow
@@ -66,6 +68,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `server/orders.js` | Old menu-based orders (legacy) |
 | `server/backup.js`, `server/errors.js` | Daily backups with an encrypted second copy; error log without personal details |
 | `server/admin-cli.js` | Changes the admin's email or password on the computer |
+| `server/privacy.js` | Removes old customer details and deleted accounts; runs at start and once a day |
 | `server/alerts.js` | Saved alerts and push messages to phones |
 | `server/geoapify.js` | Address of a pin and road routes from the Geoapify free plan; daily cap and cache |
 | `shared/attention.js` | When a booking needs the admin |
@@ -118,7 +121,7 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 ## Rules that must not be broken
 
 1. Nothing is bought before the customer agrees to the exact list. Never substitute silently.
-2. Never change `request.request`, the customer's original list.
+2. Never change `request.request`, the customer's original list. The only exception is its removal by `server/privacy.js`. A new place that stores customer details must be cleaned there too, and the notice in `src/Support.jsx` must stay true.
 3. Riders must not receive customer name, phone, address, notes or pin before accepting. They lose these details and the chat 24 hours after the booking ends. The customer sees the rider's number from acceptance until the same time.
 4. Money is whole centavos. Prices, fees and permissions are decided on the server.
 5. Never edit or reorder migrations 1–11. Add a new one, and back up the live database before upgrading it.
@@ -132,7 +135,7 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 
 ## Not built or undecided
 
-- **Undecided:** distance fee values, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), how long to keep photos and chat.
+- **Undecided:** distance fee values, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), a privacy notice for riders.
 - **Not built:** distance-based fee, tracking with the screen off, offline maps, online payment, phone verification, SMS alerts, self-service password recovery, changing your own password, rider problem reports, long-waiting charge for requests.
 - Runs locally on one computer. It is not publicly deployed; the owner has not chosen an address (`docs/GO-LIVE.md`).
 

@@ -66,7 +66,7 @@ async function setup(t) {
   };
   const act = (call, r, action, body = {}, status = 200) => call('/requests/' + r.id + '/' + action, body, status);
   return {
-    admin, rider, rider2, buyer: await customer('sam'), customer, send, act, dbPath, routes, client, password, pushed, push,
+    admin, rider, rider2, buyer: await customer('sam'), customer, send, act, dbPath, routes, client, password, adminPassword: passwords['admin@pasabuy.local'], pushed, push,
     inject: options => app.inject(options), sessionOf: call => call.cookies(),
     advance: ms => { time += ms; },
     restart: async () => { await app.close(); app = await buildApp({ dbPath, now: () => ++time }); },
@@ -1076,4 +1076,173 @@ test('admins read what happened to a booking, with the person who did it', async
   assert.ok(events.every((e, i) => !i || e.at <= events[i - 1].at));
   for (const call of [rider, rider2, buyer]) await call('/requests/' + r.id + '/timeline', undefined, 403);
   await admin('/requests/none/timeline', undefined, 404);
+});
+
+const days = n => n * 86400000;
+// Finishes a booking full of personal words. `end` is deliver, fail or cancel.
+async function personalBooking({ admin, rider, send, act }, buyer, end = 'deliver') {
+  const r = await send(buyer, '2 Burger\n1 Fries\nsecret-list for Lola');
+  await act(rider, r, 'accept');
+  await buyer('/requests/' + r.id + '/messages', { body: 'secret-chat' });
+  await act(rider, r, 'propose', { ...list, items: list.items.map(i => ({ ...i, note: 'secret-note' })), note: 'secret-note' });
+  let { proposal } = (await buyer('/state')).requests[0];
+  await act(buyer, r, 'return', { proposalId: proposal.id, reason: 'secret-reason' });
+  ({ proposal } = await act(rider, r, 'propose', list));
+  await act(buyer, r, 'ask-cancel', { reason: 'secret-reason' });
+  if (end === 'cancel') return act(admin, r, 'cancel', { reason: 'secret-reason' });
+  await act(admin, r, 'decline-cancel', { reason: 'secret-reason' });
+  await act(buyer, r, 'approve', { proposalId: proposal.id });
+  await act(rider, r, 'purchase', { prices: [9000, 6000], receipt: 'OR-7', photo });
+  if (end === 'deliver') return act(rider, r, 'deliver', { cash: 30000 });
+  await act(rider, r, 'fail', { reason: 'refused', note: 'secret-reason', photo });
+  return act(admin, r, 'settle');
+}
+const secrets = ['secret-', 'Near the market', 'Blue gate'];
+// Looks at the raw files, so text left in the history, in free space or in the log is found too.
+function leftIn(dbPath, words = secrets) {
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  db.close();
+  const file = readFileSync(dbPath);
+  return words.filter(word => file.includes(word));
+}
+
+test('90 days after a booking the personal details are gone everywhere, and the money stays', async t => {
+  const s = await setup(t);
+  const { admin, rider, buyer, customer, send, act, advance, restart, dbPath } = s;
+  const done = await personalBooking(s, buyer), failed = await personalBooking(s, buyer, 'fail');
+  const cancelled = await personalBooking(s, buyer, 'cancel');
+  await buyer('/requests/' + done.id + '/report', { kind: 'missing', text: 'secret-report' });
+  const report = (await admin('/state')).requests.find(r => r.id === done.id).reports[0];
+  await admin('/reports/' + report.id + '/notes', { notes: 'secret-notes' });
+  await admin('/reports/' + report.id + '/close', { answer: 'secret-answer', refund: 500 });
+  await admin('/remittances', { riderId: rider.user.id, requestIds: [done.id, failed.id], received: 0, paid: 24000 - done.platform });
+  await buyer('/request-quotes', delivery);
+  const find = async (call, r) => (await call('/state')).requests.find(x => x.id === r.id);
+  const before = await find(admin, done), revenue = await admin('/revenue'), money = await admin('/remittances');
+  assert.deepEqual(leftIn(dbPath), secrets);
+
+  advance(days(89));
+  await restart();
+  await admin('/login', { role: 'admin', email: 'admin@pasabuy.local', password: s.adminPassword });
+  assert.equal((await find(admin, done)).address, delivery.address);
+  advance(days(1) + 600000); // The unused price expired 5 minutes later.
+  await restart();
+  await admin('/login', { role: 'admin', email: 'admin@pasabuy.local', password: s.adminPassword });
+  assert.deepEqual(leftIn(dbPath), []);
+  for (const r of [done, failed, cancelled]) {
+    const now = await find(admin, r);
+    assert.deepEqual([now.customerName, now.phone, now.address, now.notes, now.pin], ['Details removed', '', '', '', null]);
+    assert.deepEqual(now.request, { text: '', items: [], instructions: '' });
+    assert.deepEqual((await admin('/requests/' + r.id + '/messages')).messages, []);
+    await admin('/requests/' + r.id + '/receipt', undefined, 404);
+    await admin('/requests/' + r.id + '/failure-photo', undefined, 404);
+    assert.ok((await admin('/requests/' + r.id + '/timeline')).events.length > 5);
+  }
+  const after = await find(admin, done);
+  for (const key of ['reference', 'store', 'area', 'fee', 'platform', 'riderPay', 'food', 'total', 'cash', 'change', 'riderName', 'purchase']) {
+    assert.deepEqual(after[key], before[key], key);
+  }
+  assert.deepEqual([after.reports[0].kind, after.reports[0].refund, after.reports[0].text], ['missing', 500, '']);
+  assert.equal((await find(admin, failed)).failure.reason, 'refused');
+  assert.deepEqual(await admin('/revenue'), revenue);
+  assert.deepEqual(await admin('/remittances'), money);
+  // The customer keeps the account and can order again.
+  await buyer('/login', { role: 'customer', email: 'sam@test.test', password: s.password });
+  assert.equal((await buyer('/state')).requests.length, 3);
+  assert.equal((await send(buyer)).status, 'open');
+});
+
+test('details wait for an open report, a remittance and an even rider balance', async t => {
+  const s = await setup(t);
+  const { admin, rider, buyer, dbPath, advance, restart } = s;
+  const login = () => admin('/login', { role: 'admin', email: 'admin@pasabuy.local', password: s.adminPassword });
+  const r = await personalBooking(s, buyer);
+  await buyer('/requests/' + r.id + '/report', { kind: 'missing', text: 'secret-report' });
+  const removed = async () => {
+    await restart();
+    await login();
+    return !!(await admin('/state')).requests[0].erasedAt;
+  };
+  advance(days(91));
+  assert.equal(await removed(), false);
+  const [report] = (await admin('/state')).requests[0].reports;
+  await admin('/reports/' + report.id + '/close', { answer: 'Sorry' });
+  assert.equal(await removed(), false);
+  const remit = body => admin('/remittances', { riderId: rider.user.id, requestIds: [], received: 0, ...body });
+  await remit({ requestIds: [r.id], received: r.platform - 100, note: 'Short' });
+  assert.equal(await removed(), false);
+  await remit({ received: 100, note: 'Shortage paid' });
+  assert.equal(await removed(), true);
+  assert.deepEqual(leftIn(dbPath), []);
+});
+
+test('an admin deletes a customer: sign-in ends, details go, and a blocked number stays out', async t => {
+  const s = await setup(t);
+  const { admin, rider, client, password, send, act, dbPath, advance, restart } = s;
+  const buyer = client();
+  const { user } = await buyer('/register', { name: 'Secretname', email: 'secretmail@test.test', password, phone: '0917 555 0001' });
+  const remove = (id, status = 200, call = admin) => call('/users/' + id + '/delete', {}, status);
+  await remove(user.id, 403, rider);
+  await remove(admin.user.id, 404);
+  const open = await send(buyer);
+  assert.match((await remove(user.id, 409)).error, /active booking/);
+  await act(buyer, open, 'cancel');
+  const paid = await personalBooking(s, buyer), unpaid = await personalBooking(s, buyer);
+  await buyer('/requests/' + paid.id + '/report', { kind: 'missing', text: 'secret-report' });
+  assert.match((await remove(user.id, 409)).error, /problem report/);
+  const report = (await admin('/state')).requests.find(r => r.id === paid.id).reports[0];
+  await admin('/reports/' + report.id + '/close', { answer: 'Sorry' });
+  const remit = r => admin('/remittances', { riderId: rider.user.id, requestIds: [r.id], received: r.platform });
+  await remit(paid);
+  await admin('/users/' + user.id + '/block', { reason: 'secret-block' });
+  await remove(user.id);
+
+  await remove(user.id, 404);
+  assert.equal((await buyer('/state')).user, null);
+  await client()('/login', { role: 'customer', email: 'secretmail@test.test', password }, 401);
+  assert.deepEqual((await admin('/customers')).customers.filter(c => c.id === user.id), []);
+  const seen = async r => (await admin('/state')).requests.find(x => x.id === r.id);
+  assert.deepEqual([(await seen(paid)).customerName, (await seen(paid)).address], ['Deleted customer', '']);
+  assert.equal((await seen(open)).customerName, 'Deleted customer');
+  // This one waits for its remittance, then goes too, without waiting 90 days.
+  assert.equal((await seen(unpaid)).address, delivery.address);
+  await remit(unpaid);
+  advance(days(1));
+  await restart();
+  await admin('/login', { role: 'admin', email: 'admin@pasabuy.local', password: s.adminPassword });
+  assert.equal((await seen(unpaid)).customerName, 'Deleted customer');
+  assert.deepEqual(leftIn(dbPath, [...secrets, 'Secretname', 'secretmail', '555 0001', '9175550001']), []);
+
+  const register = (phone, email, status) => client()('/register', { name: 'New', email, password, phone }, status);
+  await register('+63 917 555 0001', 'secretmail@test.test', 403);
+  await register('0917 555 0002', 'secretmail@test.test', 200);
+});
+
+test('an admin deletes a rider only when nothing is owed, and the name stays on the money', async t => {
+  const s = await setup(t);
+  const { admin, rider2, buyer, send, act, client, password, dbPath } = s;
+  const id = (await admin('/staff')).riders.find(r => r.name === 'Second Rider').id;
+  const remove = (status = 200) => admin('/users/' + id + '/delete', {}, status);
+  const r = await send(buyer);
+  await act(rider2, r, 'accept');
+  assert.match((await remove(409)).error, /active booking/);
+  const { proposal } = await act(rider2, r, 'propose', list);
+  await act(buyer, r, 'approve', { proposalId: proposal.id });
+  await act(rider2, r, 'purchase', { prices: [9000, 6000], receipt: 'OR-1', photo });
+  const done = await act(rider2, r, 'deliver', { cash: 30000 });
+  assert.match((await remove(409)).error, /unpaid balance/);
+  const remit = body => admin('/remittances', { riderId: id, requestIds: [], received: 0, ...body });
+  await remit({ requestIds: [r.id], received: done.platform - 100, note: 'Short' });
+  assert.match((await remove(409)).error, /unpaid balance/);
+  await remit({ received: 100, note: 'Shortage paid' });
+  await remove();
+  assert.equal((await rider2('/state')).user, null);
+  await client()('/login', { role: 'rider', email: 'r2@test.test', password }, 401);
+  assert.ok(!(await admin('/staff')).riders.some(x => x.id === id));
+  assert.equal((await admin('/remittances')).bookings[0].riderName, 'Second Rider');
+  assert.equal((await admin('/remittances')).remittances[0].riderName, 'Second Rider');
+  assert.deepEqual(leftIn(dbPath, ['r2@test.test', '09170000002']), []);
+  // Not suspended, so the number is free again.
+  await client()('/register', { name: 'Ana', email: 'ana@test.test', password, phone: '09170000002' });
 });

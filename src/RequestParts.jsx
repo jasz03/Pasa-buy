@@ -61,7 +61,7 @@ export function PricedList({ list, original, foodLabel }) {
           <div className="row" key={i}>
             <span>
               {item.qty} × {item.name} <small>· {money(item.price)} each</small>
-              {!asked && <small> · Added by rider</small>}
+              {item.from == null && <small> · Added by rider</small>}
               {asked && (asked.name !== item.name || asked.qty !== item.qty) && (
                 <small>
                   {' '}
@@ -119,14 +119,16 @@ export function Receipt({ request: r }) {
       <small>
         Receipt {r.purchase.receipt} · {stamp(r.purchase.at)}
       </small>
-      <a href={'/api/requests/' + r.id + '/receipt'} target="_blank" rel="noreferrer">
-        <img
-          className="receiptPhoto"
-          src={'/api/requests/' + r.id + '/receipt'}
-          alt={'Receipt photo for ' + r.reference}
-          loading="lazy"
-        />
-      </a>
+      {!r.erasedAt && (
+        <a href={'/api/requests/' + r.id + '/receipt'} target="_blank" rel="noreferrer">
+          <img
+            className="receiptPhoto"
+            src={'/api/requests/' + r.id + '/receipt'}
+            alt={'Receipt photo for ' + r.reference}
+            loading="lazy"
+          />
+        </a>
+      )}
     </div>
   )
 }

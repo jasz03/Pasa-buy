@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright'
+import { DatabaseSync } from 'node:sqlite'
 import { buildApp } from '../server/app.js'
+import { removeDetails } from '../server/privacy.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'pasa-requests-qa-'))
 // Fixed at noon so the day rate applies: ₱420 food + ₱45 fee, 25% share.
@@ -253,6 +255,37 @@ try {
       await fits(admin)
     }
   }
+  // 90 days later the personal details are gone, and items and money are still shown.
+  const db = new DatabaseSync(join(dir, 'qa.sqlite'))
+  assert.equal(removeDetails(db, Date.parse('2026-08-30T12:01+08:00')), 1)
+  db.close()
+  for (const page of [buyer, rider, admin]) await page.reload()
+  await click(buyer, 'My requests')
+  await buyer.locator('.lineRow', { hasText: sent.reference }).click()
+  await click(rider, 'History')
+  await rider.locator('summary', { hasText: sent.reference }).click()
+  await admin.setViewportSize({ width: 1300, height: 900 })
+  await click(admin, 'Bookings')
+  await admin.getByLabel('Search all bookings').fill(sent.reference)
+  await admin.locator('.bookingRow', { hasText: sent.reference }).click()
+  await click(admin, 'List and money')
+  for (const [page, name] of [
+    [buyer, 'customer'],
+    [rider, 'rider'],
+    [admin, 'admin'],
+  ]) {
+    await shown(page, 'Personal details and photos were removed.')
+    await shown(page, '₱465')
+    await shown(page, /^Receipt /)
+    assert.equal(await page.locator('.receiptPhoto').count(), 0)
+    assert.equal(await page.getByText('Your original request').isVisible(), false)
+    assert.equal(await page.getByText('Customer’s original request').isVisible(), false)
+    await shot(page, name + '-removed')
+    await fits(page)
+  }
+  await click(admin, 'Map')
+  await shown(admin, 'Directions to store')
+  assert.equal(await admin.getByText('Directions to customer').count(), 0)
   assert.deepEqual(errors, [])
   console.log(
     'Request journey passed: accept, chat, changes, agreement, purchase, receipt, cash and remittance'

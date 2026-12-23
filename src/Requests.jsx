@@ -14,7 +14,7 @@ import { AlertSettings } from './Alerts'
 import { MapView } from './Map'
 import { locationText, tripPins, trackable, useRiderLocation } from './Tracking'
 import { Chat, FeeLines, ItemsList, PricedList, Receipt, statusText, Steps } from './RequestParts'
-import { ReportProblem } from './Support'
+import { DetailsRemoved, ReportProblem } from './Support'
 import { minutesInStep, waitText } from '../shared/attention'
 
 export const isActive = (r) => !['completed', 'cancelled', 'failed'].includes(r.status)
@@ -276,16 +276,19 @@ function Booking({ request: r, user, act, busy, now, limit, error, back }) {
               </span>
             </div>
           )}
-          <div className="lineRow">
-            <MapPin size={22} className="toPin" />
-            <span>
-              <small>Deliver to</small>
-              <b>{r.address}</b>
-              {r.notes && <small>{r.notes}</small>}
-            </span>
-          </div>
+          {!r.erasedAt && (
+            <div className="lineRow">
+              <MapPin size={22} className="toPin" />
+              <span>
+                <small>Deliver to</small>
+                <b>{r.address}</b>
+                {r.notes && <small>{r.notes}</small>}
+              </span>
+            </div>
+          )}
         </div>
-        <details>
+        <DetailsRemoved request={r} />
+        <details hidden={!!r.erasedAt}>
           <summary>Your original request</summary>
           <div className="stack">
             {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}

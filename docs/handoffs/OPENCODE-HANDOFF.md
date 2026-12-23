@@ -14,6 +14,7 @@ The owner approved H1 to H5 of [AUDIT.md](../AUDIT.md), one commit each.
 - **H2:** a store pin farther than `settings.limits.storeKm` (10) from `base` in `shared/route.js` is refused, by the server and in the store dialog. The distance is a straight line. Migration 11 adds the setting at the next server start. A quote made just before a change stays valid for its 300 seconds.
 - **H4:** `mayHavePaid()` in `shared/attention.js` is true once the customer agreed to any list. Then `cancel` needs `notPaid: true`, which is saved in the booking and shown in its timeline. "Rider already paid" is a declined cancellation. `reassign` before purchase does not ask the same question; that is for the owner to decide.
 - **H3:** sign-up refuses a number that belongs to a blocked or suspended account, however it is written (`phoneKey` in `server/app.js`). Numbers are not verified, so another number still works. Existing accounts with the same number are not blocked.
+- **H5:** `server/privacy.js` removes details at every start and once a day, and when an admin deletes an account. It also cleans the copies in `events`, `quotes`, `reports` and `alerts`. A deleted account keeps its row with the role `deleted`, because money records point to it. Hashes of blocked numbers are in the `config` table (`blockedPhones`). No migration was needed. The rider balance that delays removal is only a shortage or excess from earlier remittances, not today's unremitted bookings.
 
 ## Before that: clean white redesign, admin part
 
@@ -177,7 +178,7 @@ The owner asked for the whole journey to work, so milestones 2–5 and 7 were de
 
 - Long Waiting Time charge for requests, image messages, item photos, and a formal customer verify or report-issue button.
 - Push or SMS notifications: open screens poll every 5–30 seconds.
-- Self-service password recovery, changing your own password, phone verification, audit timeline, retention rules.
+- Self-service password recovery, changing your own password, phone verification, audit timeline.
 - Retirement of the legacy menu and order screens. State and history lists are not paginated.
 
 ## Owner decisions still needed

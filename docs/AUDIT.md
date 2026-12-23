@@ -192,7 +192,7 @@ Measured on your computer, with the test program on the same computer.
 - *Reproduce:* the customer agrees, the rider pays in the store, and the admin approves a cancellation before the rider records the purchase. Recording is then refused, and the app has no record that the rider is owed.
 - *Fix:* before a cancellation after agreement, ask the rider "Did you already pay?" and wait for the answer, or make the admin confirm that they called the rider. **You must decide who pays if the food was bought.** Until then, the admin must always call the rider first.
 
-**H5. No privacy notice, time limit or deletion.**
+**H5. No privacy notice, time limit or deletion.** *Fixed on 23 December 2026. The notice was not checked by a lawyer.*
 - *Reproduce:* the sign-up form has no notice. After 400 simulated days the admin still received the customer's phone, address and pin. There is no way to delete or export an account.
 - *Fix:* add a short notice at sign-up, choose how long details and photos are kept, and add deletion by the admin. The Data Privacy Act also applies to small businesses [11]. I did not check the exact legal duties; ask the National Privacy Commission or a lawyer.
 

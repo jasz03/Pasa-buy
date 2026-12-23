@@ -198,7 +198,7 @@ Each milestone is one logical increment with automated tests, a GitHub-style loc
 | **6** | 7 | **Customer verification of actual purchased items** | Customer sees the itemised purchase and receipt before paying and can chat. The customer can report a problem. No formal verify button | Partial |
 | **7** | 8 | **Final cash collection, change and reconciliation** | Cash, change, completed-only revenue, per-booking remittance ledger with shortages | ✅ Done |
 | **8** | 9 | **Admin dashboard** | Request monitoring, chat oversight, cancellation, remittance, revenue and CSV. Customer management, rider suspension and problem reports are built. Legacy retirement is not | Partial |
-| **9** | 10 | **Comprehensive audit trails** | Every request action and remittance is written to `events`. No timeline screen or retention rules | Partial |
+| **9** | 10 | **Comprehensive audit trails** | Every request action and remittance is written to `events`. Admins see a timeline. Personal details are removed after 90 days | Done |
 
 ### 3.1 Migration proposals from Milestone 1 (superseded by migration 4 in section 2.7)
 
@@ -232,7 +232,7 @@ Do not invent rules for these. Record them as open questions until the owner dec
 4. Whether same-price or lower-price purchases still require customer approval, or only substitutions and material increases.
 5. Exact definition of "material price change" and any approval timeout.
 6. Maximum items/text length per request and whether the original request may ever be amended (current decision: immutable; customer can cancel only while `open`).
-7. Image size/count limits, allowed formats, retention period and deletion policy for chat/receipt/item photos.
+7. Image size/count limits, allowed formats, and item photos. **Decided 23 December 2026:** chat, receipt photos and customer details are removed 90 days after a booking ends.
 8. **Decided 22 December 2026:** food is limited to ₱1,000 per booking, and a booking can move to another rider, who pays the first rider for bought food. Still open: handling of multiple stores per request (for the Separate Store/Shop charge).
 9. Whether one active request per customer stays the rule for the new model.
 10. **Decided 22 December 2026:** riders lose customer details and chat 24 hours after a booking ends, and a customer is blocked after 2 failed deliveries. Still open: retention and privacy policy for request snapshots, chat messages and audit events (Data Privacy Act review).

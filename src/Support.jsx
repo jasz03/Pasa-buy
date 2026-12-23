@@ -47,6 +47,38 @@ export function Support() {
   )
 }
 
+// The owner approved these words. Change them together with server/privacy.js.
+export function PrivacyNotice() {
+  return (
+    <ul>
+      <li>
+        We keep your name, mobile number, email, delivery address and map pin, your lists and chat, and
+        photos of receipts and failed deliveries.
+      </li>
+      <li>We use them only to buy and deliver your orders and to solve problems.</li>
+      <li>
+        Your rider sees your name, number, address and list after accepting, until 24 hours after the
+        booking ends. PASA-BUY admins can also see them.
+      </li>
+      <li>Map services receive map locations, but not your name or number.</li>
+      <li>
+        We remove booking details and photos 90 days after a booking ends. An open problem or unpaid
+        balance can delay this. Backup copies can last about two weeks longer.
+      </li>
+      <li>We keep records of items, prices and payments.</li>
+      <li>
+        If a blocked account is deleted, we keep a scrambled form of its number, so it cannot register
+        again.
+      </li>
+      <li>To see, correct or delete your information, contact PASA-BUY.</li>
+    </ul>
+  )
+}
+
+export function DetailsRemoved({ request: r }) {
+  return r.erasedAt ? <p className="notice">Personal details and photos were removed.</p> : null
+}
+
 const kinds = Object.entries(problems)
 
 // The customer's reports on one booking, and the form for a new one.
@@ -60,8 +92,8 @@ export function ReportProblem({ request: r, act, busy }) {
           <b>
             {problems[x.kind]} · {x.closedAt ? 'Answered' : 'Waiting for an answer'}
           </b>
-          <p>{x.text}</p>
-          {x.closedAt && (
+          {x.text && <p>{x.text}</p>}
+          {x.answer && (
             <p>
               <b>PASA-BUY:</b> {x.answer}
             </p>

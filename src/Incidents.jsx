@@ -168,7 +168,7 @@ export function Failure({ request: r, admin, act, busy }) {
       <p>
         <b>{failureText[failure.reason]}</b> · {stamp(failure.at)}
       </p>
-      <p>{failure.note}</p>
+      {failure.note && <p>{failure.note}</p>}
       {failure.photo && (
         <a
           className="callLink"

@@ -3,6 +3,7 @@ import { Phone, Plus, Trash2 } from 'lucide-react'
 import { money, stamp, Unread } from './ui'
 import { Chat, FeeLines, ItemsList, LazyDetails, PhotoField, PricedList, Receipt } from './RequestParts'
 import { Failure } from './Incidents'
+import { DetailsRemoved } from './Support'
 import { notSent, send } from './net'
 
 const statuses = {
@@ -449,16 +450,21 @@ function RequestTicket({ request: r, user }) {
           </a>
         </div>
       )}
-      {r.chatClosed && <small>Customer details are hidden 24 hours after a booking ends.</small>}
+      {r.chatClosed && !r.erasedAt && (
+        <small>Customer details are hidden 24 hours after a booking ends.</small>
+      )}
       {r.failure && <Failure request={r} />}
-      <details>
-        <summary>Customer’s original request</summary>
-        <div className="stack">
-          {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}
-          <ItemsList items={r.request.items} />
-          {r.request.instructions && <p className="notice">{r.request.instructions}</p>}
-        </div>
-      </details>
+      <DetailsRemoved request={r} />
+      {!r.erasedAt && (
+        <details>
+          <summary>Customer’s original request</summary>
+          <div className="stack">
+            {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}
+            <ItemsList items={r.request.items} />
+            {r.request.instructions && <p className="notice">{r.request.instructions}</p>}
+          </div>
+        </details>
+      )}
       {priced && (
         <PricedList
           list={priced}

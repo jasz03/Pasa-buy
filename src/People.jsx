@@ -59,6 +59,10 @@ function Account({ account: a, words, load, children }) {
   const { busy, error, run } = useAction(load)
   const [asking, setAsking] = useState('')
   const [reset, setReset] = useState(null)
+  const remove = (e) => {
+    e.preventDefault()
+    run(() => post('delete'))
+  }
   const post = (action, body = {}) => api('users/' + a.id + '/' + action, body)
   const back = (
     <button type="button" className="link" onClick={() => setAsking('')}>
@@ -142,8 +146,25 @@ function Account({ account: a, words, load, children }) {
           </div>
         </form>
       )}
+      {asking === 'delete' && (
+        <form className="warning stack" onSubmit={remove}>
+          <p>
+            <b>This cannot be undone.</b> {words.remove}
+          </p>
+          <label className="ops-check">
+            <input type="checkbox" required />
+            Delete the account of {a.name} permanently
+          </label>
+          <div className="row">
+            <button className="soft ops-danger" disabled={busy}>
+              Delete account
+            </button>
+            {back}
+          </div>
+        </form>
+      )}
       {!asking && (
-        <div className="row">
+        <div className="choices">
           <button className="soft" disabled={busy} onClick={() => setAsking('reset')}>
             Reset password
           </button>
@@ -156,6 +177,9 @@ function Account({ account: a, words, load, children }) {
               {words.block}
             </button>
           )}
+          <button className="soft ops-danger" disabled={busy} onClick={() => setAsking('delete')}>
+            Delete
+          </button>
         </div>
       )}
       <Problem text={error} />
@@ -194,6 +218,8 @@ const riderWords = {
   block: 'Suspend',
   unblock: 'Reactivate',
   effect: 'They are logged out at once and cannot log in. Cash they still owe stays under Remittance.',
+  remove:
+    'Their number, email and password are removed. Their name stays in bookings and remittances. If they are suspended, their number still cannot register.',
 }
 
 export function Riders() {
@@ -260,6 +286,8 @@ const customerWords = {
   block: 'Block',
   unblock: 'Unblock',
   effect: 'They can still log in and finish a booking in progress, but cannot send new requests.',
+  remove:
+    'Their name, number, email and password are removed now. Booking details and photos are removed too, or as soon as the booking is remitted. Items and money records stay. If they are blocked, their number still cannot register.',
 }
 const results = { completed: 'Completed', cancelled: 'Cancelled', failed: 'Delivery failed' }
 const digits = (text) => text.replace(/\D/g, '')
@@ -313,7 +341,7 @@ export function Customers({ requests }) {
                 {bookings.map((r) => (
                   <p key={r.id}>
                     {r.reference} · {stamp(r.createdAt)} · {results[r.status] ?? 'In progress'}
-                    {r.failure && ' · ' + r.failure.note}
+                    {r.failure?.note && ' · ' + r.failure.note}
                   </p>
                 ))}
               </details>

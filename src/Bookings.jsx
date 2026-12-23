@@ -5,6 +5,7 @@ import { CancelAsk, Failure, FailForm, isSearch, needsAction, notPaidText, Reass
 import { closed, ReasonButton, receiptJpeg, useAction } from './OpsRequests'
 import { Report } from './Reports'
 import { Chat, FeeLines, ItemsList, PricedList, Receipt, Steps } from './RequestParts'
+import { DetailsRemoved } from './Support'
 import { RiderLocation, trackable } from './Tracking'
 import { attentionKinds, minutesInStep, waitText, mayHavePaid } from '../shared/attention'
 
@@ -117,7 +118,7 @@ function ListAndMoney({ request: r }) {
   const priced = r.proposal ?? r.purchase ?? r.agreed
   return (
     <div className="stack">
-      <h3>Customer’s original request</h3>
+      {!r.erasedAt && <h3>Customer’s original request</h3>}
       {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}
       <ItemsList items={r.request.items} />
       {r.request.instructions && <p className="notice">{r.request.instructions}</p>}
@@ -176,11 +177,13 @@ function Places({ request: r }) {
           <Directions pin={r.store.pin}>Directions to store</Directions>
         </div>
       )}
-      <div>
-        <b>Deliver to: {r.address}</b>
-        {r.notes && <p>{r.notes}</p>}
-        <Directions pin={r.pin}>Directions to customer</Directions>
-      </div>
+      {r.pin && (
+        <div>
+          <b>Deliver to: {r.address}</b>
+          {r.notes && <p>{r.notes}</p>}
+          <Directions pin={r.pin}>Directions to customer</Directions>
+        </div>
+      )}
     </div>
   )
 }
@@ -210,7 +213,7 @@ function Booking({ request: r, reasons = [], state, refresh, back }) {
   const { user, riders, requests, serverTime: now } = state
   const props = { request: r, act, busy }
   const reports = r.reports ?? []
-  const tabs = ['Timeline', 'List and money', 'Map', ...(r.riderId ? ['Chat'] : [])]
+  const tabs = ['Timeline', 'List and money', 'Map', ...(r.riderId && !r.erasedAt ? ['Chat'] : [])]
   // These two have their own forms below; the others only need words.
   const plain = reasons.filter((x) => !['report', 'cancel', 'failed'].includes(x.kind)).slice(0, 1)
   const stuck = plain.some((x) => x.kind === 'stuck')
@@ -276,6 +279,7 @@ function Booking({ request: r, reasons = [], state, refresh, back }) {
           {error}
         </p>
       )}
+      <DetailsRemoved request={r} />
       <div className="lines">
         <Person role="Customer" icon={UserRound} name={r.customerName} phone={r.phone} />
         <Person role="Rider" icon={Bike} name={r.riderName} phone={r.riderPhone} />

@@ -21,6 +21,8 @@ import { attention, reasonText, stepSince } from '../shared/attention.js';
 import { closedText, problems } from '../shared/service.js';
 import { progress, storeTooFar } from '../shared/route.js';
 import { timeline } from './timeline.js';
+import { carried, deleteAccount, hasOpenReport, notRemitted, removeDetails } from './privacy.js';
+import { day } from '../shared/earnings.js';
 import boundaries from './areas.json' with { type: 'json' };
 
 const local = file => fileURLToPath(new URL('../' + file, import.meta.url));
@@ -265,12 +267,17 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     setSession(req, reply, token, user.role);
     return { user };
   }
+  // Numbers of deleted accounts that were blocked. Slow to calculate, so they cannot be found by trying every number.
+  db.prepare("INSERT OR IGNORE INTO config VALUES ('blockedPhones', ?)")
+    .run(JSON.stringify({ salt: randomBytes(16).toString('hex'), hashes: [] }));
+  const phoneHash = phone => passwordHash(phoneKey(phone), config('blockedPhones').salt);
   async function createUser(body, role) {
     const schema = credentials.extend({ name: string(80), phone });
     const { password, ...input } = schema.parse(body);
     // An admin may still make a rider account with such a number.
-    check(role !== 'customer' || !db.prepare('SELECT phone FROM users JOIN user_blocks ON userId=id').all()
-      .some(u => phoneKey(u.phone) === phoneKey(input.phone)),
+    check(role !== 'customer' || (!db.prepare('SELECT phone FROM users JOIN user_blocks ON userId=id').all()
+      .some(u => phoneKey(u.phone) === phoneKey(input.phone)) &&
+      !config('blockedPhones').hashes.includes(await phoneHash(input.phone))),
     'This phone number cannot be used for a new account. Please contact PASA-BUY.');
     const user = { id: randomUUID(), role, ...input };
     const hash = await passwordHash(password);
@@ -365,12 +372,13 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     return input;
   });
   // For customers and riders only, never for another admin.
+  function findAccount(id) {
+    const target = db.prepare("SELECT id, email, phone, role FROM users WHERE id=? AND role IN ('customer', 'rider')").get(id);
+    check(target, 'Account not found.', 404);
+    return target;
+  }
   const accountAction = (action, run) => app.post('/api/users/:id/' + action, admin,
-    async ({ user, params, body }) => transaction(db, () => {
-      const target = db.prepare("SELECT id, email, role FROM users WHERE id=? AND role<>'admin'").get(params.id);
-      check(target, 'Account not found.', 404);
-      return run(target, user, body);
-    }));
+    async ({ user, params, body }) => transaction(db, () => run(findAccount(params.id), user, body)));
   function block(actor, id, reason) {
     const { changes } = db.prepare('INSERT INTO user_blocks VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(id, now(), reason);
     if (changes) record(actor, 'user.block', { id, reason });
@@ -396,6 +404,29 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     clearTries(target.email);
     record(user, 'user.reset-code', { id: target.id });
     return { code: code.slice(0, 4) + '-' + code.slice(4), expires };
+  });
+  app.post('/api/users/:id/delete', admin, async ({ user, params }) => {
+    const hash = await phoneHash(findAccount(params.id).phone);
+    return transaction(db, () => {
+      const target = findAccount(params.id);
+      const { id, role, phone } = target;
+      const column = role + 'Id';
+      check(role === 'rider' ? isFree(id) : !db.prepare(`
+        SELECT 1 FROM orders WHERE customerId=:id AND status NOT IN ('completed', 'cancelled')
+        UNION ALL SELECT 1 FROM requests WHERE customerId=:id AND status NOT IN ('completed', 'cancelled', 'failed') LIMIT 1
+      `).get({ id }), 'This account has an active booking. Finish or close it first.', 409);
+      check(!hasOpenReport(db, column, id), 'Answer the open problem report of this account first.', 409);
+      check(role === 'customer' || (!notRemitted(db, column, id) && !carried(db, id)),
+        'This rider has an unpaid balance. Settle it under Money first.', 409);
+      if (phone && isBlocked(id)) {
+        const saved = config('blockedPhones');
+        saved.hashes = [...new Set([...saved.hashes, hash])];
+        db.prepare("UPDATE config SET value=? WHERE key='blockedPhones'").run(JSON.stringify(saved));
+      }
+      deleteAccount(db, target, now());
+      record(user, 'user.delete', { id, role });
+      return { deleted: true };
+    });
   });
   app.post('/api/staff', { ...admin, ...sensitive }, async req => {
     const user = await createUser(req.body, 'rider');
@@ -512,7 +543,18 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       for (const { id } of accounts('admin')) alerts.add(id, 'admin:' + r.id, r.reference + ': ' + text, once);
     }
   }
+  // Once a day in Manila time, and at every start.
+  let cleaned;
+  function removeOldDetails() {
+    if (cleaned === day(now())) return;
+    try {
+      transaction(db, () => removeDetails(db, now()));
+      cleaned = day(now());
+    } catch (error) { errorLog.write(error, { route: 'privacy' }); }
+  }
+  removeOldDetails();
   const watch = setInterval(() => {
+    removeOldDetails();
     try {
       const riders = activeRiders();
       transaction(db, () => {

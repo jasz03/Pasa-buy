@@ -33,12 +33,14 @@ export function Report({ report: x, request: r, refresh }) {
         </div>
         <b className="requestStatus">{x.closedAt ? 'Closed' : 'Open'}</b>
       </div>
-      <p className="reportText">{x.text}</p>
+      {x.text && <p className="reportText">{x.text}</p>}
       {x.closedAt ? (
         <>
-          <p>
-            <b>Answer:</b> {x.answer}
-          </p>
+          {x.answer && (
+            <p>
+              <b>Answer:</b> {x.answer}
+            </p>
+          )}
           <small>
             Closed {stamp(x.closedAt)}
             {x.refund > 0 && ' · Given back ' + money(x.refund)}

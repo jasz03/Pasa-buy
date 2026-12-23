@@ -26,6 +26,8 @@ export async function openDatabase(path, { now = Date.now } = {}) {
     db.exec(`
       PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
+      -- Removed customer details are overwritten in the file, not only hidden.
+      PRAGMA secure_delete = ON;
     `);
     // Apply pending schema migrations before any seed or request can touch the data.
     runMigrations(db, { now });

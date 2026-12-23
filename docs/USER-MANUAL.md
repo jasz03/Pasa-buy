@@ -48,7 +48,8 @@ Example: food costs ₱420 and the delivery fee is ₱45.
 1. Open PasaBuy and tap **Log in**.
 2. Keep **customer** selected and tap **New to PasaBuy? Create an account**.
 3. Type your full name, mobile number, email address and a password of at least 8 characters.
-4. Tap **Create customer account**.
+4. Read **Your privacy**. It says what is kept, who sees it and for how long. You can read it again under **Account**.
+5. Tap **Create customer account**.
 
 Use a mobile number that works. The rider calls it to check your list.
 
@@ -284,6 +285,10 @@ Check the amount before you record it. Each booking can be remitted once.
 **Suspend a rider:** tap **Suspend** and type the reason. The rider is logged out at once. You cannot suspend a rider who has a booking in progress. **Reactivate** lets the rider log in again.
 
 **Block a customer:** open **Customers**, tap **Block** and type the reason. The customer can finish a current booking but cannot send new requests. **Unblock** removes the block. After that, the next failed delivery that is the customer's fault blocks the account again.
+
+**Delete an account:** open the person under **Riders** or **Customers**, tap **Delete**, tick the box and tap **Delete account**. This cannot be undone. You cannot delete an account with a booking in progress or an open problem report, or a rider with an unpaid balance. Items and money records stay. The number of a blocked customer or suspended rider still cannot register.
+
+**Old bookings:** 90 days after a booking ends, the customer's details, the chat, the original list and the photos are removed automatically. An open problem report or an unpaid balance delays this. Items, prices and payments stay.
 
 **Reset a password:**
 

@@ -162,6 +162,47 @@ try {
   await click(phone, 'Log in as customer')
   await phone.getByRole('dialog').waitFor({ state: 'detached' })
   assert.equal((await (await buyer.request.get(url + '/api/state')).json()).user, null)
+
+  // The privacy notice is under Account and at sign-up.
+  await click(phone, 'Account')
+  await phone.getByText('Your privacy').click()
+  await shown(phone, /We remove booking details and photos 90 days after/)
+  await phone.keyboard.press('Escape')
+
+  // Delete the customer for good. It needs the tick, and the number of a blocked account stays out.
+  await admin.setViewportSize({ width: 1300, height: 900 })
+  await post(
+    admin,
+    'users/' + (await (await phone.request.get(url + '/api/state')).json()).user.id + '/block',
+    {
+      reason: 'Fake orders',
+    }
+  )
+  await person.getByRole('button', { name: 'Delete', exact: true }).click()
+  await person.getByRole('button', { name: 'Delete account' }).click()
+  await shot(admin, 'admin-delete')
+  await person.getByLabel('Delete the account of Ana Buyer permanently').check()
+  await person.getByRole('button', { name: 'Delete account' }).click()
+  await person.waitFor({ state: 'detached' })
+  await phone.reload()
+  await click(phone, 'Log in')
+  await click(phone, 'New to PasaBuy? Create an account')
+  await phone.getByLabel('Full name').fill('Ana Again')
+  await phone.getByLabel('Mobile number').fill('+63 912 345 6789')
+  await phone.getByLabel('Email address').fill(ana.email)
+  await phone.getByLabel('Password').fill(next)
+  await shown(phone, 'We use them only to buy and deliver your orders and to solve problems.')
+  await phone.getByRole('region', { name: 'Your privacy' }).scrollIntoViewIfNeeded()
+  await shot(phone, 'customer-signup')
+  await fits(phone)
+  await click(phone, 'Create customer account')
+  await shown(phone, /This phone number cannot be used/)
+  await admin.reload()
+  await click(admin, 'Bookings')
+  await click(admin, 'Cancelled or failed')
+  await admin.locator('.bookingRow').first().click()
+  await shown(admin, 'Deleted customer')
+  await shown(admin, 'Personal details and photos were removed.')
   assert.deepEqual(errors, [])
   console.log('People passed: rider number, call, suspend, hidden details, block and password reset')
 } finally {
