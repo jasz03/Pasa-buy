@@ -8,7 +8,7 @@ Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describe
 
 ## Latest change: clean white redesign, admin part
 
-- All three roles now have the clean white look. The owner still has to review the admin part.
+- All three roles now have the clean white look. The owner approved the admin part on 23 December 2026, so the redesign is complete.
 - Client only: no change in the server, database, money or privacy. Differences from the mockups are in [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md) under Admin.
 - `Remittance` shows one rider at a time; the chosen rider is `target` in `src/Operations.jsx`. `RiderAccount` is still shared with the rider's Money screen.
 - `Reassign` is inside the warning of a booking that is not moving, and at the bottom of other bookings.
