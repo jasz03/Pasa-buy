@@ -161,7 +161,7 @@ Each stage is finished, tested and committed before the next one starts.
 | **4. Weak signal (done)** | R8, R10, R11, R9 | Nothing is lost or sent twice on a poor connection |
 | **5. Alerts (done)** | R18, C3, D1, D2, C6 | People know at once when they are needed |
 | **6. Problems and support (done)** | C11, A8, C12, A5 | Customers have somewhere to go, and you can pause service |
-| **7. Go live** | R1, R4, A14, R19 | A small trial with a few customers and riders, then opening |
+| **7. Go live (preparation done, waiting for the owner)** | R1, R4, A14, R19 | A small trial with a few customers and riders, then opening |
 | **8. Soon after** | C14, C15, C16, C17, C9, C7, D3, D8, D10 to D13, A9 to A11, A13, A15, C21, R16, R17, R21 | Faster ordering and better control |
 | **9. Later** | C18 to C20, C22, D14 to D16, A12, R6, R12, R20 | Only if real use shows the need |
 
@@ -178,6 +178,8 @@ These are business rules, so I will not guess them. The stage shows when the ans
 **Stage 5 answers, 22 December 2026:** offline riders cannot see or accept new requests; riders go offline automatically after 12 hours; customers may still send a request when no rider is online, with a notice; the "rider is near" alert is sent at 500 metres.
 
 **Stage 6 answers, 22 December 2026:** (8) the owner types the opening hours and support contact under Service, and the service is open all day until then; problems can be reported until 24 hours after a booking ends; money given back is recorded only and PASA-BUY bears it; only the customer and admins see a report.
+
+**Stage 7 answers, 23 December 2026:** (9) no permanent address yet, prepare only; (10) none of the ten unmapped areas in the trial. See [GO-LIVE.md](GO-LIVE.md).
 
 | # | Question | Stage |
 |---|---|---|

@@ -1,14 +1,20 @@
 # PASA-BUY — Agent handoff
 
-**Last updated:** 22 December 2026
+**Last updated:** 23 December 2026
 **Branch:** `main` (no Git remote configured)
-**Latest code commit:** `feat(support): add problem reports, support contact and service hours`
+**Latest code commit:** `feat(golive): add health check, start script and go-live checklist`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: Stage 6 of the feature roadmap
+## Latest change: Stage 7 preparation
 
-- Built C11, A8, C12 and A5. **Stage 7 and later are not approved.** The owner's answers are in section 10 of [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md).
+- R1, R4, A14 and R19 are **not finished**: they wait for the owner's address, phone tests and trial. Everything left is in [GO-LIVE.md](../GO-LIVE.md). Do not set up an address, account or scheduled task without the owner's word.
+- `GET /api/health` reads the database and is public. `scripts/autostart.ps1` adds a scheduled task; its `run` part was tested, the task itself was not registered.
+- **Stage 8 and later are not approved.** No migration.
+
+## Before that: Stage 6 of the feature roadmap
+
+- Built C11, A8, C12 and A5. The owner's answers are in section 10 of [FEATURE-ROADMAP.md](../FEATURE-ROADMAP.md).
 - Reports are in their own `reports` table, not in the request snapshot, so a rider's view cannot contain them. `visibleReports()` in `server/app.js` adds them for the customer and admins. Private notes go to admins only.
 - Endpoints: `POST /api/requests/:id/report` (customer), `POST /api/reports/:id/notes` and `close` (admin), `PUT /api/service` (admin).
 - Pause, hours and support contact are the `service` entry in `config`, apart from the fees, so an old Fees form cannot undo a pause. `closedText()` in `shared/service.js` gives the message, and `state.service.closed` carries it to the screens.

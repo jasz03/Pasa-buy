@@ -167,3 +167,16 @@ test('ten failed sign-ins pause one account for 15 minutes, known or not', async
   assert.equal((await login()).statusCode, 200);
   assert.equal((await login('wrong-password')).statusCode, 401);
 });
+
+test('the health check answers without sign-in, also to HEAD, and fails when the database is gone', async t => {
+  const dir = temp();
+  const errorLog = createErrorLog(join(dir, 'errors.log'));
+  const app = await buildApp({ dbPath: join(dir, 'db.sqlite'), errorLog });
+  t.after(() => app.close());
+  assert.deepEqual((await app.inject('/api/health')).json(), { ok: true });
+  assert.equal((await app.inject({ method: 'HEAD', url: '/api/health' })).statusCode, 200);
+  const db = new DatabaseSync(join(dir, 'db.sqlite'));
+  db.exec('DROP TABLE config');
+  db.close();
+  assert.equal((await app.inject('/api/health')).statusCode, 500);
+});

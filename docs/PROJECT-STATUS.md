@@ -5,6 +5,8 @@
 
 ---
 
+> **Update, 23 December 2026 (Stage 7, preparation):** a health check for an outside monitor, a script that starts PASA-BUY by itself (not switched on) and the [go-live checklist](GO-LIVE.md). There is no permanent address yet, and 82 tests pass.
+>
 > **Update, 22 December 2026 (Stage 6):** customers can report a problem and the admin answers it, the admin can pause the service or set opening hours, and the support contact shows even when the server is down. Migration 10 is new, and 81 tests pass.
 >
 > **Update, 22 December 2026 (Stage 5):** riders go online and offline, everyone on a booking gets alerts (also with the app closed, over HTTPS), and chat has an unread mark and one-tap replies. The app can be installed on a phone. Migration 9 is new, and 79 tests pass.

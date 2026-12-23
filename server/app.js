@@ -325,6 +325,11 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     clearTries(email);
     return { changed: true };
   });
+  // For an outside monitor: answers only when the database can be read.
+  app.get('/api/health', async () => {
+    db.prepare('SELECT 1 FROM config LIMIT 1').get();
+    return { ok: true };
+  });
   app.get('/api/system', admin, async () => ({
     backup: await backups?.status() ?? null,
     // Backup failures have their own message in the backup status.

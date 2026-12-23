@@ -101,6 +101,7 @@ node qa/signal.mjs   # lost replies, kept draft, no duplicates
 node qa/alerts.mjs   # online switch, alerts, unread chat, one-tap replies
 node qa/reports.mjs  # problem reports, pause, support contact, offline page
 node qa/system.mjs   # backup warning, error list, security headers
+powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 status # install, remove: start by itself (off)
 npm.cmd run backup   # back up the live database now
 ```
 
@@ -125,7 +126,7 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 
 - **Undecided:** distance fee values, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), how long to keep photos and chat.
 - **Not built:** distance-based fee, voice or turn-by-turn directions (Google Maps link instead), online payment, phone verification, SMS alerts, self-service password recovery, changing your own password, rider problem reports, long-waiting charge for requests.
-- Runs locally on one computer. It is not publicly deployed.
+- Runs locally on one computer. It is not publicly deployed; the owner has not chosen an address (`docs/GO-LIVE.md`).
 
 ## More detail
 
@@ -134,5 +135,6 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 - `docs/handoffs/OPENCODE-HANDOFF.md`: latest state and next task
 - `docs/DISTANCE-FEE-DECISIONS.md`: distance fee decisions, map services and key, phone testing over HTTPS
 - `docs/DELIVERY-AREAS.md`: mapped, missing and unverified areas
+- `docs/GO-LIVE.md`: phone tests, start by itself, address, monitor and trial checklist
 - `docs/BACKUP-AND-RECOVERY.md`: automatic backups, backup key, restore, error log
 - `docs/FEATURE-ROADMAP.md`: planned features by stage; build only the stages the owner approved
