@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/plus-jakarta-sans'
 import { UserRound, ClipboardList, LogOut, Bike, House, ShieldCheck } from 'lucide-react'
-import { Modal, Unread, WeakSignal, api } from './ui'
+import { Modal, Skeleton, Unread, WeakSignal, api } from './ui'
 import { loadState, poll, readDraft, saveDraft } from './net'
 import Storefront from './Storefront'
 import { isActive } from './Requests'
@@ -258,16 +258,11 @@ function App() {
       )}
       <main className={state && shop ? 'shop' : 'wrap'}>
         {!state ? (
-          <div className="skeleton" role="status" aria-label="Loading PasaBuy">
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
+          <Skeleton label="Loading PasaBuy" />
         ) : shop ? (
           <Storefront {...{ state, refresh, open, sheet, loc, setLoc, setAuth }} />
         ) : (
-          <Suspense fallback={<p>Opening dashboard…</p>}>
+          <Suspense fallback={<Skeleton label="Opening dashboard" />}>
             <Operations state={state} refresh={refresh} open={open} />
           </Suspense>
         )}

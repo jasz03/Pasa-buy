@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Phone, Plus, Trash2 } from 'lucide-react'
 import { money, stamp, Unread } from './ui'
-import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt } from './RequestParts'
+import { Chat, FeeLines, ItemsList, LazyDetails, PhotoField, PricedList, Receipt } from './RequestParts'
 import { Failure } from './Incidents'
 import { notSent, send } from './net'
 
@@ -45,7 +45,31 @@ export async function receiptJpeg(file) {
   throw new Error('This photo is too large. Please take another one.')
 }
 
-export function ListForm({ request: r, act, busy }) {
+export const Problem = ({ text }) =>
+  text ? (
+    <p role="alert" className="warning">
+      {text}
+    </p>
+  ) : null
+
+// What the customer asked about one item, beside the name and quantity.
+const asked = (item) =>
+  item &&
+  [
+    item.store && 'Store: ' + item.store,
+    item.brand,
+    item.size,
+    item.flavor,
+    item.instructions,
+    item.alternatives && 'If unavailable: ' + item.alternatives,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+// A browser cannot point at a wrong field inside a closed part, and would then do nothing.
+const openInvalid = (e) => (e.currentTarget.open = true)
+
+export function ListForm({ request: r, act, busy, error, again }) {
   const original = r.request.items
   // Keep the prices already entered when the customer sends a list back.
   const last = r.agreed ?? r.approvals.at(-1)?.proposal
@@ -54,6 +78,8 @@ export function ListForm({ request: r, act, busy }) {
       ? last.items.map((i) => ({ ...i, price: String(i.price / 100) }))
       : original.map((i, from) => ({ name: i.name, qty: i.qty, price: '', note: '', from }))
   )
+  // The last line added by the rider starts open.
+  const [added, setAdded] = useState(null)
   const [volume, setVolume] = useState(false),
     [shops, setShops] = useState(1),
     [note, setNote] = useState('')
@@ -62,7 +88,7 @@ export function ListForm({ request: r, act, busy }) {
   const food = rows.reduce((sum, row) => sum + (cents(row.price) || 0) * (Number(row.qty) || 0), 0)
   return (
     <form
-      className="stack panel"
+      className="stack"
       onSubmit={(e) => {
         e.preventDefault()
         act('propose', {
@@ -73,34 +99,65 @@ export function ListForm({ request: r, act, busy }) {
         })
       }}
     >
-      <p>Check every item, enter the highest price you expect to pay, then send it for approval.</p>
-      {rows.map((row, i) => (
-        <div className="requestItem stack" key={i}>
-          <div className="ops-listrow">
-            <label>
-              Qty
-              <input
-                aria-label={'Line ' + (i + 1) + ' quantity'}
-                type="number"
-                min="1"
-                max="99"
-                required
-                value={row.qty}
-                onChange={(e) => change(i, 'qty', e.target.value)}
-              />
-            </label>
-            <label>
-              Item
-              <input
-                aria-label={'Line ' + (i + 1) + ' item'}
-                maxLength={120}
-                required
-                value={row.name}
-                onChange={(e) => change(i, 'name', e.target.value)}
-              />
-            </label>
-            <label>
-              Each (₱)
+      <p>Enter the highest price you expect for each.</p>
+      <div className="lines">
+        {rows.map((row, i) => (
+          <div className="priceRow" key={i}>
+            <details open={added === i || undefined} onInvalidCapture={openInvalid}>
+              <summary>
+                <b>{row.name ? row.qty + ' × ' + row.name : 'New item'}</b>
+                {asked(original[row.from]) && <small>{asked(original[row.from])}</small>}
+                <small>{row.note || 'Change, remove or add a note'}</small>
+              </summary>
+              <div className="stack">
+                <div className="ops-listrow">
+                  <label>
+                    Qty
+                    <input
+                      aria-label={'Line ' + (i + 1) + ' quantity'}
+                      type="number"
+                      inputMode="numeric"
+                      min="1"
+                      max="99"
+                      required
+                      value={row.qty}
+                      onChange={(e) => change(i, 'qty', e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Item
+                    <input
+                      aria-label={'Line ' + (i + 1) + ' item'}
+                      maxLength={120}
+                      required
+                      value={row.name}
+                      onChange={(e) => change(i, 'name', e.target.value)}
+                    />
+                  </label>
+                </div>
+                <label>
+                  Brand, size or replacement note (optional)
+                  <input
+                    aria-label={'Line ' + (i + 1) + ' note'}
+                    maxLength={200}
+                    value={row.note}
+                    onChange={(e) => change(i, 'note', e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="soft"
+                  aria-label={'Remove line ' + (i + 1)}
+                  onClick={() => {
+                    setAdded(null)
+                    setRows(rows.filter((_, j) => j !== i))
+                  }}
+                >
+                  <Trash2 size={18} /> Remove item
+                </button>
+              </div>
+            </details>
+            <span className="peso">
               <input
                 aria-label={'Line ' + (i + 1) + ' price'}
                 type="number"
@@ -112,65 +169,71 @@ export function ListForm({ request: r, act, busy }) {
                 value={row.price}
                 onChange={(e) => change(i, 'price', e.target.value)}
               />
-            </label>
-            <button
-              type="button"
-              className="icon"
-              aria-label={'Remove line ' + (i + 1)}
-              onClick={() => setRows(rows.filter((_, j) => j !== i))}
-            >
-              <Trash2 size={16} />
-            </button>
+            </span>
           </div>
-          <input
-            aria-label={'Line ' + (i + 1) + ' note'}
-            maxLength={200}
-            placeholder="Brand, size or replacement note (optional)"
-            value={row.note}
-            onChange={(e) => change(i, 'note', e.target.value)}
-          />
-        </div>
-      ))}
+        ))}
+      </div>
       <button
         type="button"
-        className="soft"
-        onClick={() => setRows([...rows, { name: '', qty: 1, price: '', note: '', from: null }])}
+        className="link addLine"
+        onClick={() => {
+          setAdded(rows.length)
+          setRows([...rows, { name: '', qty: 1, price: '', note: '', from: null }])
+        }}
       >
-        <Plus size={16} /> Add item
+        <Plus size={18} /> Add item
       </button>
-      <label>
-        Number of shops
-        <input
-          type="number"
-          min="1"
-          max="10"
-          required
-          value={shops}
-          onChange={(e) => setShops(e.target.value)}
-        />
-      </label>
-      <label className="ops-check">
-        <input type="checkbox" checked={volume} onChange={(e) => setVolume(e.target.checked)} />
-        Big volume charge
-      </label>
-      <label>
-        Note to customer (optional)
-        <input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
+      <div className="lines">
+        <details onInvalidCapture={openInvalid}>
+          <summary>
+            <span>
+              Shops, big volume and note
+              <small>
+                {shops} {Number(shops) === 1 ? 'shop' : 'shops'}
+                {volume && ' · Big volume charge'}
+                {note && ' · Note added'}
+              </small>
+            </span>
+          </summary>
+          <div className="stack">
+            <label>
+              Number of shops
+              <input
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="10"
+                required
+                value={shops}
+                onChange={(e) => setShops(e.target.value)}
+              />
+            </label>
+            <label className="ops-check">
+              <input type="checkbox" checked={volume} onChange={(e) => setVolume(e.target.checked)} />
+              Big volume charge
+            </label>
+            <label>
+              Note to customer (optional)
+              <input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+          </div>
+        </details>
+      </div>
       <div className="row">
         <b>Estimated food cost</b>
         <strong>{money(food)}</strong>
       </div>
       <div className="riderAction">
+        <Problem text={error} />
         <button className="primary" disabled={busy || !rows.length}>
-          Send list for approval
+          {again === 'propose' ? 'Try again' : 'Send list for approval'}
         </button>
       </div>
     </form>
   )
 }
 
-export function BuyForm({ request: r, act, busy, fail }) {
+export function BuyForm({ request: r, act, busy, fail, error, again, revise }) {
   const { items } = r.agreed
   const [values, setValues] = useState(() => items.map((i) => String(i.price / 100)))
   const prices = values.map(cents)
@@ -186,33 +249,40 @@ export function BuyForm({ request: r, act, busy, fail }) {
     }
   }
   return (
-    <form className="stack panel" onSubmit={submit}>
-      <b>Type what you paid for each</b>
-      {items.map((item, i) => (
-        <label className="ops-price" key={i}>
-          <span>
-            {item.qty} × {item.name}
-            <small>Agreed up to {money(item.price)} each</small>
-          </span>
-          <input
-            aria-label={'Paid for ' + item.name}
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.01"
-            required
-            value={values[i]}
-            onChange={(e) => setValues(values.map((v, j) => (i === j ? e.target.value : v)))}
-          />
-        </label>
-      ))}
+    <form className="stack" onSubmit={submit}>
+      <p>Type what you paid for each.</p>
+      <div className="lines">
+        {items.map((item, i) => (
+          <label className="priceRow" key={i}>
+            <span>
+              <b>
+                {item.qty} × {item.name}
+              </b>
+              <small>Agreed up to {money(item.price)} each</small>
+              {item.note && <small>{item.note}</small>}
+            </span>
+            <span className="peso">
+              <input
+                aria-label={'Paid for ' + item.name}
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                required
+                value={values[i]}
+                onChange={(e) => setValues(values.map((v, j) => (i === j ? e.target.value : v)))}
+              />
+            </span>
+          </label>
+        ))}
+      </div>
       <div className="row">
         <b>Total paid at the store</b>
         <strong>{money(prices.reduce((sum, p, i) => sum + p * items[i].qty, 0))}</strong>
       </div>
       {higher && (
         <p className="warning">
-          A price is higher than agreed. Do not pay yet. Change the agreed list first.
+          <b>A price is higher than agreed.</b> Do not pay yet. The customer must agree first.
         </p>
       )}
       <label>
@@ -224,56 +294,63 @@ export function BuyForm({ request: r, act, busy, fail }) {
           placeholder="Or “no receipt” for a market stall"
         />
       </label>
-      <label>
-        Photo of the receipt
-        <input name="photo" type="file" accept="image/*" required />
-      </label>
+      <PhotoField label="Photo of the receipt" required />
       <div className="riderAction">
-        <button className="primary" disabled={busy || higher}>
-          Save purchase
-        </button>
+        <Problem text={error} />
+        {higher ? (
+          <button type="button" className="primary" key="change" disabled={busy} onClick={revise}>
+            Change the list
+          </button>
+        ) : (
+          <button className="primary" key="save" disabled={busy}>
+            {again === 'purchase' ? 'Try again' : 'Save purchase'}
+          </button>
+        )}
       </div>
     </form>
   )
 }
 
-export function CollectForm({ request: r, act, busy }) {
+export function CollectForm({ request: r, act, busy, error, again }) {
   const [cash, setCash] = useState('')
   const change = cents(cash) - r.total
   return (
     <form
-      className="stack panel"
+      className="stack"
       onSubmit={(e) => {
         e.preventDefault()
         act('deliver', { cash: cents(cash) })
       }}
     >
-      <div>
+      <h1 className="plain">
         <span>Collect from {r.customerName}</span>
         <strong className="riderAmount">{money(r.total)}</strong>
-        <span>
+        <small>
           Food {money(r.food)} + delivery {money(r.fee)}
-        </span>
-      </div>
+        </small>
+      </h1>
       <label>
-        Cash from customer (₱)
-        <input
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          min={r.total / 100}
-          required
-          value={cash}
-          onChange={(e) => setCash(e.target.value)}
-        />
+        Cash from customer
+        <span className="peso">
+          <input
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            min={r.total / 100}
+            required
+            value={cash}
+            onChange={(e) => setCash(e.target.value)}
+          />
+        </span>
       </label>
       <div aria-live="polite" className="row notice riderChange">
         <b>{cash && change < 0 ? 'Still due' : 'Return change'}</b>
         <strong>{cash ? money(Math.abs(change)) : '—'}</strong>
       </div>
       <div className="riderAction">
+        <Problem text={error} />
         <button className="primary" disabled={busy || !cash || change < 0}>
-          Delivered and paid
+          {again === 'deliver' ? 'Try again' : 'Delivered and paid'}
         </button>
       </div>
     </form>
@@ -313,8 +390,10 @@ export function ReasonButton({ label, prompt, onReason, busy }) {
 }
 
 // Runs one action of a booking at a time. `sent` hears which action the server accepted.
+// `again` is the action that got no reply, so that its own button can say Try again.
 export function useAction(r, refresh, sent) {
   const [error, fail] = useState(''),
+    [failed, setFailed] = useState(''),
     [busy, setBusy] = useState(false)
   // The booking moved on, so the action did arrive.
   useEffect(() => fail((old) => (old === notSent ? '' : old)), [r.status, r.movedAt])
@@ -326,13 +405,14 @@ export function useAction(r, refresh, sent) {
       await send('requests/' + r.id + '/' + action, body)
       sent?.(action)
     } catch (e) {
+      setFailed(action)
       fail(e.message)
     } finally {
       await refresh()
       setBusy(false)
     }
   }
-  return { act, busy, error, fail }
+  return { act, busy, error, fail, again: error === notSent && failed }
 }
 
 // A rider's finished booking. The active trip is in Rider.jsx, the admin's view in Bookings.jsx.
@@ -407,7 +487,7 @@ export function PastRequests({ requests, user }) {
                   {stamp(r.completedAt ?? r.cancelledAt ?? r.failure.at)} · {statuses[r.status]}
                 </small>
               </span>
-              <b>{r.total == null ? '—' : money(r.total)}</b>
+              {r.total != null && <b>{money(r.total)}</b>}
             </>
           }
         >

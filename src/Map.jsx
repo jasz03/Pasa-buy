@@ -21,7 +21,7 @@ const storeMarker = L.divIcon({ ...marker.options, className: 'pinIcon storePin'
 const plainText = (text) => Object.assign(document.createElement('span'), { textContent: text })
 
 // `pin` is one editable pin, `points` a boundary, `pins` a fixed set of named places.
-// `line` is a route and `live` the rider's moving position, which `follow` keeps in the middle.
+// `line` is a route and `live` the rider's moving position, which `follow` keeps in view.
 // `banner` shows above the map and `children` below the full-screen map.
 export function MapView({
   pin,
@@ -129,7 +129,10 @@ export function MapView({
       .bindTooltip('Rider')
       .addTo(map.current)
     if (follow && following) {
-      map.current.setView(live, centred.current ? map.current.getZoom() : 17, { animate: false })
+      const zoom = centred.current ? map.current.getZoom() : 17
+      // Below the middle, so that the turn box over the map never covers the rider.
+      const middle = map.current.project(live, zoom).subtract([0, map.current.getSize().y * 0.22])
+      map.current.setView(map.current.unproject(middle, zoom), zoom, { animate: false })
       centred.current = true
     } else if (!follow && !map.current.getBounds().contains(live))
       // Keeps the store and the destination in view with the rider.

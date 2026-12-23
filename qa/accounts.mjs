@@ -25,7 +25,9 @@ try {
     await page.getByLabel('Email address').fill(email)
     await page.getByLabel('Password').fill(accounts[email])
     await click('Log in as ' + role)
-    await page.getByRole('heading', { name: role === 'admin' ? 'Today' : 'Rider dashboard' }).waitFor()
+    await page
+      .getByRole('heading', { name: role === 'admin' ? 'Today' : /You are (on|off)line/ })
+      .waitFor()
     await page.screenshot({ path: root + role + '.png' })
     if (role === 'admin') {
       await click('Settings')

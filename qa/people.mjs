@@ -105,7 +105,7 @@ try {
   await card.getByRole('button', { name: 'Reactivate' }).click()
   await card.getByText('Suspended').waitFor({ state: 'detached' })
   await click(rider, 'Log in as rider')
-  await rider.getByRole('heading', { name: 'Rider dashboard' }).waitFor()
+  await rider.getByRole('heading', { name: /You are (on|off)line/ }).waitFor()
 
   // Rider history hides the customer a day later.
   time += 25 * 3600000

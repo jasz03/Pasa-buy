@@ -56,6 +56,14 @@ Built on 23 December 2026. Differences from the mockups:
 - Item notes, number of shops and the big volume charge sit behind a tap or lower on the page.
 - On a computer, the rider sees the phone layout in the middle.
 
+Built on 23 December 2026. Differences from the mockups:
+
+- Voice on or off is a button with words under the map, because it also says when voice needs a tap or is unavailable.
+- Google Maps, Expand map and Follow me stay on the driving screen. The next turn also shows the turn after it.
+- The trip lists show the customer's name and address lower on the page in every step, so the rider can check them without the map.
+- The question to turn on alerts is under the earnings on Home, not above the requests.
+- On phones narrower than 375px, Call, Chat and Directions have the icon above the word.
+
 ### Admin
 
 ![Admin on a computer](redesign-mockups/6-admin-pc.png)

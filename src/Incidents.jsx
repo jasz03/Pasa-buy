@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { stamp, money } from './ui'
+import { PhotoField } from './RequestParts'
 import { attention, minutesInStep } from '../shared/attention'
 
 const failureText = {
@@ -116,10 +117,10 @@ export function FailForm({ admin, act, busy, fail, toJpeg }) {
           Details for the admin
           <input name="note" required maxLength={300} />
         </label>
-        <label>
-          Photo of the food at the address {admin && '(optional)'}
-          <input name="photo" type="file" accept="image/*" required={!admin} />
-        </label>
+        <PhotoField
+          label={'Photo of the food at the address' + (admin ? ' (optional)' : '')}
+          required={!admin}
+        />
         <button className="soft ops-danger" disabled={busy}>
           Close as failed
         </button>

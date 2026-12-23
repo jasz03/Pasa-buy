@@ -2,16 +2,23 @@
 
 **Last updated:** 23 December 2026
 **Branch:** `main` (remote `origin` on GitHub; push only when the owner asks)
-**Latest code commit:** `feat(customer): add the clean white screens`
+**Latest code commit:** `feat(rider): add the clean white screens`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: clean white redesign, customer part
+## Latest change: clean white redesign, rider part
 
-- Design: [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md), section Redesign. Plan: [2026-12-23-redesign.md](../superpowers/plans/2026-12-23-redesign.md). Order: customer (built), rider, admin. **Stop for the owner's review after each.**
+- Client only: no change in the server, database, money or privacy. Differences from the mockups are in [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md) under Rider.
+- `useAction()` in `src/OpsRequests.jsx` now also gives `again`, the action that got no reply, so its own button says Try again.
+- Folded fields open themselves when they are wrong (`openInvalid`). Without this, the browser would refuse to send and show nothing.
+- Still open: the admin part (Task 3 of the plan), after the owner's review. Not tested on a real phone, in sunlight or with one hand.
+
+## Before that: clean white redesign, customer part
+
+- Design: [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md), section Redesign. Plan: [2026-12-23-redesign.md](../superpowers/plans/2026-12-23-redesign.md). Order: customer (built), rider (built), admin. **Stop for the owner's review after each.**
 - Client only: no change in the server, database, money or privacy.
 - `src/Storefront.jsx` is Home and the list; `src/Requests.jsx` is My requests and one booking. `sheet` in `src/main.jsx` still says which screen is open.
-- The header is white for every role. Rider and admin pages keep grey pages and cards until their part.
+- The header is white for every role. Admin pages keep grey pages and cards until their part.
 - Not tested on a real phone.
 
 ## Before that: admin screens

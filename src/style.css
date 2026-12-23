@@ -382,7 +382,7 @@ summary:hover {
 }
 
 /* Customer pages: white, with rows divided by lines */
-:root:has(.top[data-shop='true']) {
+:root:has(.top[data-shop='true'], .rider) {
   background: white;
 }
 .shop h1 {
@@ -543,6 +543,29 @@ button.lineRow:hover b:not(.unread) {
 }
 .stickyBar > .warning {
   margin-bottom: 12px;
+}
+/* The whole button opens the camera or the photos. */
+.photoField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.photoField small {
+  display: block;
+  color: var(--ok);
+}
+.photoField input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.photoField:focus-within {
+  outline: 2px solid var(--red);
 }
 .kept {
   display: flex;
@@ -1046,15 +1069,6 @@ body:has(dialog[open], .mapBox.expanded) {
 }
 .storePin i {
   background: var(--ink);
-}
-.mapsLink {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-weight: 650;
-  color: inherit;
-  text-decoration: none;
 }
 
 @media (min-width: 736px) {

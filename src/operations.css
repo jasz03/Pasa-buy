@@ -413,23 +413,26 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.ops .soft.ops-danger {
+  text-decoration: none;
+}
 .ops-record + .ops-record {
   border-top: 1px solid var(--line);
 }
-.ops-record summary {
+.ops-record > summary {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 14px 0;
 }
-.ops-record summary span {
+.ops-record > summary span {
   flex: 1;
 }
-.ops-record summary::after {
+.ops-record > summary::after {
   content: '+';
   font-size: 18px;
 }
-.ops-record[open] summary::after {
+.ops-record[open] > summary::after {
   content: '−';
 }
 .ops-record[open] {
@@ -560,46 +563,174 @@
 
 /* Rider screens: used outdoors with one hand, so text is darker and controls are larger. */
 .rider {
-  --muted: #45464d;
-  gap: 16px;
+  --muted: #4c4d54;
+  gap: 20px;
   max-width: 640px;
   margin-inline: auto;
-  padding-bottom: 84px;
+  padding-bottom: 96px;
 }
 .rider :is(.soft, .link, input, select, summary) {
-  min-height: 48px;
+  min-height: 50px;
 }
-.rider details.panel {
-  padding-block: 4px;
+.rider small {
+  display: block;
+  font-size: 15px;
 }
-.rider details.panel[open] {
-  padding-bottom: 16px;
+.rider .breakdown span small {
+  display: inline;
 }
-.rider summary {
-  display: flex;
-  align-items: center;
-  font-weight: 700;
+.rider h1 {
+  font-size: 28px;
+  line-height: 1.2;
 }
-.rider details.panel > summary::after {
-  content: '+';
-  margin-left: auto;
-  font-size: 19px;
+.rider h1 small {
+  font-weight: 500;
+  letter-spacing: 0;
 }
-.rider details.panel[open] > summary::after {
-  content: '−';
+.rider h1.plain {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-wrap: wrap;
 }
-.rider .panel > .rule {
+.rider .link {
+  justify-self: start;
+}
+.rider a.soft {
+  color: var(--ink);
+  text-decoration: none;
+}
+.riderPart,
+.rider .panel {
+  padding: 18px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+.riderPart > .rule,
+section > .riderAmount ~ .rule {
   margin-top: 12px;
 }
+.rider .emptyState {
+  padding-block: 44px;
+}
+.riderPart > .lines {
+  border-block: 0;
+}
+.riderPart .riderNew:last-child {
+  padding-bottom: 0;
+}
+.riderNew {
+  padding-block: 16px;
+}
+.riderPart .riderNew:first-child {
+  padding-top: 0;
+}
+.riderKeeps {
+  flex: none;
+  text-align: right;
+}
+/* Folded parts between lines */
+.rider .lines > details > summary:not(.lineRow) {
+  display: flex;
+  align-items: center;
+  padding-block: 14px;
+  font-weight: 700;
+}
+.rider .lines > details > summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 21px;
+  font-weight: 600;
+}
+.rider .lines > details[open] > summary::after {
+  content: '−';
+}
+.rider .lines > details > :not(summary) {
+  padding-bottom: 18px;
+}
+.rider .lines summary small {
+  font-weight: 500;
+}
+.priceRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 118px;
+  gap: 12px;
+  align-items: start;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+label.priceRow {
+  align-items: center;
+}
+.priceRow b {
+  font-size: 17px;
+}
+.priceRow summary {
+  padding: 0;
+  font-weight: 500;
+  list-style: none;
+}
+.priceRow details > .stack {
+  padding-top: 12px;
+}
+/* Open, the fields use the full width, below the name and the price. */
+.priceRow > details[open] {
+  grid-column: 1 / -1;
+}
+.priceRow > details[open] > summary {
+  padding-right: 130px;
+}
+.priceRow > details[open] + .peso {
+  position: absolute;
+  top: 12px;
+  right: 0;
+  width: 118px;
+}
+.peso {
+  position: relative;
+  display: block;
+}
+.peso::before {
+  content: '₱';
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 17px;
+  font-weight: 600;
+}
+.rider .peso input {
+  padding-left: 32px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.rider .ops-listrow {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+.riderBack {
+  min-height: 58px;
+}
+.riderBack .link {
+  color: var(--ink);
+  font-size: 17px;
+}
 .riderTask {
-  padding-bottom: 90px;
+  gap: 18px;
+  padding-bottom: 130px;
+}
+.riderTask > .stack {
+  gap: 18px;
 }
 .riderTask :is(input, select, textarea, button) {
-  scroll-margin-bottom: 170px;
+  scroll-margin-bottom: 190px;
 }
 .riderAmount {
   display: block;
   font-size: 42px;
+  font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.03em;
 }
@@ -608,26 +739,28 @@
   font-size: 26px;
   line-height: 1.2;
 }
-.riderWait {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  text-align: center;
-}
 .riderAction {
   position: fixed;
   inset: auto 0 0;
   z-index: 10;
   display: grid;
   gap: 10px;
-  padding: 12px max(16px, calc(50vw - 304px)) max(14px, env(safe-area-inset-bottom));
+  padding: 12px max(16px, calc(50vw - 320px)) max(14px, env(safe-area-inset-bottom));
   background: white;
   border-top: 1px solid var(--line);
 }
+/* On Home the menu is below it. */
+.rider:has(> .riderNav) .riderAction {
+  bottom: calc(67px + env(safe-area-inset-bottom));
+  padding-bottom: 12px;
+}
+.rider:has(> .riderNav):has(.riderAction) {
+  padding-bottom: 190px;
+}
 .rider :is(.riderAction .primary, .riderMain) {
   width: 100%;
-  min-height: 60px;
-  font-size: 19px;
+  min-height: 62px;
+  font-size: 20px;
   font-weight: 800;
 }
 .rider :is(.riderAction .primary, .riderMain):not(:disabled) {
@@ -640,24 +773,28 @@
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
 }
+.riderTools {
+  grid-auto-columns: minmax(0, auto);
+  grid-template-columns: 1fr 1fr;
+}
 .riderTools .soft {
-  position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  min-height: 58px;
-  padding: 6px;
-  color: var(--ink);
-  font-size: 14px;
+  gap: 7px;
+  min-height: 52px;
+  padding: 6px 10px;
+  font-size: 15px;
   font-weight: 700;
-  text-decoration: none;
+}
+.riderTools .soft {
+  position: relative;
+  white-space: nowrap;
 }
 .riderTools .unread {
   position: absolute;
-  top: 6px;
-  left: calc(50% + 14px);
+  top: -7px;
+  right: -5px;
 }
 .riderPeriods [aria-pressed='true'] {
   background: var(--ink);
@@ -666,6 +803,7 @@
 }
 .riderNav {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-inline: max(0px, calc(50vw - 320px));
 }
 .riderNav button {
   min-height: 66px;
@@ -673,4 +811,89 @@
 }
 .rider .steps > span {
   font-size: 13px;
+}
+/* Driving: the map on top with the next turn over it, the rest below. */
+.drive .turn {
+  gap: 16px;
+}
+.drive .turn b {
+  font-size: 26px;
+  line-height: 1.1;
+}
+.drive .turn :is(span, small) {
+  font-size: 17px;
+}
+.drive .mapBox:not(.expanded) {
+  position: relative;
+  margin-inline: -16px;
+}
+.drive .mapBox:not(.expanded) .turn {
+  position: absolute;
+  z-index: 1;
+  inset: 12px 12px auto;
+  margin: 0;
+  border-radius: 14px;
+}
+.drive .mapBox:not(.expanded) .mapview {
+  height: max(44dvh, 280px);
+  border-radius: 0;
+}
+.drive .mapBox:not(.expanded) .leaflet-control-zoom {
+  display: none;
+}
+.drive .mapBox:not(.expanded) .leaflet-bottom {
+  bottom: 22px;
+}
+.drive .mapBox:not(.expanded) .mapExpand {
+  top: auto;
+  bottom: 54px;
+  width: 50px;
+  height: 50px;
+  gap: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
+}
+.drive .mapBox:not(.expanded) .mapFollow {
+  right: auto;
+  left: 10px;
+  width: auto;
+  gap: 8px;
+  padding: 0 16px;
+  border-radius: 25px;
+  font-size: 15px;
+}
+.drive .mapBox + .driveSheet {
+  position: relative;
+  margin: -40px -16px 0;
+  padding: 16px 16px 0;
+  border-radius: 22px 22px 0 0;
+  background: white;
+}
+.driveSheet > .row b {
+  font-size: 19px;
+}
+.drive > .driveSheet:first-child {
+  padding-top: 20px;
+}
+@media (max-width: 374px) {
+  .riderTools .soft {
+    flex-direction: column;
+    gap: 3px;
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 735px) {
+  /* A request or trip is its own screen: the way back takes the place of the header. */
+  body:has(.rider > .riderTask, .rider > div:not([hidden]) > .riderTask) .top {
+    display: none;
+  }
+  .riderBack {
+    margin-inline: -16px;
+    padding-inline: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .riderBack:has(+ .drive:not([hidden])) {
+    margin-bottom: -18px;
+  }
 }

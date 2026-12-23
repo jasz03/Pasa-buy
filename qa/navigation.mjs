@@ -158,7 +158,7 @@ try {
   await move(8.0529, 126.06393)
   await heard('In 140 meters, turn left onto Main Road.')
   await move(8.05285, 126.0639)
-  await nav.getByText('in 140 m').waitFor()
+  await nav.getByText('140 m').waitFor()
   await rider.waitForTimeout(300)
   assert.equal((await spoken()).length, before + 1)
   await shot(rider, 'directions')

@@ -140,7 +140,7 @@ try {
   await click(admin, 'Problems 0')
   await admin.getByText(/Money given back, all time: ₱100/).waitFor()
   await rider.reload()
-  await shown(rider, 'Rider dashboard')
+  await shown(rider, 'You are online')
   assert.doesNotMatch(await rider.content(), /burger<\/b> in the bag|gave back/)
 
   await buyer.reload()

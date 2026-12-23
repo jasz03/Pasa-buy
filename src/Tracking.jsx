@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { api } from './ui'
 import { MapView } from './Map'
+import { Problem } from './OpsRequests'
 import { arriveWithin, cue, nextTurn, progress, turnText } from '../shared/route'
 import { poll } from './net'
 
@@ -82,7 +83,8 @@ function useVoice() {
 
 // The rider's directions: to the store, then to the customer once the purchase is recorded.
 // Hidden while the rider buys or collects cash, so the live position continues. `next` leads to that screen.
-export function RiderNavigation({ request: r, hidden, next }) {
+// `detail` is the address and `children` are the call and chat buttons.
+export function RiderNavigation({ request: r, hidden, next, detail, children }) {
   const toCustomer = r.status === 'purchased'
   const target = toCustomer ? r.pin : r.store?.pin
   const [started, setStarted] = useState(() => remembered(r.id)),
@@ -233,8 +235,8 @@ export function RiderNavigation({ request: r, hidden, next }) {
       <div className="turn">
         <TurnIcon size={34} />
         <div>
-          <b>{turnText(turn.step, place)}</b>
-          <span>in {distanceText(turn.distance)}</span>
+          <b>{distanceText(turn.distance)}</b>
+          <span>{turnText(turn.step, place)}</span>
           {turn.then && <small>Then: {turnText(turn.then, place)}</small>}
         </div>
       </div>
@@ -263,56 +265,63 @@ export function RiderNavigation({ request: r, hidden, next }) {
     </div>
   )
   return (
-    <section className="stack" aria-label="Navigation" hidden={hidden}>
-      <h1>
-        {toCustomer ? 'Go to the customer: ' : 'Go to the store: '}
-        {name}
-      </h1>
+    <section className="stack drive" aria-label="Navigation" hidden={hidden}>
       {started && (
-        <>
-          <MapView
-            pins={[
-              { pin: target, label: (toCustomer ? 'Customer: ' : 'Store: ') + name, store: !toCustomer },
-            ]}
-            line={route?.line}
-            live={position}
-            follow
-            banner={banner}
-          >
-            {trip}
-          </MapView>
+        <MapView
+          pins={[
+            { pin: target, label: (toCustomer ? 'Customer: ' : 'Store: ') + name, store: !toCustomer },
+          ]}
+          line={route?.line}
+          live={position}
+          follow
+          banner={banner}
+        >
           {trip}
-          {!position && !gps && <p role="status">Finding your location…</p>}
-          {gps && (
-            <p role="alert" className="warning">
-              {gps}
-            </p>
-          )}
-          {current?.problem && (
-            <p role="alert" className="warning">
-              {current.problem}
-            </p>
-          )}
-          {offline && <p role="status">No connection. The customer sees your last sent position.</p>}
-        </>
+        </MapView>
       )}
-      <a
-        className="soft mapsLink"
-        href={
-          'https://www.google.com/maps/dir/?api=1&dir_action=navigate&destination=' +
-          target.lat +
-          ',' +
-          target.lng
-        }
-        target="_blank"
-        rel="noreferrer"
-      >
-        <Navigation size={15} /> Open in Google Maps
-      </a>
-      <small>
-        While navigation is on, the customer and admin see your location until this booking ends. It
-        pauses when this page is closed, hidden or your screen is off.
-      </small>
+      <div className="driveSheet stack">
+        {started && (
+          <>
+            {trip}
+            {!position && !gps && <p role="status">Finding your location…</p>}
+            <Problem text={gps} />
+            <Problem text={current?.problem} />
+            {offline && (
+              <p role="status" className="warning">
+                <b>No connection.</b> Keep driving. The customer sees your last sent position.
+              </p>
+            )}
+          </>
+        )}
+        <div>
+          <h1>
+            <small>{toCustomer ? 'Go to the customer: ' : 'Go to the store: '}</small>
+            {name}
+          </h1>
+          {detail && <p>{detail}</p>}
+        </div>
+        <div className="riderTools">
+          {children}
+          <a
+            className="soft"
+            aria-label="Open in Google Maps"
+            href={
+              'https://www.google.com/maps/dir/?api=1&dir_action=navigate&destination=' +
+              target.lat +
+              ',' +
+              target.lng
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Navigation size={20} /> Google Maps
+          </a>
+        </div>
+        <small>
+          While navigation is on, the customer and admin see your location until this booking ends. It
+          pauses when this page is closed, hidden or your screen is off.
+        </small>
+      </div>
       <div className="riderAction">
         {needsStart && (
           <button type="button" className="primary" onClick={start}>

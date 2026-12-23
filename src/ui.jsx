@@ -33,6 +33,15 @@ export function Unread({ count }) {
   ) : null
 }
 
+export const Skeleton = ({ label = 'Loading' }) => (
+  <div className="skeleton" role="status" aria-label={label}>
+    <i />
+    <i />
+    <i />
+    <i />
+  </div>
+)
+
 export function WeakSignal() {
   return useSyncExternalStore(onRetrying, isRetrying) ? (
     <p className="weakSignal" role="status">

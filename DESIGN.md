@@ -1,6 +1,6 @@
 # PASA-BUY design
 
-A working app used on phones in Trento, often outdoors, so it is light, plain and high contrast. The look is clean white, approved on 23 December 2026 (`docs/DASHBOARD-DESIGN.md`, Redesign). **Built for customers; the rider and admin screens still use grey pages with cards until their turn.** Do not copy the logos, pictures or wording of Grab, foodpanda or Maxim. Never add a menu, catalog, cart or prices.
+A working app used on phones in Trento, often outdoors, so it is light, plain and high contrast. The look is clean white, approved on 23 December 2026 (`docs/DASHBOARD-DESIGN.md`, Redesign). **Built for customers and riders; the admin screens still use grey pages with cards until their turn.** Do not copy the logos, pictures or wording of Grab, foodpanda or Maxim. Never add a menu, catalog, cart or prices.
 
 ## Colour
 
@@ -19,7 +19,7 @@ Red is the brand, so errors are amber and never red. The rider's live position i
 
 ## Type and shape
 
-- Plus Jakarta Sans only. Fixed sizes: 28 for customer titles (staff 26, 22 on phones), 19, 16, 15 body, 13 small, and 42 for a rider's main amount. Inputs are 16px so phones do not zoom.
+- Plus Jakarta Sans only. Fixed sizes: 28 for customer and rider titles (admin 26, 22 on phones), 19, 16, 15 body, 13 small, and 42 for a rider's main amount. Inputs are 16px so phones do not zoom.
 - Radius: 12 for buttons and boxes, 10 for fields, 14 for dialogs, 22 for sheets on phones.
 - Shadows only on dialogs, alerts and map buttons.
 
@@ -35,8 +35,10 @@ Red is the brand, so errors are amber and never red. The rider's live position i
 - `.alertToast`: one new alert at the top, also above dialogs. `.unread`: count of unread messages.
 - `MapView` has Expand map on every map. The large map closes with Close map, Done, or Escape, and keeps the pin. Map attribution must stay visible. For riders it follows their position until they drag it; Follow me starts it again.
 - `.attention`: the admin's warnings, grouped by problem. Each group says what is wrong and what to do; each booking has Open, which goes straight to it. Three show at first. Wording is in `shared/attention.js`; write waiting times with `waitText`.
-- `.turn`: the next turn above the rider's map, white on `--ink` so it reads outdoors.
-- Rider screens (`src/Rider.jsx`): one step on each screen. `.riderAction` holds the main button, fixed at the bottom: `--red-dark`, 60px high, 19px text. Other controls are at least 48px, and `--muted` is darker, because riders work in sunlight. `.riderAmount` (42px) is for the one main amount on a screen.
+- `.turn`: the next turn over the rider's map, white on `--ink` so it reads outdoors, with the distance at 26px. The map keeps the rider below the middle, so the box never covers the position. `.driveSheet` holds the rest below the map.
+- Rider screens (`src/Rider.jsx`): one step on each screen. `.riderAction` holds the main button, fixed at the bottom: `--red-dark`, 62px high, 20px text. An error of that action shows above the button, which then says Try again. Other controls are at least 48px, and `--muted` is darker, because riders work in sunlight. `.riderAmount` (42px) is for the one main amount on a screen.
+- `.priceRow` is one item with its price field; the name opens the other fields. `.peso` puts ₱ inside a money field, and `PhotoField` is a file button that says when a photo was chosen.
+- `.lines > details` is a folded part between two lines, with + and −. A form inside one opens it when a field is wrong.
 - A new request never replaces the rider's screen by itself: the rider taps See request. The menu (`.riderNav`) is hidden while a request or trip is open.
 - Admin screens (`src/Operations.jsx`): five menu items, at the bottom below 1000px and at the side above. `.choices` is the row of buttons for filters and tools; the chosen one is black.
 - Bookings are rows (`BookingRow`), and one booking opens at a time: beside the list on computers, as its own screen below 1000px. The decision comes first.

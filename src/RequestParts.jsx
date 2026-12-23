@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Camera, Check } from 'lucide-react'
 import { api, money, stamp } from './ui'
 import { forget, poll, send } from './net'
 
@@ -128,6 +129,27 @@ export function Receipt({ request: r }) {
         />
       </a>
     </div>
+  )
+}
+
+// A file button that says when a photo was chosen.
+export function PhotoField({ label, required }) {
+  const [added, setAdded] = useState(false)
+  return (
+    <label className="soft photoField">
+      {added ? <Check size={20} /> : <Camera size={20} />}
+      <span>
+        {label}
+        {added && <small>Photo added. Tap to change it.</small>}
+      </span>
+      <input
+        name="photo"
+        type="file"
+        accept="image/*"
+        required={required}
+        onChange={(e) => setAdded(e.target.files.length > 0)}
+      />
+    </label>
   )
 }
 

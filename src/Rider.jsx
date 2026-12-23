@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react'
 import {
   ArrowLeft,
+  Banknote,
   BellRing,
   History as Clock,
   House,
+  ListChecks,
+  MapPin,
   MessageCircle,
   Navigation,
   Phone,
-  RefreshCw,
+  Store,
   UserRound,
   Wallet,
 } from 'lucide-react'
-import { api, Modal, money, stamp, Unread } from './ui'
+import { api, Modal, money, Skeleton, stamp, Unread } from './ui'
 import { AlertSettings } from './Alerts'
 import { CancelAsk, FailForm } from './Incidents'
 import { closed as orderClosed, History, Queue } from './OpsOrders'
@@ -23,6 +26,7 @@ import {
   ListForm,
   PastRequests,
   ReasonButton,
+  Problem,
   receiptJpeg,
   useAction,
 } from './OpsRequests'
@@ -40,7 +44,7 @@ function useTop(screen) {
   }, [screen])
 }
 
-function Duty({ until, refresh }) {
+function Duty({ until, travelling, refresh }) {
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
   async function change(online) {
@@ -56,43 +60,41 @@ function Duty({ until, refresh }) {
     }
   }
   return (
-    <section className="panel stack" aria-label="Your status">
-      <div className={until ? 'row' : 'stack'}>
+    <section className="stack" aria-label="Your status">
+      <div className="row">
         <div>
-          <h2>{until ? 'You are online' : 'You are offline'}</h2>
+          <h1 className={until ? 'online' : undefined}>
+            {until ? 'You are online' : 'You are offline'}
+          </h1>
           <p>
-            {until
-              ? 'Until ' + stamp(until) + ', or until you log out.'
-              : 'Go online to see new requests and get alerts for them.'}
+            {until ? 'Until ' + stamp(until) : 'Go online to see new requests and get alerts for them.'}
           </p>
         </div>
-        <button
-          className={until ? 'soft' : 'primary riderMain'}
-          disabled={busy}
-          onClick={() => change(!until)}
-        >
-          {until ? 'Go offline' : 'Go online'}
-        </button>
+        {(until || travelling) && (
+          <button className="soft" disabled={busy} onClick={() => change(!until)}>
+            {until ? 'Go offline' : 'Go online'}
+          </button>
+        )}
       </div>
-      {error && (
-        <p role="alert" className="warning">
-          {error}
-        </p>
+      <Problem text={error} />
+      {!until && !travelling && (
+        <div className="riderAction">
+          <button className="primary" disabled={busy} onClick={() => change(true)}>
+            Go online
+          </button>
+        </div>
       )}
     </section>
   )
 }
 
-function OriginalRequest({ request: r, open }) {
+function OriginalRequest({ request: r }) {
   return (
-    <details className="panel" open={open}>
-      <summary>Customer’s original request</summary>
-      <div className="stack">
-        {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}
-        <ItemsList items={r.request.items} />
-        {r.request.instructions && <p className="notice">{r.request.instructions}</p>}
-      </div>
-    </details>
+    <div className="stack">
+      {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}
+      <ItemsList items={r.request.items} />
+      {r.request.instructions && <p className="notice">{r.request.instructions}</p>}
+    </div>
   )
 }
 
@@ -118,15 +120,8 @@ function Priced({ request: r }) {
   )
 }
 
-const Problem = ({ text }) =>
-  text ? (
-    <p role="alert" className="warning">
-      {text}
-    </p>
-  ) : null
-
 const Back = ({ onClick, children }) => (
-  <div className="row">
+  <div className="row riderBack">
     <button type="button" className="link" onClick={onClick}>
       <ArrowLeft size={20} /> Home
     </button>
@@ -135,29 +130,30 @@ const Back = ({ onClick, children }) => (
 )
 
 function Offer({ request: r, refresh, now, limit, leave }) {
-  const { act, busy, error } = useAction(r, refresh, (action) => action === 'reject' && leave())
+  const { act, busy, error, again } = useAction(r, refresh, (action) => action === 'reject' && leave())
   const waited = minutesInStep(r, now)
   useTop(r.id)
   return (
     <div className="stack riderTask">
       <Back onClick={leave}>{waited ? waitText(waited) + ' ago' : 'Just now'}</Back>
-      <h1>New request</h1>
-      <Problem text={error} />
-      <section className="panel">
-        <span>You keep</span>
-        <strong className="riderAmount">{money(r.riderPay)}</strong>
-        <span>
+      <h1 className="plain">
+        You keep <strong className="riderAmount">{money(r.riderPay)}</strong>
+        <small>
           Delivery fee {money(r.fee)} · you remit {money(r.platform)}
-        </span>
-      </section>
-      <section className="panel stack">
+        </small>
+      </h1>
+      <div className="lines">
         {r.store && (
-          <div>
-            <span>Buy from</span>
-            <h2>{r.store.name}</h2>
-            {r.store.address && <p>{r.store.address}</p>}
+          <div className="lineRow">
+            <Store size={22} />
+            <span>
+              <small>Buy from</small>
+              <b>{r.store.name}</b>
+              {r.store.address && <small>{r.store.address}</small>}
+            </span>
             <a
-              className="callLink"
+              className="soft"
+              aria-label="See the store on Google Maps"
               href={
                 'https://www.google.com/maps/dir/?api=1&destination=' +
                 r.store.pin.lat +
@@ -167,26 +163,44 @@ function Offer({ request: r, refresh, now, limit, leave }) {
               target="_blank"
               rel="noreferrer"
             >
-              <Navigation size={17} /> See the store on Google Maps
+              <Navigation size={20} />
             </a>
           </div>
         )}
-        <div className="row rule">
-          <span>Deliver to</span>
-          <b>{r.area}</b>
+        <div className="lineRow">
+          <MapPin size={22} className="toPin" />
+          <span>
+            <small>Deliver to</small>
+            <b>{r.area}</b>
+          </span>
         </div>
         {limit && (
-          <div className="row rule">
-            <span>Food you may pay first</span>
-            <b>up to {money(limit)}</b>
+          <div className="lineRow">
+            <Banknote size={22} />
+            <span>
+              <small>Food you may pay first</small>
+              <b>Up to {money(limit)}</b>
+            </span>
           </div>
         )}
-      </section>
-      <OriginalRequest request={r} open />
-      <p>Customer details appear after you accept.</p>
+        <details>
+          <summary className="lineRow">
+            <ListChecks size={22} />
+            <span>
+              <small>Customer’s request</small>
+              <b>{r.request.items.length + (r.request.items.length === 1 ? ' item' : ' items')}</b>
+              <small>{r.request.items.map((x) => x.qty + ' ' + x.name).join(', ')}</small>
+              {r.request.instructions && <small>{r.request.instructions}</small>}
+            </span>
+          </summary>
+          <OriginalRequest request={r} />
+        </details>
+      </div>
+      <small>Customer details appear after you accept.</small>
       <div className="riderAction">
+        <Problem text={error} />
         <button className="primary" disabled={busy} onClick={() => act('accept')}>
-          Accept request
+          {again === 'accept' ? 'Try again' : 'Accept request'}
         </button>
         <button className="soft" disabled={busy} onClick={() => act('reject')}>
           Reject
@@ -207,7 +221,7 @@ const savedView = () => {
 
 // One booking, one step on each screen. The main button stays at the bottom, under the thumb.
 function Trip({ request: r, user, refresh, leave }) {
-  const { act, busy, error, fail } = useAction(r, refresh)
+  const { act, busy, error, fail, again } = useAction(r, refresh)
   const [view, setView] = useState(savedView),
     [chat, setChat] = useState(false),
     [revising, setRevising] = useState(null)
@@ -226,65 +240,71 @@ function Trip({ request: r, user, refresh, leave }) {
     setView(next)
   }
   const changing = r.status === 'confirmed' && revising === r.agreed.id
-  const props = { request: r, act, busy, fail }
+  const props = { request: r, act, busy, fail, error, again }
   const lastReturn = r.status === 'claimed' && r.approvals?.at(-1)
   useTop(r.status + going + changing)
   const title = {
     claimed: 'Agree on the list',
     approval: 'Waiting for the customer',
     confirmed: changing ? 'Change the list' : 'Buy the items',
-    purchased: 'Collect cash',
   }[r.status]
   const next = !travels ? 'Back to the list' : bought ? 'I am at the customer' : 'I am at the store'
+  const talk = (
+    <>
+      <a className="soft" href={'tel:' + r.phone} aria-label={'Call ' + r.customerName}>
+        <Phone size={20} /> Call
+      </a>
+      <button type="button" className="soft" onClick={() => setChat(true)}>
+        <MessageCircle size={20} /> Chat
+        <Unread count={r.unread} />
+      </button>
+    </>
+  )
+  const tools = (
+    <div className="riderTools">
+      {talk}
+      {pin && (
+        <button type="button" className="soft" onClick={() => go(true)}>
+          <Navigation size={20} /> Directions
+        </button>
+      )}
+    </div>
+  )
   return (
     <div className="stack riderTask">
       <Back onClick={leave}>{r.reference}</Back>
-      <Steps status={r.status} />
       <CancelAsk request={r} />
-      {!going && <h1>{title}</h1>}
-      <RiderNavigation request={r} hidden={!going} next={{ label: next, run: () => go(false) }} />
-      <div className="riderTools">
-        <a className="soft" href={'tel:' + r.phone} aria-label={'Call ' + r.customerName}>
-          <Phone size={20} /> Call
-        </a>
-        <button type="button" className="soft" onClick={() => setChat(true)}>
-          <MessageCircle size={20} /> Chat
-          <Unread count={r.unread} />
-        </button>
-        {pin && !going && (
-          <button type="button" className="soft" onClick={() => go(true)}>
-            <Navigation size={20} /> Directions
-          </button>
-        )}
-      </div>
-      {going && !bought && r.store.address && <p className="panel">Store address: {r.store.address}</p>}
-      {(bought || !travels) && (
-        <section className="panel">
-          <span>Customer</span>
-          <h2>{r.customerName}</h2>
-          <p>{r.address}</p>
-          {r.notes && <p>{r.notes}</p>}
-        </section>
-      )}
-      <Problem text={error} />
-      {lastReturn?.decision === 'return' && (
-        <p className="warning">Customer asked for changes: {lastReturn.reason}</p>
-      )}
-      {r.status === 'claimed' && <OriginalRequest request={r} open />}
+      <RiderNavigation
+        request={r}
+        hidden={!going}
+        next={{ label: next, run: () => go(false) }}
+        detail={bought ? [r.address, r.notes].filter(Boolean).join('. ') : r.store?.address}
+      >
+        {talk}
+      </RiderNavigation>
       {/* Hidden, not removed, so that typed prices survive a look at the map. */}
       <div className="stack" hidden={going}>
+        <Steps status={r.status} />
+        {title && <h1>{title}</h1>}
+        {!bought && tools}
+        {r.status === 'approval' && <Problem text={error} />}
+        {lastReturn?.decision === 'return' && (
+          <p className="warning">Customer asked for changes: {lastReturn.reason}</p>
+        )}
         {(r.status === 'claimed' || changing) && <ListForm {...props} />}
         {r.status === 'approval' && (
-          <section className="panel stack">
+          <>
             <p role="status">The customer has the list. Do not buy yet.</p>
             <Priced request={r} />
-          </section>
+          </>
         )}
-        {r.status === 'confirmed' && !changing && <BuyForm {...props} key={r.agreed.id} />}
+        {r.status === 'confirmed' && !changing && (
+          <BuyForm {...props} key={r.agreed.id} revise={() => setRevising(r.agreed.id)} />
+        )}
         {r.status === 'confirmed' && (
           <button
             type="button"
-            className="soft"
+            className="link ops-danger"
             disabled={busy}
             onClick={() => setRevising(changing ? null : r.agreed.id)}
           >
@@ -292,11 +312,7 @@ function Trip({ request: r, user, refresh, leave }) {
           </button>
         )}
         {bought && <CollectForm {...props} />}
-        {bought && (
-          <div className="panel">
-            <FailForm {...props} toJpeg={receiptJpeg} />
-          </div>
-        )}
+        {bought && tools}
         {!travels && (
           <ReasonButton
             label="Can’t reach customer"
@@ -305,19 +321,34 @@ function Trip({ request: r, user, refresh, leave }) {
             onReason={(reason) => act('release', { reason })}
           />
         )}
-      </div>
-      {r.status !== 'claimed' && <OriginalRequest request={r} />}
-      {travels && (
-        <details className="panel">
-          <summary>{bought ? 'Receipt and fees' : 'Agreed list and fees'}</summary>
-          <div className="stack">
-            <Priced request={r} />
-            {bought && <Receipt request={r} />}
+        <div className="lines">
+          <div className="lineRow">
+            <MapPin size={22} className="toPin" />
+            <span>
+              <small>Deliver to</small>
+              <b>{r.customerName}</b>
+              <small>{r.address}</small>
+              {r.notes && <small>{r.notes}</small>}
+            </span>
           </div>
-        </details>
-      )}
+          <details open={r.status === 'claimed'}>
+            <summary>Customer’s original request</summary>
+            <OriginalRequest request={r} />
+          </details>
+          {travels && (
+            <details>
+              <summary>{bought ? 'Receipt and fees' : 'Agreed list and fees'}</summary>
+              <div className="stack">
+                <Priced request={r} />
+                {bought && <Receipt request={r} />}
+              </div>
+            </details>
+          )}
+          {bought && <FailForm {...props} toJpeg={receiptJpeg} />}
+        </div>
+      </div>
       {chat && (
-        <Modal title={'Chat with ' + r.customerName} close={() => setChat(false)}>
+        <Modal title={'Chat with ' + r.customerName} size="screen" close={() => setChat(false)}>
           <Chat request={r} user={user} />
         </Modal>
       )}
@@ -354,56 +385,57 @@ function Home({ state, refresh, trip, resume, see, gone, all, remit }) {
           That request is no longer available.
         </p>
       )}
-      <Duty until={online} refresh={refresh} />
-      <AlertSettings compact />
+      <Duty until={online} travelling={!!trip} refresh={refresh} />
       {trip ? (
-        <section className="panel stack">
-          <div className="row">
-            <h2>Trip in progress</h2>
-            <Unread count={trip.unread} />
+        <section className="stack riderPart">
+          <div>
+            <h2>
+              Trip in progress <Unread count={trip.unread} />
+            </h2>
+            <p>{trip.status === 'purchased' ? 'To ' + trip.customerName : trip.store?.name}</p>
           </div>
-          <p>{trip.status === 'purchased' ? 'To ' + trip.customerName : trip.store?.name}</p>
           <button className="primary riderMain" onClick={resume}>
             Continue trip
           </button>
         </section>
       ) : (
-        <section className="stack">
-          <h2>
-            New requests <small>({open.length})</small>
-          </h2>
-          {open.map((r) => (
-            <article className="panel stack" key={r.id} aria-label={'Request ' + r.reference}>
-              <div className="row">
-                <span>You keep</span>
-                <strong className="riderKeep">{money(r.riderPay)}</strong>
-              </div>
-              <div>
-                <h3>{r.store?.name ?? r.area}</h3>
-                <p>Deliver to {r.area}</p>
-              </div>
-              <button className="primary riderMain" onClick={() => see(r.id)}>
-                See request
-              </button>
-            </article>
-          ))}
-          {!open.length && (
-            <div className="panel riderWait">
-              <BellRing size={30} />
-              <p>
-                {online
-                  ? 'Waiting for a request. Keep your sound on.'
-                  : 'Go online to see new requests.'}
-              </p>
+        online &&
+        (open.length ? (
+          <section className="stack riderPart">
+            <h2>{open.length === 1 ? '1 new request' : open.length + ' new requests'}</h2>
+            <div className="lines">
+              {open.map((r) => (
+                <article className="stack riderNew" key={r.id} aria-label={'Request ' + r.reference}>
+                  <div className="row">
+                    <div>
+                      <h3>{r.store?.name ?? r.area}</h3>
+                      <p>Deliver to {r.area}</p>
+                    </div>
+                    <div className="riderKeeps">
+                      <small>You keep</small>
+                      <strong className="riderKeep">{money(r.riderPay)}</strong>
+                    </div>
+                  </div>
+                  <button className="primary riderMain" onClick={() => see(r.id)}>
+                    See request
+                  </button>
+                </article>
+              ))}
             </div>
-          )}
-        </section>
+          </section>
+        ) : (
+          <div className="emptyState">
+            <BellRing size={40} />
+            <h2>Waiting for a request</h2>
+            <p>Keep your sound on.</p>
+          </div>
+        ))
       )}
       {active.length > 0 && <Queue title="My deliveries" orders={active} now={now} refresh={refresh} />}
       {available.length > 0 && (
         <Queue title="Available orders" orders={available} now={now} refresh={refresh} />
       )}
-      <section className="panel" aria-label="Today">
+      <section className="riderPart" aria-label="Today">
         <span>Earned today</span>
         <strong className="riderAmount">{money(today.pay)}</strong>
         <b>{deliveries(today.list.length)}</b>
@@ -414,6 +446,7 @@ function Home({ state, refresh, trip, resume, see, gone, all, remit }) {
           </div>
         )}
       </section>
+      <AlertSettings compact />
     </>
   )
 }
@@ -437,7 +470,7 @@ function Money({ all, now, data, error, user }) {
           </button>
         ))}
       </div>
-      <section className="panel" aria-label="Earnings">
+      <section aria-label="Earnings">
         <span>You earned</span>
         <strong className="riderAmount">{money(pay)}</strong>
         <b>{deliveries(list.length)}</b>
@@ -455,18 +488,19 @@ function Money({ all, now, data, error, user }) {
         )}
       </section>
       {error && <Problem text={error} />}
+      {!data && !error && <Skeleton />}
       {data &&
         (data.bookings.length || data.remittances.length ? (
           <RiderAccount name={user.name} {...data} />
         ) : (
-          <p className="panel">No completed bookings to remit yet.</p>
+          <p className="riderPart">No completed bookings to remit yet.</p>
         ))}
     </>
   )
 }
 
 const tabs = [
-  ['Home', House, 'Rider dashboard'],
+  ['Home', House],
   ['Money', Wallet, 'My money'],
   ['History', Clock, 'My history'],
 ]
@@ -523,13 +557,7 @@ export default function Rider({ state, refresh, open }) {
       )}
       {inTabs && (
         <>
-          <div className="ops-header">
-            <h1>{tabs.find(([name]) => name === tab)[2]}</h1>
-            <button className="link" onClick={refresh} aria-label="Refresh orders">
-              <RefreshCw size={15} />
-              {stamp(now)}
-            </button>
-          </div>
+          {tab !== 'Home' && <h1>{tabs.find(([name]) => name === tab)[2]}</h1>}
           {tab === 'Home' && (
             <Home
               {...{ state, refresh, trip, all }}
@@ -544,7 +572,13 @@ export default function Rider({ state, refresh, open }) {
             <>
               {past.length > 0 && <PastRequests requests={past} user={user} />}
               {oldPast.length > 0 && <History orders={oldPast} />}
-              {!past.length && !oldPast.length && <p className="panel">No finished bookings yet.</p>}
+              {!past.length && !oldPast.length && (
+                <div className="emptyState">
+                  <Clock size={40} />
+                  <h2>No finished bookings yet</h2>
+                  <p>Your deliveries appear here.</p>
+                </div>
+              )}
             </>
           )}
           <nav className="bottomNav riderNav" aria-label="Main">

@@ -78,7 +78,7 @@ try {
   await shown(buyer, 'No rider is online now')
   await shot(buyer, 'alerts-no-rider')
   await shown(rider, 'You are offline')
-  await shown(rider, 'Go online to see new requests.')
+  await shown(rider, 'Go online to see new requests and get alerts for them.')
   await click(rider, 'Go online')
   await shown(rider, 'You are online')
   await click(rider, 'Turn on alerts')
@@ -150,9 +150,9 @@ try {
   await mark.waitFor({ state: 'detached' })
   await click(rider, 'Close')
   await click(buyer, 'Okay.')
-  await rider.locator('.riderTools').getByLabel('Unread messages: 1').waitFor({ timeout: 10000 })
+  await rider.locator('.riderTools:visible').getByLabel('Unread messages: 1').waitFor({ timeout: 10000 })
   await shot(rider, 'rider-unread')
-  await rider.locator('.riderTools').getByRole('button', { name: /^Chat/ }).click()
+  await rider.locator('.riderTools:visible').getByRole('button', { name: /^Chat/ }).click()
   // The alert must be visible above the open dialog.
   await click(rider, 'I am outside.')
   await toast(buyer, 'New message from')
@@ -168,6 +168,8 @@ try {
   await fits(buyer)
 
   // The admin sees who is online.
+  // An alert covers the top of the full-screen chat for a few seconds or until it is closed.
+  await rider.locator('.alertToast').waitFor({ state: 'hidden', timeout: 15000 })
   await click(rider, 'Close')
   await click(rider, 'Home')
   await click(rider, 'Go offline')
