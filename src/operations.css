@@ -281,3 +281,109 @@
 .ops .ops-remit small {
   display: block;
 }
+
+/* Rider screens: used outdoors with one hand, so text is darker and controls are larger. */
+.rider {
+  --muted: #45464d;
+  gap: 16px;
+  max-width: 640px;
+  margin-inline: auto;
+  padding-bottom: 84px;
+}
+.rider :is(.soft, .link, input, select, summary) {
+  min-height: 48px;
+}
+.rider details.panel {
+  padding-block: 4px;
+}
+.rider details.panel[open] {
+  padding-bottom: 16px;
+}
+.rider summary {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+}
+.riderTask {
+  padding-bottom: 90px;
+}
+.riderTask :is(input, select, textarea, button) {
+  scroll-margin-bottom: 170px;
+}
+.riderAmount {
+  display: block;
+  font-size: 42px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.riderKeep,
+.riderChange strong {
+  font-size: 26px;
+  line-height: 1.2;
+}
+.riderWait {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.riderAction {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+  display: grid;
+  gap: 10px;
+  padding: 12px max(16px, calc(50vw - 304px)) max(14px, env(safe-area-inset-bottom));
+  background: white;
+  border-top: 1px solid var(--line);
+}
+.rider :is(.riderAction .primary, .riderMain) {
+  width: 100%;
+  min-height: 60px;
+  font-size: 19px;
+  font-weight: 800;
+}
+.rider :is(.riderAction .primary, .riderMain):not(:disabled) {
+  background: var(--red-dark);
+}
+.riderTools,
+.riderPeriods {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.riderTools .soft {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 58px;
+  padding: 6px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.riderTools .unread {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 14px);
+}
+.riderPeriods [aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: white;
+}
+.riderNav {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.riderNav button {
+  min-height: 66px;
+  font-size: 13px;
+}
+.rider .steps > span {
+  font-size: 13px;
+}

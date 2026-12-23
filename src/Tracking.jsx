@@ -80,8 +80,9 @@ function useVoice() {
   return { on, problem, say: (text) => on && speak(text), toggle }
 }
 
-// The rider's screen: to the store, then to the customer once the purchase is recorded.
-export function RiderNavigation({ request: r }) {
+// The rider's directions: to the store, then to the customer once the purchase is recorded.
+// Hidden while the rider buys or collects cash, so the live position continues. `next` leads to that screen.
+export function RiderNavigation({ request: r, hidden, next }) {
   const toCustomer = r.status === 'purchased'
   const target = toCustomer ? r.pin : r.store?.pin
   const [started, setStarted] = useState(() => remembered(r.id)),
@@ -216,6 +217,7 @@ export function RiderNavigation({ request: r }) {
     setStarted(true)
     setAttempt(attempt + 1)
   }
+  const needsStart = !started || (gps && (!position || blocked))
   const TurnIcon = turn && turnIcon(turn.step.type)
   const banner = arrived ? (
     <div className="turn">
@@ -261,11 +263,11 @@ export function RiderNavigation({ request: r }) {
     </div>
   )
   return (
-    <section className="stack rule" aria-label="Navigation">
-      <h3>
+    <section className="stack" aria-label="Navigation" hidden={hidden}>
+      <h1>
         {toCustomer ? 'Go to the customer: ' : 'Go to the store: '}
         {name}
-      </h3>
+      </h1>
       {started && (
         <>
           <MapView
@@ -294,11 +296,6 @@ export function RiderNavigation({ request: r }) {
           {offline && <p role="status">No connection. The customer sees your last sent position.</p>}
         </>
       )}
-      {(!started || (gps && (!position || blocked))) && (
-        <button type="button" className="primary" onClick={start}>
-          {started ? 'Try again' : 'Start navigation'}
-        </button>
-      )}
       <a
         className="soft mapsLink"
         href={
@@ -316,6 +313,16 @@ export function RiderNavigation({ request: r }) {
         While navigation is on, the customer and admin see your location until this booking ends. It
         pauses when this page is closed, hidden or your screen is off.
       </small>
+      <div className="riderAction">
+        {needsStart && (
+          <button type="button" className="primary" onClick={start}>
+            {started ? 'Try again' : 'Start navigation'}
+          </button>
+        )}
+        <button type="button" className={needsStart ? 'soft' : 'primary'} onClick={next.run}>
+          {next.label}
+        </button>
+      </div>
     </section>
   )
 }

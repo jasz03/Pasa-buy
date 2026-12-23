@@ -25,9 +25,10 @@ import SystemStatus from './SystemStatus'
 import { Attention } from './Incidents'
 import { AlertSettings } from './Alerts'
 import { Reports } from './Reports'
+import Rider from './Rider'
+import { day } from '../shared/earnings'
 import './operations.css'
 
-const day = (time) => new Date(time + 8 * 3600000).toISOString().slice(0, 10)
 const totals = (orders) => {
   const amounts = { food: 0, fee: 0, total: 0, platform: 0, riderPay: 0 }
   for (const order of orders) for (const key of Object.keys(amounts)) amounts[key] += order[key]
@@ -154,89 +155,6 @@ function Revenue({ orders, now }) {
   )
 }
 
-function Duty({ until, refresh }) {
-  const [busy, setBusy] = useState(false)
-  const [error, fail] = useState('')
-  async function change(online) {
-    setBusy(true)
-    fail('')
-    try {
-      await api('online', { online }, 'PUT')
-      await refresh()
-    } catch (e) {
-      fail(e.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section className="panel stack" aria-label="Your status">
-      <h2>{until ? 'You are online' : 'You are offline'}</h2>
-      <p>
-        {until
-          ? 'Until ' + stamp(until) + ', or until you log out.'
-          : 'Go online to see new requests and get alerts for them.'}
-      </p>
-      <button className={until ? 'soft' : 'primary'} disabled={busy} onClick={() => change(!until)}>
-        {until ? 'Go offline' : 'Go online'}
-      </button>
-      {error && (
-        <p role="alert" className="warning">
-          {error}
-        </p>
-      )}
-    </section>
-  )
-}
-
-function Rider({ orders, requests, user, now, refresh, online }) {
-  const active = orders.filter((o) => !closed(o) && o.status !== 'open')
-  const history = orders.filter(closed)
-  const available = orders.filter((o) => o.status === 'open')
-  const all = [...orders, ...requests.map(asOrder)]
-  const done = all.filter((o) => o.status === 'completed')
-  // Changes when a failed delivery is reported or its repayment is confirmed.
-  const failures = requests.map((r) => r.failure?.settledAt ?? r.failure?.at).join()
-  const earned = totals(done)
-  const advanced = totals(all.filter((o) => o.status === 'purchased'))
-  return (
-    <>
-      <Duty until={online} refresh={refresh} />
-      <AlertSettings compact />
-      <Requests requests={requests} user={user} refresh={refresh} online={!!online} />
-      <section className="stack">
-        <h2>My money</h2>
-        <Metrics
-          entries={[
-            ['My earnings', earned.riderPay, done.length + ' completed · All time'],
-            ['Cash to recover', advanced.food, 'Purchases still in transit'],
-            ['Food recovered', earned.food, 'Repaid on delivery'],
-            [
-              'Net COD collected',
-              earned.total,
-              'Includes ' + money(earned.platform) + ' platform share',
-            ],
-          ]}
-        />
-      </section>
-      <section className="stack">
-        <h2>My remittance</h2>
-        <Remittance user={user} version={done.length + ' ' + failures} />
-      </section>
-      {active.length > 0 && <Queue title="My deliveries" orders={active} now={now} refresh={refresh} />}
-      {available.length > 0 && (
-        <Queue title="Available orders" orders={available} now={now} refresh={refresh} />
-      )}
-      {history.length > 0 && (
-        <section className="stack">
-          <h2>Delivery history</h2>
-          <History orders={history} />
-        </section>
-      )}
-    </>
-  )
-}
-
 const tabs = [
   ['Requests', ShoppingBag],
   ['Reports', MessageCircleWarning],
@@ -251,7 +169,15 @@ const tabs = [
   ['Customers', Users],
 ]
 
-export default function Operations({ state, refresh }) {
+export default function Operations({ state, refresh, open }) {
+  return state.user.role === 'admin' ? (
+    <Admin state={state} refresh={refresh} />
+  ) : (
+    <Rider state={state} refresh={refresh} open={open} />
+  )
+}
+
+function Admin({ state, refresh }) {
   const [tab, setTab] = useState('Requests'),
     [target, setTarget] = useState(null)
   // From a warning straight to that booking.
@@ -262,73 +188,58 @@ export default function Operations({ state, refresh }) {
     card?.focus({ preventScroll: true })
   }, [target])
   const { user, orders, requests, serverTime: now } = state
-  const admin = user.role === 'admin'
   const active = orders.filter((o) => !closed(o))
   return (
-    <div className={admin ? 'ops ops-admin' : 'ops'}>
+    <div className="ops ops-admin">
       <div className="ops-header">
-        <h1>{admin ? 'Admin dashboard' : 'Rider dashboard'}</h1>
+        <h1>Admin dashboard</h1>
         <button className="link" onClick={refresh} aria-label="Refresh orders">
           <RefreshCw size={15} />
           {stamp(now)} PHT
         </button>
       </div>
-      {admin && (
-        <>
-          <nav className="ops-nav" aria-label="Admin tools">
-            {tabs.map(([name, Icon]) => (
-              <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
-                <Icon size={17} />
-                {name}
-              </button>
-            ))}
-          </nav>
-          <div className="ops-content">
-            <Attention
-              state={state}
-              open={(id, name) => {
-                setTab(name)
-                setTarget({ id: name + '-' + id })
-              }}
-            />
-            <SystemStatus />
-            <AlertSettings compact />
-            {tab === 'Requests' && (
-              <Requests requests={requests} user={user} refresh={refresh} riders={state.riders} />
-            )}
-            {tab === 'Reports' && (
-              <Reports requests={requests} user={user} refresh={refresh} riders={state.riders} />
-            )}
-            {tab === 'Service' && <Service service={state.service} refresh={refresh} />}
-            {tab === 'Remittance' && <Remittance user={user} />}
-            {tab === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
-            {tab === 'Orders' && (
-              <>
-                <Queue title="Active orders" orders={active} admin now={now} refresh={refresh} />
-                <section className="stack">
-                  <h2>Order history</h2>
-                  <History orders={orders.filter(closed)} admin />
-                </section>
-              </>
-            )}
-            {tab === 'Zones' && <ZoneEditor settings={state.settings} />}
-            {tab === 'Fees' && <Fees settings={state.settings} refresh={refresh} />}
-            {tab === 'Menu' && <Menu menu={state.menu} refresh={refresh} />}
-            {tab === 'Riders' && <Riders />}
-            {tab === 'Customers' && <Customers requests={requests} />}
-          </div>
-        </>
-      )}
-      {user.role === 'rider' && (
-        <Rider
-          orders={orders}
-          requests={requests}
-          user={user}
-          now={now}
-          refresh={refresh}
-          online={state.online}
+      <nav className="ops-nav" aria-label="Admin tools">
+        {tabs.map(([name, Icon]) => (
+          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+            <Icon size={17} />
+            {name}
+          </button>
+        ))}
+      </nav>
+      <div className="ops-content">
+        <Attention
+          state={state}
+          open={(id, name) => {
+            setTab(name)
+            setTarget({ id: name + '-' + id })
+          }}
         />
-      )}
+        <SystemStatus />
+        <AlertSettings compact />
+        {tab === 'Requests' && (
+          <Requests requests={requests} user={user} refresh={refresh} riders={state.riders} />
+        )}
+        {tab === 'Reports' && (
+          <Reports requests={requests} user={user} refresh={refresh} riders={state.riders} />
+        )}
+        {tab === 'Service' && <Service service={state.service} refresh={refresh} />}
+        {tab === 'Remittance' && <Remittance />}
+        {tab === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
+        {tab === 'Orders' && (
+          <>
+            <Queue title="Active orders" orders={active} admin now={now} refresh={refresh} />
+            <section className="stack">
+              <h2>Order history</h2>
+              <History orders={orders.filter(closed)} admin />
+            </section>
+          </>
+        )}
+        {tab === 'Zones' && <ZoneEditor settings={state.settings} />}
+        {tab === 'Fees' && <Fees settings={state.settings} refresh={refresh} />}
+        {tab === 'Menu' && <Menu menu={state.menu} refresh={refresh} />}
+        {tab === 'Riders' && <Riders />}
+        {tab === 'Customers' && <Customers requests={requests} />}
+      </div>
     </div>
   )
 }

@@ -101,7 +101,9 @@ try {
   await rider.clock.install()
   await rider.goto(url)
   assert.equal(await rider.getByRole('region', { name: 'Navigation' }).count(), 0)
+  await click(rider, 'See request')
   await click(rider, 'Accept request')
+  await click(rider, 'Directions')
   const nav = rider.getByRole('region', { name: 'Navigation' })
 
   // Location denied: clear message, Google Maps still offered.
@@ -208,6 +210,18 @@ try {
   await shot(buyer, 'customer-tracking')
   await admin.goto(url)
   await admin.getByRole('region', { name: 'Rider location' }).first().waitFor()
+
+  // The live position continues while the rider works on the list.
+  await click(rider, 'Back to the list')
+  await nav.waitFor({ state: 'detached' })
+  await rider.clock.fastForward(6000)
+  await move(8.0502, 126.0631)
+  let seen
+  for (let i = 0; i < 30 && seen !== 126.0631; i++) {
+    await rider.waitForTimeout(100)
+    seen = (await (await buyer.request.get(`${url}/api/requests/${r.id}/location`)).json()).position?.lng
+  }
+  assert.equal(seen, 126.0631)
 
   // After the purchase the destination changes; the free limit is reached.
   const { proposal } = await post(rider, `requests/${r.id}/propose`, {

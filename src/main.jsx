@@ -241,7 +241,7 @@ function App() {
                 <Unread count={unread} />
               </button>
             )}
-            {user ? (
+            {user?.role === 'rider' ? null : user ? (
               <>
                 <button className="username" aria-label="Account" onClick={() => open('account')}>
                   <UserRound size={18} />
@@ -276,7 +276,7 @@ function App() {
           <Storefront {...{ state, refresh, open, sheet, loc, setLoc, setAuth }} />
         ) : (
           <Suspense fallback={<p>Opening dashboard…</p>}>
-            <Operations state={state} refresh={refresh} />
+            <Operations state={state} refresh={refresh} open={open} />
           </Suspense>
         )}
       </main>

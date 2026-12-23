@@ -155,14 +155,16 @@ try {
 
   // The customer refuses: the booking closes, the admin takes the food and repays the rider.
   await rider2.reload()
-  await rider2.locator('summary', { hasText: 'Delivery failed' }).click()
+  await click(rider2, 'I am at the customer')
+  await rider2.locator('summary', { hasText: 'Could not deliver' }).click()
   await rider2.getByRole('combobox', { name: 'What happened?' }).selectOption('refused')
   await rider2.getByLabel('Details for the admin').fill('Said it took too long')
   await rider2.getByLabel(/Photo of the food/).setInputFiles('public/food/9.jpg')
   await fits(rider2)
   await shot(rider2, 'rider-failed')
   await click(rider2, 'Close as failed')
-  await shown(rider2, '₱420 is repaid after the admin has the food.')
+  await click(rider2, 'Money')
+  await rider2.getByText(/₱420 is repaid after the admin has the food/).waitFor()
   await review()
   await buyer.locator('summary', { hasText: next.reference }).click()
   await shown(buyer, 'You were not charged.')

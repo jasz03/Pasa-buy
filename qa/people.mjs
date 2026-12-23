@@ -110,6 +110,7 @@ try {
   // Rider history hides the customer a day later.
   time += 25 * 3600000
   await rider.reload()
+  await click(rider, 'History')
   await rider.locator('summary', { hasText: 'Cancelled' }).click()
   await shown(rider, 'Customer details are hidden')
   assert(!(await rider.content()).includes('Purok 3 blue gate'))

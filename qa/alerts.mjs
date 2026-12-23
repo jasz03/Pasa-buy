@@ -128,7 +128,9 @@ try {
   assert.doesNotMatch(notice[0], /Ana|0912|Purok/)
 
   // One-tap replies and the unread mark.
+  await click(rider, 'See request')
   await click(rider, 'Accept request')
+  await click(rider, 'Chat')
   await toast(buyer, 'accepted your request')
   await click(rider, 'I am at the store.')
   await rider.getByRole('log').getByText('I am at the store.').waitFor()
@@ -145,7 +147,11 @@ try {
   await button(buyer, 'New messages: 1').click()
   await buyer.getByRole('log').getByText('I am at the store.').waitFor()
   await mark.waitFor({ state: 'detached' })
+  await click(rider, 'Close')
   await click(buyer, 'Okay.')
+  await rider.locator('.riderTools').getByLabel('Unread messages: 1').waitFor({ timeout: 10000 })
+  await shot(rider, 'rider-unread')
+  await click(rider, 'Chat')
   // The alert must be visible above the open dialog.
   await click(rider, 'I am outside.')
   await toast(buyer, 'New message from')
@@ -161,9 +167,11 @@ try {
   await fits(buyer)
 
   // The admin sees who is online.
+  await click(rider, 'Close')
+  await click(rider, 'Home')
   await click(rider, 'Go offline')
   await shown(rider, 'You are offline')
-  await shown(rider, 'Private chat')
+  await shown(rider, 'Trip in progress')
   await fits(admin)
 
   const manifest = await (await buyer.request.get(url + '/manifest.webmanifest')).json()

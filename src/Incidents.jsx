@@ -151,7 +151,7 @@ export function FailForm({ admin, act, busy, fail, toJpeg }) {
   }
   return (
     <details>
-      <summary>Delivery failed</summary>
+      <summary>{admin ? 'Delivery failed' : 'Could not deliver'}</summary>
       <form className="stack" onSubmit={submit}>
         <p>
           Use this only when the customer will not take or pay for the order. It closes the booking. Keep

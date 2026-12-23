@@ -48,7 +48,7 @@ try {
   await rider.request.put(url + 'api/online', { data: { online: true } })
   await Promise.all([
     shown(admin, 'Revenue'),
-    rider.getByRole('heading', { name: /Shopping requests/ }).waitFor(),
+    rider.getByRole('heading', { name: /New requests/ }).waitFor(),
   ])
   await click(admin, 'Fees')
   await fill(admin, 'Platform share', '20')

@@ -52,6 +52,7 @@ try {
         .catch(() => {})
       assert(!(await (await page.request.get('/api/zones')).json()).zones.length)
     }
+    if (role === 'rider') await click('Account')
     await click('Log out')
     await page.getByRole('button', { name: 'Log in', exact: true }).waitFor()
     assert.equal((await (await page.request.get('/api/state')).json()).user, null)

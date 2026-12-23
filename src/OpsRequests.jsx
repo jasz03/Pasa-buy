@@ -1,16 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { Navigation, Phone, Plus, Trash2 } from 'lucide-react'
 import { api, money, stamp, Unread } from './ui'
-import { RiderLocation, RiderNavigation, trackable } from './Tracking'
-import {
-  Chat,
-  FeeLines,
-  ItemsList,
-  LazyDetails,
-  PricedList,
-  Receipt,
-  UnreadMessages,
-} from './RequestParts'
+import { RiderLocation, trackable } from './Tracking'
+import { Chat, FeeLines, ItemsList, LazyDetails, PricedList, Receipt } from './RequestParts'
 import { CancelAsk, Failure, FailForm, Reassign } from './Incidents'
 import { notSent, send } from './net'
 
@@ -24,7 +16,7 @@ const statuses = {
   cancelled: 'Cancelled',
   failed: 'Delivery failed',
 }
-const closed = (r) => ['completed', 'cancelled', 'failed'].includes(r.status)
+export const closed = (r) => ['completed', 'cancelled', 'failed'].includes(r.status)
 const cents = (value) => Math.round(Number(value) * 100)
 
 // Lets the existing order history, revenue and CSV views read a shopping request.
@@ -43,7 +35,7 @@ export const asOrder = (r) => ({
   })),
 })
 
-async function receiptJpeg(file) {
+export async function receiptJpeg(file) {
   const image = await createImageBitmap(file).catch(() => {
     throw new Error('This photo could not be read. Please take another one.')
   })
@@ -59,7 +51,7 @@ async function receiptJpeg(file) {
   throw new Error('This photo is too large. Please take another one.')
 }
 
-function ListForm({ request: r, act, busy }) {
+export function ListForm({ request: r, act, busy }) {
   const original = r.request.items
   // Keep the prices already entered when the customer sends a list back.
   const last = r.agreed ?? r.approvals.at(-1)?.proposal
@@ -76,7 +68,7 @@ function ListForm({ request: r, act, busy }) {
   const food = rows.reduce((sum, row) => sum + (cents(row.price) || 0) * (Number(row.qty) || 0), 0)
   return (
     <form
-      className="stack rule"
+      className="stack panel"
       onSubmit={(e) => {
         e.preventDefault()
         act('propose', {
@@ -87,7 +79,6 @@ function ListForm({ request: r, act, busy }) {
         })
       }}
     >
-      <h3>Final list for the customer</h3>
       <p>Check every item, enter the highest price you expect to pay, then send it for approval.</p>
       {rows.map((row, i) => (
         <div className="requestItem stack" key={i}>
@@ -176,14 +167,16 @@ function ListForm({ request: r, act, busy }) {
         <b>Estimated food cost</b>
         <strong>{money(food)}</strong>
       </div>
-      <button className="primary" disabled={busy || !rows.length}>
-        Send list for approval
-      </button>
+      <div className="riderAction">
+        <button className="primary" disabled={busy || !rows.length}>
+          Send list for approval
+        </button>
+      </div>
     </form>
   )
 }
 
-function BuyForm({ request: r, act, busy, fail }) {
+export function BuyForm({ request: r, act, busy, fail }) {
   const { items } = r.agreed
   const [values, setValues] = useState(() => items.map((i) => String(i.price / 100)))
   const prices = values.map(cents)
@@ -199,8 +192,8 @@ function BuyForm({ request: r, act, busy, fail }) {
     }
   }
   return (
-    <form className="stack rule" onSubmit={submit}>
-      <h3>Record what you paid</h3>
+    <form className="stack panel" onSubmit={submit}>
+      <b>Type what you paid for each</b>
       {items.map((item, i) => (
         <label className="ops-price" key={i}>
           <span>
@@ -241,27 +234,32 @@ function BuyForm({ request: r, act, busy, fail }) {
         Photo of the receipt
         <input name="photo" type="file" accept="image/*" required />
       </label>
-      <button className="primary" disabled={busy || higher}>
-        Record purchase
-      </button>
+      <div className="riderAction">
+        <button className="primary" disabled={busy || higher}>
+          Save purchase
+        </button>
+      </div>
     </form>
   )
 }
 
-function CollectForm({ request: r, act, busy }) {
+export function CollectForm({ request: r, act, busy }) {
   const [cash, setCash] = useState('')
   const change = cents(cash) - r.total
   return (
     <form
-      className="stack rule"
+      className="stack panel"
       onSubmit={(e) => {
         e.preventDefault()
         act('deliver', { cash: cents(cash) })
       }}
     >
-      <div className="row">
-        <b>Collect from customer</b>
-        <strong>{money(r.total)}</strong>
+      <div>
+        <span>Collect from {r.customerName}</span>
+        <strong className="riderAmount">{money(r.total)}</strong>
+        <span>
+          Food {money(r.food)} + delivery {money(r.fee)}
+        </span>
       </div>
       <label>
         Cash from customer (₱)
@@ -275,18 +273,20 @@ function CollectForm({ request: r, act, busy }) {
           onChange={(e) => setCash(e.target.value)}
         />
       </label>
-      <div aria-live="polite" className="row notice">
+      <div aria-live="polite" className="row notice riderChange">
         <b>{cash && change < 0 ? 'Still due' : 'Return change'}</b>
         <strong>{cash ? money(Math.abs(change)) : '—'}</strong>
       </div>
-      <button className="primary" disabled={busy || !cash || change < 0}>
-        Finish delivery
-      </button>
+      <div className="riderAction">
+        <button className="primary" disabled={busy || !cash || change < 0}>
+          Delivered and paid
+        </button>
+      </div>
     </form>
   )
 }
 
-function ReasonButton({ label, prompt, onReason, busy }) {
+export function ReasonButton({ label, prompt, onReason, busy }) {
   const [asking, setAsking] = useState(false)
   if (!asking)
     return (
@@ -318,11 +318,10 @@ function ReasonButton({ label, prompt, onReason, busy }) {
   )
 }
 
-export function RequestTicket({ request: r, user, refresh, riders }) {
+// Runs one action of a booking at a time. `sent` hears which action the server accepted.
+export function useAction(r, refresh, sent) {
   const [error, fail] = useState(''),
-    [busy, setBusy] = useState(false),
-    [revising, setRevising] = useState(false)
-  const admin = user.role === 'admin'
+    [busy, setBusy] = useState(false)
   // The booking moved on, so the action did arrive.
   useEffect(() => fail((old) => (old === notSent ? '' : old)), [r.status, r.movedAt])
   async function act(action, body = {}) {
@@ -331,7 +330,7 @@ export function RequestTicket({ request: r, user, refresh, riders }) {
     fail('')
     try {
       await send('requests/' + r.id + '/' + action, body)
-      setRevising(false)
+      sent?.(action)
     } catch (e) {
       fail(e.message)
     } finally {
@@ -339,12 +338,15 @@ export function RequestTicket({ request: r, user, refresh, riders }) {
       setBusy(false)
     }
   }
+  return { act, busy, error, fail }
+}
+
+// Any booking for the admin, and finished ones for the rider. A rider's active trip is in Rider.jsx.
+export function RequestTicket({ request: r, user, refresh, riders }) {
+  const { act, busy, error, fail } = useAction(r, refresh)
+  const admin = user.role === 'admin'
   const priced = r.proposal ?? r.purchase ?? r.agreed
   const lastReturn = r.status === 'claimed' && r.approvals?.at(-1)
-  const props = { request: r, act, busy, fail }
-  // An active trip has its own navigation panel, so the plain links are not repeated.
-  const links = admin || !trackable(r)
-  const listOpen = r.status === 'claimed' || (r.status === 'confirmed' && revising)
   return (
     <article
       id={'Requests-' + r.id}
@@ -385,20 +387,18 @@ export function RequestTicket({ request: r, user, refresh, riders }) {
         <div className="ops-contact">
           <b>Buy from: {r.store.name}</b>
           {r.store.address && <p>{r.store.address}</p>}
-          {links && (
-            <a
-              href={
-                'https://www.google.com/maps/dir/?api=1&destination=' +
-                r.store.pin.lat +
-                ',' +
-                r.store.pin.lng
-              }
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Navigation size={15} /> Directions to store
-            </a>
-          )}
+          <a
+            href={
+              'https://www.google.com/maps/dir/?api=1&destination=' +
+              r.store.pin.lat +
+              ',' +
+              r.store.pin.lng
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Navigation size={15} /> Directions to store
+          </a>
         </div>
       )}
       {r.pin && (
@@ -411,27 +411,21 @@ export function RequestTicket({ request: r, user, refresh, riders }) {
             <a href={'tel:' + r.phone}>
               <Phone size={15} /> {r.phone}
             </a>
-            {links && (
-              <a
-                href={
-                  'https://www.google.com/maps/dir/?api=1&destination=' + r.pin.lat + ',' + r.pin.lng
-                }
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Navigation size={15} /> Directions
-              </a>
-            )}
+            <a
+              href={'https://www.google.com/maps/dir/?api=1&destination=' + r.pin.lat + ',' + r.pin.lng}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Navigation size={15} /> Directions
+            </a>
           </div>
         </div>
       )}
       {!admin && r.chatClosed && (
         <small>Customer details are hidden 24 hours after a booking ends.</small>
       )}
-      <UnreadMessages request={r} />
       <CancelAsk request={r} admin={admin} act={act} busy={busy} />
       {r.failure && <Failure request={r} admin={admin} act={act} busy={busy} />}
-      {!admin && trackable(r) && <RiderNavigation request={r} />}
       {admin && trackable(r) && <RiderLocation request={r} />}
       <details open={r.status === 'open' || r.status === 'claimed'}>
         <summary>Customer’s original request</summary>
@@ -485,34 +479,10 @@ export function RequestTicket({ request: r, user, refresh, riders }) {
         </details>
       )}
       {r.cancelReason && <p>Cancelled: {r.cancelReason}</p>}
-      {!admin && r.status === 'open' && (
-        <div className="row">
-          <button className="primary" disabled={busy} onClick={() => act('accept')}>
-            Accept request
-          </button>
-          <button className="soft" disabled={busy} onClick={() => act('reject')}>
-            Reject
-          </button>
-        </div>
+      {admin && r.status === 'purchased' && (
+        <FailForm {...{ act, busy, fail }} admin toJpeg={receiptJpeg} />
       )}
-      {!admin && listOpen && <ListForm {...props} />}
-      {!admin && r.status === 'confirmed' && !revising && <BuyForm {...props} key={r.agreed.id} />}
-      {!admin && r.status === 'confirmed' && (
-        <button className="soft" disabled={busy} onClick={() => setRevising(!revising)}>
-          {revising ? 'Keep the agreed list' : 'Change the agreed list'}
-        </button>
-      )}
-      {!admin && r.status === 'purchased' && <CollectForm {...props} />}
-      {r.status === 'purchased' && <FailForm {...props} admin={admin} toJpeg={receiptJpeg} />}
       {admin && trackable(r) && <Reassign request={r} riders={riders} act={act} busy={busy} />}
-      {!admin && ['claimed', 'approval'].includes(r.status) && (
-        <ReasonButton
-          label="Can’t reach customer"
-          prompt="What happened? The request goes to other riders."
-          busy={busy}
-          onReason={(reason) => act('release', { reason })}
-        />
-      )}
       {admin && !r.cancelAsk && ['open', 'claimed', 'approval', 'confirmed'].includes(r.status) && (
         <ReasonButton
           label="Cancel request"
@@ -531,7 +501,7 @@ export function RequestTicket({ request: r, user, refresh, riders }) {
           <Chat request={r} user={user} />
         </LazyDetails>
       )}
-      {!admin && r.status !== 'open' && !r.chatClosed && <Chat request={r} user={user} />}
+      {!admin && !r.chatClosed && <Chat request={r} user={user} />}
     </article>
   )
 }
@@ -555,26 +525,53 @@ function Section({ title, requests, empty, ...props }) {
   )
 }
 
-export function Requests({ requests, user, refresh, riders, online = true }) {
-  const props = { user, refresh, riders }
-  // A failed delivery stays with the admin's active work until the food is received.
-  const done = (r) => closed(r) && !(user.role === 'admin' && r.failure && !r.failure.settledAt)
-  const active = requests.filter((r) => !done(r) && r.status !== 'open')
+export function PastRequests({ requests, ...props }) {
+  const admin = props.user.role === 'admin'
+  return (
+    <div className="panel">
+      {requests.map((r) => (
+        <LazyDetails
+          key={r.id}
+          className="ops-record"
+          summary={
+            <>
+              <span>
+                <b>
+                  {r.reference} · {r.area}
+                </b>{' '}
+                <Unread count={r.unread} />
+                <small>
+                  {stamp(r.completedAt ?? r.cancelledAt ?? r.failure.at)} · {statuses[r.status]}
+                  {admin && ' · ' + (r.riderName || 'No rider')}
+                </small>
+              </span>
+              <b>{r.total == null ? '—' : money(r.total)}</b>
+            </>
+          }
+        >
+          <RequestTicket request={r} {...props} />
+        </LazyDetails>
+      ))}
+    </div>
+  )
+}
+
+export function Requests({ requests, ...props }) {
+  // A failed delivery stays with the active work until the food is received.
+  const done = (r) => closed(r) && !(r.failure && !r.failure.settledAt)
   const past = requests.filter(done)
   return (
     <>
-      {(active.length > 0 || user.role === 'admin') && (
-        <Section
-          title={user.role === 'admin' ? 'Requests in progress' : 'My current request'}
-          requests={active}
-          empty="Nothing in progress."
-          {...props}
-        />
-      )}
+      <Section
+        title="Requests in progress"
+        requests={requests.filter((r) => !done(r) && r.status !== 'open')}
+        empty="Nothing in progress."
+        {...props}
+      />
       <Section
         title="Shopping requests"
         requests={requests.filter((r) => r.status === 'open')}
-        empty={online ? 'No open shopping requests right now.' : 'Go online to see new requests.'}
+        empty="No open shopping requests right now."
         {...props}
       />
       {past.length > 0 && (
@@ -582,31 +579,7 @@ export function Requests({ requests, user, refresh, riders, online = true }) {
           <h2>
             Request history <small>({past.length})</small>
           </h2>
-          <div className="panel">
-            {past.map((r) => (
-              <LazyDetails
-                key={r.id}
-                className="ops-record"
-                summary={
-                  <>
-                    <span>
-                      <b>
-                        {r.reference} · {r.area}
-                      </b>{' '}
-                      <Unread count={r.unread} />
-                      <small>
-                        {stamp(r.completedAt ?? r.cancelledAt ?? r.failure.at)} · {statuses[r.status]}
-                        {user.role === 'admin' && ' · ' + (r.riderName || 'No rider')}
-                      </small>
-                    </span>
-                    <b>{r.total == null ? '—' : money(r.total)}</b>
-                  </>
-                }
-              >
-                <RequestTicket request={r} {...props} />
-              </LazyDetails>
-            ))}
-          </div>
+          <PastRequests requests={past} {...props} />
         </section>
       )}
     </>

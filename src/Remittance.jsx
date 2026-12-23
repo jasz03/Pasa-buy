@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { api, money, stamp } from './ui'
 import { send } from './net'
+import { balance as remitBalance } from '../shared/earnings'
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0)
 
-function RiderAccount({ name, bookings, remittances, onRemit }) {
-  const pending = bookings.filter((b) => !b.remittanceId && !b.waiting)
-  const waiting = bookings.filter((b) => b.waiting)
+export function RiderAccount({ name, bookings, remittances, onRemit }) {
+  const { pending, waiting, carried, due: balance } = remitBalance(bookings, remittances)
   const [skipped, skip] = useState([]),
     [received, setReceived] = useState(''),
     [note, setNote] = useState(''),
@@ -14,9 +14,6 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
     [error, fail] = useState('')
   const chosen = pending.filter((b) => !skipped.includes(b.id))
   const due = sum(chosen, 'due')
-  // Shortages (positive) or overpayments (negative) left from earlier remittances.
-  const carried = sum(remittances, 'due') - sum(remittances, 'received') + sum(remittances, 'paid')
-  const balance = sum(pending, 'due') + carried
   // Below zero after failed deliveries: the admin pays the rider instead.
   const paying = due + carried < 0
   const cash = Math.round(Number(received) * 100)
@@ -45,10 +42,10 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
   return (
     <section className="panel stack" aria-label={'Remittance for ' + name}>
       <div className="row">
-        <h2>{name}</h2>
+        <h2>{onRemit ? name : balance < 0 ? 'PASA-BUY owes you' : 'Give to PASA-BUY'}</h2>
         <span>
-          {balance < 0 ? 'PASA-BUY owes rider' : 'Still to remit'}{' '}
-          <strong>{money(Math.abs(balance))}</strong>
+          {onRemit && (balance < 0 ? 'PASA-BUY owes rider ' : 'Still to remit ')}
+          <strong className={onRemit ? undefined : 'riderKeep'}>{money(Math.abs(balance))}</strong>
         </span>
       </div>
       {carried !== 0 && (
@@ -156,7 +153,7 @@ function RiderAccount({ name, bookings, remittances, onRemit }) {
   )
 }
 
-export default function Remittance({ user, version }) {
+export function useRemittances(version) {
   const [data, setData] = useState(null),
     [error, fail] = useState('')
   const load = () =>
@@ -169,6 +166,11 @@ export default function Remittance({ user, version }) {
   useEffect(() => {
     load()
   }, [version])
+  return { data, error, load }
+}
+
+export default function Remittance() {
+  const { data, error, load } = useRemittances()
   if (error) return <p className="warning">{error}</p>
   if (!data) return <p>Loading remittances…</p>
   const riders = new Map([...data.bookings, ...data.remittances].map((x) => [x.riderId, x.riderName]))
@@ -179,14 +181,10 @@ export default function Remittance({ user, version }) {
       name={name}
       bookings={data.bookings.filter((b) => b.riderId === riderId)}
       remittances={data.remittances.filter((m) => m.riderId === riderId)}
-      onRemit={
-        user.role === 'admin'
-          ? async (body) => {
-              await send('remittances', { riderId, ...body })
-              await load()
-            }
-          : undefined
-      }
+      onRemit={async (body) => {
+        await send('remittances', { riderId, ...body })
+        await load()
+      }}
     />
   ))
 }

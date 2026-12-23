@@ -92,11 +92,13 @@ try {
   await rider.request.put(url + '/api/online', { data: { online: true } })
   await rider.goto(url)
   const accept = await loseReplies(rider, 'requests/*/accept', 1)
+  await click(rider, 'See request')
   await click(rider, 'Accept request')
-  await shown(rider, 'Private chat')
+  await shown(rider, 'Agree on the list')
   assert.equal(accept.sent, 2)
   assert.equal(await rider.getByRole('alert').count(), 0)
   let posts = 0
+  await click(rider, 'Chat')
   await rider.route('**/api/requests/*/messages', async (route) => {
     if (route.request().method() === 'GET') return route.continue()
     if (++posts > 3) return route.continue()
