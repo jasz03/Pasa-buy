@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { price, requireCondition, subtotal } from './orders.js';
 import { quote } from './pricing.js';
 import { requestLimits } from '../shared/requests.js';
+import { mayHavePaid } from '../shared/attention.js';
 
 const manilaDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -256,6 +257,11 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       requireCondition(status === 'open' || (admin && ['claimed', 'approval', 'confirmed'].includes(status)),
         'This request can no longer be cancelled.', 409);
       if (status !== 'open') request.cancelReason = reasonInput.parse(body).reason;
+      if (mayHavePaid(request)) {
+        requireCondition(body.notPaid === true, 'Call the rider first and confirm that they have not paid for the food. ' +
+          'If they paid, do not cancel: the rider records the purchase.', 409);
+        request.notPaid = true;
+      }
       if (request.cancelAsk) closeCancelAsk('approved', '');
       Object.assign(request, {
         status: 'cancelled', cancelledAt: now, cancelledBy: user.id, cancelledByRole: user.role,

@@ -174,7 +174,7 @@ If you cannot reach the customer, tap **Can't reach customer** and type what hap
 
 **An item is missing or costs more:** do not pay yet. Tap **Item missing or price is higher**, correct the list and send it again. Buy only after the customer agrees.
 
-**"The customer asked to cancel" appears:** do not buy yet. Wait for the admin's answer.
+**"The customer asked to cancel" appears:** do not buy yet. Wait for the admin's answer. If you already paid, tell the admin and record the purchase now.
 
 ## The customer refuses, cannot pay or is not there
 
@@ -242,9 +242,9 @@ A warning appears after 10 minutes without a rider, or after 30 minutes without 
 
 Choose a group such as **In progress**, or search by reference, customer, rider or store. Open a booking to see its timeline, list and money, map and chat.
 
-**Cancel a booking:** tap **Cancel request** and type the reason. This is possible only before the food is bought.
+**Cancel a booking:** tap **Cancel request** and type the reason. This is possible only before the food is bought. If the customer already agreed to the list, call the rider first and tick that they have not paid.
 
-**Answer a request to cancel:** call the rider first. Tap **Approve cancellation**, or tap **Decline**, type the reason and tap **Send answer**.
+**Answer a request to cancel:** call the rider first. If the customer already agreed to the list, the rider may have paid for the food. If they paid, tap **Rider already paid**: the booking continues and the rider records the purchase. If they have not paid, tick the box. Then tap **Approve cancellation**, or tap **Decline**, type the reason and tap **Send answer**.
 
 **Change the rider:**
 

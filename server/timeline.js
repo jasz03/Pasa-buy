@@ -22,7 +22,8 @@ const texts = {
   'request.settle': r => 'confirmed having the food, ' + pesos(r.food) + ' to repay',
   'request.ask-cancel': r => 'asked to cancel' + because(r.cancelAsk.reason),
   'request.decline-cancel': r => 'declined the cancellation' + because(r.cancelAsks.at(-1).reply),
-  'request.cancel': r => 'cancelled the booking' + because(r.cancelReason),
+  'request.cancel': r => 'cancelled the booking' + because(r.cancelReason) +
+    (r.notPaid ? ' (confirmed that the rider had not paid)' : ''),
   'report.create': x => 'reported a problem: ' + problems[x.kind],
   'report.close': x => 'answered the report' + (x.refund ? ' and gave back ' + pesos(x.refund) : ''),
   remittance: () => 'recorded the remittance',

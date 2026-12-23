@@ -41,3 +41,6 @@ export function attention(r, { limits, riders = [], now }) {
   } else if (waited >= limits.stuck) reasons.push({ kind: 'stuck' });
   return reasons;
 }
+
+// Once the customer agreed to a list, the rider may have paid in the store without recording it yet.
+export const mayHavePaid = r => r.status !== 'open' && !!r.approvals?.some(a => a.decision === 'approve');

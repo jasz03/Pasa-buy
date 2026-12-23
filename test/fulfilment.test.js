@@ -434,6 +434,46 @@ test('a customer asks to cancel until purchase and the admin answers', async t =
   await act(buyer, late, 'ask-cancel', { reason: 'Please' }, 409);
 });
 
+test('after the customer agreed, a booking is cancelled only when the rider has not paid', async t => {
+  const { admin, rider, buyer, send, act } = await setup(t);
+  const agree = async () => {
+    const r = await send(buyer);
+    await act(rider, r, 'accept');
+    const { proposal } = await act(rider, r, 'propose', list);
+    await act(buyer, r, 'approve', { proposalId: proposal.id });
+    return r;
+  };
+  // The audit's case: the rider paid but did not record it yet.
+  const paid = await agree();
+  await act(buyer, paid, 'ask-cancel', { reason: 'Too slow' });
+  for (const notPaid of [undefined, false, 'yes']) {
+    assert.match((await act(admin, paid, 'cancel', { reason: 'Customer asked', notPaid }, 409)).error, /not paid for the food/);
+  }
+  let now = await act(admin, paid, 'decline-cancel', { reason: 'The rider already paid for the food.' });
+  assert.deepEqual([now.status, now.cancelAsk], ['confirmed', null]);
+  now = await act(rider, paid, 'purchase', { prices: [9000, 6000], receipt: 'OR-1', photo });
+  await act(admin, paid, 'cancel', { reason: 'x', notPaid: true }, 409);
+  await act(rider, paid, 'fail', { reason: 'refused', note: 'No longer wants it', photo });
+  await act(admin, paid, 'settle');
+  // The rider gets the food money back.
+  const owed = (await rider('/remittances')).bookings.find(b => b.id === paid.id);
+  assert.deepEqual([owed.due, owed.waiting], [-24000, false]);
+
+  // Still asked for when the agreed list went back for changes.
+  const unpaid = await agree();
+  await act(rider, unpaid, 'propose', list);
+  await act(admin, unpaid, 'cancel', { reason: 'Store closed' }, 409);
+  now = await act(admin, unpaid, 'cancel', { reason: 'Store closed', notPaid: true });
+  assert.deepEqual([now.status, now.notPaid], ['cancelled', true]);
+  const { events } = await admin('/requests/' + unpaid.id + '/timeline');
+  assert.match(events[0].text, /Store closed \(confirmed that the rider had not paid\)/);
+
+  // Before any agreement nothing can be paid, so nothing is asked.
+  const early = await send(buyer);
+  await act(rider, early, 'accept');
+  assert.equal((await act(admin, early, 'cancel', { reason: 'Fake booking' })).notPaid, undefined);
+});
+
 test('food above the limit cannot be proposed, and a new limit is for new bookings only', async t => {
   const { admin, rider, buyer, send, act } = await setup(t);
   const { settings } = await admin('/state');

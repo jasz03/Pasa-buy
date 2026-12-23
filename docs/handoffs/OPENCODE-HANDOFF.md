@@ -12,6 +12,7 @@ The owner approved H1 to H5 of [AUDIT.md](../AUDIT.md), one commit each.
 
 - **H1:** wrong passwords and reset codes are counted for each email and network address together (`tryKey` in `server/app.js`), so nobody can lock the admin out from another place. Someone with many addresses gets 10 tries from each. `server/admin-cli.js` changes the admin's email or password on the computer. The live admin email was not changed.
 - **H2:** a store pin farther than `settings.limits.storeKm` (10) from `base` in `shared/route.js` is refused, by the server and in the store dialog. The distance is a straight line. Migration 11 adds the setting at the next server start. A quote made just before a change stays valid for its 300 seconds.
+- **H4:** `mayHavePaid()` in `shared/attention.js` is true once the customer agreed to any list. Then `cancel` needs `notPaid: true`, which is saved in the booking and shown in its timeline. "Rider already paid" is a declined cancellation. `reassign` before purchase does not ask the same question; that is for the owner to decide.
 
 ## Before that: clean white redesign, admin part
 

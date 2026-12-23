@@ -152,6 +152,24 @@ try {
     items: [{ name: 'Burgers', qty: 2, price: 21000, from: 0 }],
   })
   await step(buyer, 'approve', { proposalId: proposal.id })
+  // After the agreement the rider may have paid, so the admin must confirm it before cancelling.
+  await review()
+  await ask('Changed my mind')
+  await rider.reload()
+  await shown(rider, /If you already paid, record the purchase now/)
+  await admin.reload()
+  await click(admin, 'Open ' + next.reference)
+  await shown(admin, /may already have paid/)
+  await shot(admin, 'admin-cancel-agreed')
+  await click(admin, 'Approve cancellation')
+  await click(admin, 'Rider already paid')
+  await admin.getByText('The customer asked to cancel').waitFor({ state: 'detached' })
+  await click(admin, 'Cancel request')
+  const unpaid = admin.getByLabel(/I called Pilot Rider. They have not paid for the food/)
+  assert(!(await unpaid.isChecked()), 'Confirmed without the admin')
+  await click(admin, 'Back')
+  await review()
+  await shown(buyer, 'Your booking was not cancelled: The rider already paid for the food.')
   await step(rider, 'purchase', {
     prices: [21000],
     receipt: 'OR-1',

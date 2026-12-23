@@ -31,7 +31,7 @@ Account rules:
 | `confirmed` | Agreed. The rider may buy. Any substitution, omission, addition or higher price goes back to `approval`. |
 | `purchased` | Prices paid, receipt number and receipt photo are recorded. |
 | `completed` | Cash and change are recorded. The booking is ready for remittance. |
-| `cancelled` | By the customer or admin while `open`. After acceptance the customer can ask until the food is bought and an admin decides; no charge. By nobody after purchase. |
+| `cancelled` | By the customer or admin while `open`. After acceptance the customer can ask until the food is bought and an admin decides; no charge. After the customer agreed to the list, the admin must confirm that the rider has not paid. If the rider paid, the booking is not cancelled: the rider records the purchase and uses `failed` if the food is refused. By nobody after purchase. |
 | `failed` | After purchase, the customer refused, could not pay or was not found. The rider reports it with a photo (an admin can without one). |
 
 An admin can move an accepted booking to another free rider. Before purchase it can also open again for everyone, and an agreed list stays agreed. After purchase the new rider first pays the old rider the receipt amount in cash, and earns the rider share on delivery.

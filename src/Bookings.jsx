@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Bike, Check, ChevronRight, Moon, Navigation, Phone, UserRound } from 'lucide-react'
 import { api, money, Skeleton, stamp } from './ui'
-import { CancelAsk, Failure, FailForm, isSearch, needsAction, Reassign } from './Incidents'
+import { CancelAsk, Failure, FailForm, isSearch, needsAction, notPaidText, Reassign } from './Incidents'
 import { closed, ReasonButton, receiptJpeg, useAction } from './OpsRequests'
 import { Report } from './Reports'
 import { Chat, FeeLines, ItemsList, PricedList, Receipt, Steps } from './RequestParts'
 import { RiderLocation, trackable } from './Tracking'
-import { attentionKinds, minutesInStep, waitText } from '../shared/attention'
+import { attentionKinds, minutesInStep, waitText, mayHavePaid } from '../shared/attention'
 
 const statuses = {
   open: 'Waiting for a rider',
@@ -304,8 +304,9 @@ function Booking({ request: r, reasons = [], state, refresh, back }) {
             <ReasonButton
               label="Cancel request"
               prompt="Reason for cancelling"
+              confirm={mayHavePaid(r) && notPaidText(r)}
               busy={busy}
-              onReason={(reason) => act('cancel', { reason })}
+              onReason={(reason) => act('cancel', { reason, notPaid: mayHavePaid(r) })}
             />
           )}
         </div>

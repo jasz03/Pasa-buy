@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { stamp, money } from './ui'
 import { PhotoField } from './RequestParts'
-import { attention, minutesInStep } from '../shared/attention'
+import { attention, mayHavePaid, minutesInStep } from '../shared/attention'
 
 const failureText = {
   refused: 'Customer refused the order',
@@ -30,34 +30,66 @@ export function needsAction({ requests, riders, settings, serverTime: now }) {
     .sort(([a, [x]], [b, [y]]) => waitedFor(b, y.kind, now) - waitedFor(a, x.kind, now))
 }
 
+export const notPaidText = (r) =>
+  'I called ' + r.riderName + '. They have not paid for the food and will not buy it.'
+
 export function CancelAsk({ request: r, admin, act, busy }) {
   const [declining, setDeclining] = useState(false)
   if (!r.cancelAsk) return null
+  const maybePaid = mayHavePaid(r)
   return (
     <div className="warning stack">
       <p>
         <b>The customer asked to cancel:</b> {r.cancelAsk.reason}
       </p>
       <p>
-        {admin
-          ? 'Nothing is bought yet, so there is no charge. Call ' + r.riderName + ' before you approve.'
-          : 'Do not buy yet. The admin will answer soon.'}
+        {!admin
+          ? 'Do not buy yet. The admin will answer soon.' +
+            (r.status === 'confirmed' ? ' If you already paid, record the purchase now.' : '')
+          : maybePaid
+            ? 'The customer agreed to a list, so ' +
+              r.riderName +
+              ' may already have paid. Call them first. If they paid, do not cancel: they record the purchase and deliver. If the customer refuses the food, the rider uses “Could not deliver”.'
+            : 'Nothing is bought yet, so there is no charge. Call ' +
+              r.riderName +
+              ' before you approve.'}
       </p>
       {admin && !declining && (
-        <div className="row">
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() =>
-              act('cancel', { reason: 'Customer asked: ' + r.cancelAsk.reason.slice(0, 280) })
-            }
-          >
-            Approve cancellation
-          </button>
-          <button className="soft" disabled={busy} onClick={() => setDeclining(true)}>
-            Decline
-          </button>
-        </div>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            act('cancel', {
+              reason: 'Customer asked: ' + r.cancelAsk.reason.slice(0, 280),
+              notPaid: maybePaid,
+            })
+          }}
+        >
+          {maybePaid && (
+            <label className="ops-check">
+              <input type="checkbox" required />
+              {notPaidText(r)}
+            </label>
+          )}
+          <div className="row">
+            <button className="primary" disabled={busy}>
+              Approve cancellation
+            </button>
+            {maybePaid && (
+              <button
+                type="button"
+                className="soft"
+                disabled={busy}
+                onClick={() => act('decline-cancel', { reason: 'The rider already paid for the food.' })}
+              >
+                Rider already paid
+              </button>
+            )}
+            <button type="button" className="soft" disabled={busy} onClick={() => setDeclining(true)}>
+              Decline
+            </button>
+          </div>
+        </form>
       )}
       {admin && declining && (
         <form

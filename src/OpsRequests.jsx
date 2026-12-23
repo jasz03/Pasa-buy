@@ -357,7 +357,8 @@ export function CollectForm({ request: r, act, busy, error, again }) {
   )
 }
 
-export function ReasonButton({ label, prompt, onReason, busy }) {
+// `confirm` is a statement that must be ticked before sending.
+export function ReasonButton({ label, prompt, confirm, onReason, busy }) {
   const [asking, setAsking] = useState(false)
   if (!asking)
     return (
@@ -377,6 +378,12 @@ export function ReasonButton({ label, prompt, onReason, busy }) {
         {prompt}
         <input name="reason" required maxLength={300} autoFocus />
       </label>
+      {confirm && (
+        <label className="ops-check">
+          <input type="checkbox" required />
+          {confirm}
+        </label>
+      )}
       <div className="row">
         <button className="soft" disabled={busy}>
           Submit: {label}
