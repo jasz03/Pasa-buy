@@ -24,39 +24,315 @@
 .ops .ops-header {
   justify-content: space-between;
 }
-.ops .ops-nav {
-  gap: 4px;
-}
+/* Admin menu: at the bottom on phones and tablets, at the side on computers. */
 .ops-nav button {
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 8px;
-  color: var(--muted);
-}
-.ops-nav button:hover {
-  background: #e9e9ec;
+  position: relative;
   color: var(--ink);
+  font-weight: 650;
 }
-.ops-nav button[aria-pressed='true'] {
-  background: var(--red-tint);
-  color: var(--red);
+.ops-nav [aria-current] {
+  color: var(--red-dark);
+}
+@media (max-width: 999px) {
+  .ops-admin {
+    padding-bottom: 96px;
+  }
+  .ops .ops-nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    background: white;
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .ops-nav button {
+    flex-direction: column;
+    gap: 3px;
+    min-height: 62px;
+    padding: 0;
+    font-size: 12px;
+  }
+  .ops-nav .unread {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 8px);
+  }
 }
 @media (min-width: 1000px) {
   .ops-admin {
     grid-template-columns: 190px minmax(0, 1fr);
   }
-  .ops-admin > .ops-header {
-    grid-column: 1 / -1;
-  }
-  .ops-admin .ops-nav {
+  .ops .ops-nav {
     flex-direction: column;
     align-items: stretch;
     align-self: start;
+    gap: 4px;
     position: sticky;
     top: 20px;
   }
-  .ops-admin .ops-nav button {
+  .ops-nav button {
     justify-content: flex-start;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 8px;
+  }
+  .ops-nav button:hover {
+    background: #e9e9ec;
+  }
+  .ops-nav [aria-current] {
+    background: var(--red-tint);
+  }
+  .ops-nav .unread {
+    margin-left: auto;
+  }
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choices .soft {
+  min-height: 44px;
+  padding: 0 14px;
+}
+.choices [aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: white;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.stats > div {
+  display: grid;
+  align-content: start;
+}
+.stats strong {
+  font-size: 26px;
+  line-height: 1.3;
+}
+.stats [data-tone='warn'] {
+  background: var(--warn-tint);
+  border-color: var(--warn);
+}
+.stats [data-tone='warn'] :is(span, small) {
+  color: var(--warn);
+}
+.homeCols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.homeSide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+@media (min-width: 1000px) {
+  .homeCols {
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+  .stats {
+    grid-column: 1 / -1;
+  }
+  .homeSide {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+  }
+}
+.plainList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plainList li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+.plainList li + li,
+.bookingRow + .bookingRow {
+  border-top: 1px solid var(--line);
+}
+.plainList .place {
+  flex: 1;
+  min-width: 0;
+}
+.plainList :is(a, button) {
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+}
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.tile[data-tone='ok'] {
+  background: var(--ok-tint);
+  color: var(--ok);
+}
+.tile[data-tone='warn'] {
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+.allGood {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ok);
+}
+.ops .bookingRow {
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+  font-weight: 500;
+  text-align: left;
+}
+.bookingRow .place {
+  flex: 1;
+  min-width: 0;
+}
+.bookingRow svg {
+  flex: none;
+}
+.bookingRow .steps {
+  max-width: 200px;
+  margin-top: 4px;
+}
+.needs {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--warn-tint);
+  color: var(--warn);
+  font-size: 13px;
+}
+.bookings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.bookingTools {
+  display: grid;
+  gap: 12px;
+}
+.ops .bookingList {
+  padding: 0;
+}
+.ops .bookingList > * {
+  display: flex;
+  padding: 12px 16px;
+}
+.bookingBack {
+  justify-self: start;
+  min-height: 44px;
+}
+.bookingHead {
+  flex-wrap: wrap;
+}
+.ops-admin a.soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+}
+.people small {
+  display: block;
+}
+.timeline {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.timeline li {
+  display: grid;
+  grid-template-columns: 125px minmax(0, 1fr);
+  gap: 12px;
+}
+.timeline li:first-child span {
+  font-weight: 700;
+}
+.report {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.report[data-open='true'] {
+  border-color: var(--warn);
+}
+@media (max-width: 999px) {
+  /* An open booking is its own screen. */
+  .bookings[data-open='true'] > :is(.bookingTools, .bookingList),
+  .bookingEmpty {
+    display: none;
+  }
+}
+@media (min-width: 1000px) {
+  .bookings {
+    grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr);
+  }
+  .bookingTools {
+    grid-column: 1 / -1;
+  }
+  .bookingList {
+    position: sticky;
+    top: 20px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+  }
+  .bookingRow[aria-current='true'] {
+    background: var(--red-tint);
+  }
+  .bookingBack {
+    display: none;
+  }
+}
+@media (max-width: 735px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  /* The list itself comes first and shows the number. */
+  .homeUrgent {
+    order: -1;
+  }
+  .stats > :first-child {
+    display: none;
+  }
+  .stats > :last-child {
+    grid-column: 1 / -1;
+  }
+  .homeUrgent .tile {
+    display: none;
+  }
+  .timeline li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
 }
 .ops .ops-range {

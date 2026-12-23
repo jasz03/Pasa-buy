@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { api, stamp } from './ui'
 
-// Backups and server errors, on every admin tab so that a failure is not missed.
-export default function SystemStatus() {
+// Backup and server problems, on every admin screen. `times` adds when the last backups were made.
+export default function SystemStatus({ times }) {
   const [system, setSystem] = useState(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -38,7 +38,7 @@ export default function SystemStatus() {
           ))}
         </details>
       )}
-      {backup && (
+      {times && backup && (
         <small>
           Last backup: {backup.at ? stamp(backup.at) : 'none yet'} · Second copy:{' '}
           {backup.copyAt ? stamp(backup.copyAt) : 'none yet'}

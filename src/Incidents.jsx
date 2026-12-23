@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react'
-import { TriangleAlert } from 'lucide-react'
+import React, { useState } from 'react'
 import { stamp, money } from './ui'
-import { attention, attentionKinds, minutesInStep, waitText } from '../shared/attention'
+import { attention, minutesInStep } from '../shared/attention'
 
 const failureText = {
   refused: 'Customer refused the order',
@@ -10,85 +9,24 @@ const failureText = {
   other: 'Other problem',
 }
 
-const isSearch = (kind) => ['offline', 'passed', 'unclaimed'].includes(kind)
+export const isSearch = (kind) => ['offline', 'passed', 'unclaimed'].includes(kind)
 
-// Bookings with the same problem, longest waiting first.
-function Problem({ kind, list, now, open }) {
-  const [all, showAll] = useState(false)
-  const [title, todo] = attentionKinds[kind]
-  return (
-    <section className="stack">
-      <div>
-        <h3>
-          {title} <small>({list.length})</small>
-        </h3>
-        <p>{todo}</p>
-      </div>
-      <ul>
-        {list.slice(0, all ? undefined : 3).map(([r, [first, ...others]]) => (
-          <li key={r.id} className="row">
-            <div className="place">
-              <b>
-                {r.store?.name ?? 'No store pinned'} · {r.area}
-              </b>
-              <small>
-                {r.reference} · Waiting {waitText(minutesInStep(r, now))}
-              </small>
-              {first.detail && <span>{first.detail}</span>}
-              {others
-                .filter((x) => !(isSearch(kind) && isSearch(x.kind)))
-                .map((x) => (
-                  <small key={x.kind}>
-                    Also: {attentionKinds[x.kind][0]}
-                    {x.detail && ': ' + x.detail}
-                  </small>
-                ))}
-            </div>
-            <button
-              className="soft"
-              aria-label={'Open ' + r.reference}
-              onClick={() => open(r.id, kind === 'report' ? 'Reports' : 'Requests')}
-            >
-              Open
-            </button>
-          </li>
-        ))}
-      </ul>
-      {list.length > 3 && (
-        <button className="link" aria-expanded={all} onClick={() => showAll(!all)}>
-          {all ? 'Show fewer' : 'Show all ' + list.length}
-        </button>
-      )}
-    </section>
-  )
+// Minutes since the problem started, not since the booking last moved.
+export function waitedFor(r, kind, now) {
+  const since = {
+    report: r.reports?.find((x) => !x.closedAt)?.at,
+    cancel: r.cancelAsk?.at,
+    failed: r.failure?.at,
+  }[kind]
+  return since ? Math.max(0, Math.floor((now - since) / 60000)) : minutesInStep(r, now)
 }
 
-// Bookings that need the admin, shown on every tab and counted in the browser tab title.
-export function Attention({ state, open }) {
-  const { requests, riders, settings, serverTime: now } = state
-  const waiting = requests
+// Bookings that need the admin with their reasons, longest waiting first.
+export function needsAction({ requests, riders, settings, serverTime: now }) {
+  return requests
     .map((r) => [r, attention(r, { limits: settings.limits, riders, now })])
     .filter(([, reasons]) => reasons.length)
-    .sort(([a], [b]) => minutesInStep(b, now) - minutesInStep(a, now))
-  useEffect(() => {
-    const title = document.title
-    if (waiting.length) document.title = '(' + waiting.length + ') ' + title
-    return () => {
-      document.title = title
-    }
-  }, [waiting.length])
-  if (!waiting.length) return null
-  return (
-    <section className="panel attention" aria-label="Bookings that need attention">
-      <h2>
-        <TriangleAlert size={20} /> Needs attention <small role="status">({waiting.length})</small>
-      </h2>
-      {Object.keys(attentionKinds).map((kind) => {
-        const list = waiting.filter(([, reasons]) => reasons[0].kind === kind)
-        return list.length > 0 && <Problem key={kind} {...{ kind, list, now, open }} />
-      })}
-    </section>
-  )
+    .sort(([a, [x]], [b, [y]]) => waitedFor(b, y.kind, now) - waitedFor(a, x.kind, now))
 }
 
 export function CancelAsk({ request: r, admin, act, busy }) {
@@ -99,7 +37,11 @@ export function CancelAsk({ request: r, admin, act, busy }) {
       <p>
         <b>The customer asked to cancel:</b> {r.cancelAsk.reason}
       </p>
-      {!admin && <p>Do not buy yet. The admin will answer soon.</p>}
+      <p>
+        {admin
+          ? 'Nothing is bought yet, so there is no charge. Call ' + r.riderName + ' before you approve.'
+          : 'Do not buy yet. The admin will answer soon.'}
+      </p>
       {admin && !declining && (
         <div className="row">
           <button

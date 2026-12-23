@@ -20,6 +20,7 @@ import { checkEndpoint, createAlerts } from './alerts.js';
 import { attention, reasonText, stepSince } from '../shared/attention.js';
 import { closedText, problems } from '../shared/service.js';
 import { progress } from '../shared/route.js';
+import { timeline } from './timeline.js';
 import boundaries from './areas.json' with { type: 'json' };
 
 const local = file => fileURLToPath(new URL('../' + file, import.meta.url));
@@ -477,7 +478,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     ({ alerts: alerts.unseen(user.id, endpointInput.partial().parse(body).endpoint) }));
 
   const activeRiders = () => accounts('rider').filter(r => !r.blockedAt)
-    .map(({ id, name }) => ({ id, name, free: isFree(id), online: !!onlineUntil(id) }));
+    .map(({ id, name, phone }) => ({ id, name, phone, free: isFree(id), online: !!onlineUntil(id) }));
   // Area, store and fee only. Riders never get customer details before accepting.
   function offerJob(r) {
     for (const rider of activeRiders()) {
@@ -622,6 +623,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     const to = request.status === 'purchased' ? request.pin : request.store?.pin;
     check(to, 'This booking has no store pin.', 409);
     return maps.route(from, to);
+  });
+  app.get('/api/requests/:id/timeline', admin, async ({ user, params }) => {
+    participant(user, params.id);
+    return { events: timeline(db, params.id) };
   });
   app.get('/api/requests/:id/messages', auth(), async ({ user, params }) => {
     const request = participant(user, params.id);

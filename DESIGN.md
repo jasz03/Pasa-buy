@@ -34,5 +34,8 @@ Red is the brand, so errors are amber and never red. The rider's live position i
 - `.turn`: the next turn above the rider's map, white on `--ink` so it reads outdoors.
 - Rider screens (`src/Rider.jsx`): one step on each screen. `.riderAction` holds the main button, fixed at the bottom: `--red-dark`, 60px high, 19px text. Other controls are at least 48px, and `--muted` is darker, because riders work in sunlight. `.riderAmount` (42px) is for the one main amount on a screen.
 - A new request never replaces the rider's screen by itself: the rider taps See request. The menu (`.riderNav`) is hidden while a request or trip is open.
+- Admin screens (`src/Operations.jsx`): five menu items, at the bottom below 1000px and at the side above. `.choices` is the row of buttons for filters and tools; the chosen one is black.
+- Bookings are rows (`BookingRow`), and one booking opens at a time: beside the list on computers, as its own screen below 1000px. The decision comes first.
+- On Home only the first needs-action button is red. Amber means "needs action" and nothing else.
 - Controls are at least 44px tall for touch. Nothing may scroll sideways at 320px.
 - Motion: dialogs slide in, and only when reduced motion is not requested.

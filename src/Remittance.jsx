@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { api, money, stamp } from './ui'
 import { send } from './net'
+import { closed } from './OpsRequests'
 import { balance as remitBalance } from '../shared/earnings'
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0)
 
-export function RiderAccount({ name, bookings, remittances, onRemit }) {
+export function RiderAccount({ id, name, bookings, remittances, onRemit }) {
   const { pending, waiting, carried, due: balance } = remitBalance(bookings, remittances)
   const [skipped, skip] = useState([]),
     [received, setReceived] = useState(''),
@@ -40,7 +41,7 @@ export function RiderAccount({ name, bookings, remittances, onRemit }) {
     }
   }
   return (
-    <section className="panel stack" aria-label={'Remittance for ' + name}>
+    <section id={id} tabIndex={-1} className="panel stack" aria-label={'Remittance for ' + name}>
       <div className="row">
         <h2>{onRemit ? name : balance < 0 ? 'PASA-BUY owes you' : 'Give to PASA-BUY'}</h2>
         <span>
@@ -169,18 +170,41 @@ export function useRemittances(version) {
   return { data, error, load }
 }
 
-export default function Remittance() {
+// Changes when a booking ends or a repayment is confirmed, so that balances are loaded again.
+export const moneyVersion = (requests) =>
+  requests
+    .filter(closed)
+    .map((r) => r.id + (r.failure?.settledAt ?? ''))
+    .join()
+
+export function riderBalances({ bookings, remittances }) {
+  const riders = new Map([...bookings, ...remittances].map((x) => [x.riderId, x.riderName]))
+  return [...riders].map(([riderId, name]) => {
+    const own = {
+      bookings: bookings.filter((b) => b.riderId === riderId),
+      remittances: remittances.filter((m) => m.riderId === riderId),
+    }
+    return { riderId, name, ...own, ...remitBalance(own.bookings, own.remittances) }
+  })
+}
+
+export default function Remittance({ riderId: chosen }) {
   const { data, error, load } = useRemittances()
+  // From a rider on Home straight to that rider.
+  useEffect(() => {
+    if (chosen && data) document.getElementById('remit-' + chosen)?.focus()
+  }, [chosen, !data])
   if (error) return <p className="warning">{error}</p>
   if (!data) return <p>Loading remittances…</p>
-  const riders = new Map([...data.bookings, ...data.remittances].map((x) => [x.riderId, x.riderName]))
-  if (!riders.size) return <p className="panel">No completed bookings to remit yet.</p>
-  return [...riders].map(([riderId, name]) => (
+  const riders = riderBalances(data)
+  if (!riders.length) return <p className="panel">No completed bookings to remit yet.</p>
+  return riders.map(({ riderId, name, bookings, remittances }) => (
     <RiderAccount
       key={riderId}
+      id={'remit-' + riderId}
       name={name}
-      bookings={data.bookings.filter((b) => b.riderId === riderId)}
-      remittances={data.remittances.filter((m) => m.riderId === riderId)}
+      bookings={bookings}
+      remittances={remittances}
       onRemit={async (body) => {
         await send('remittances', { riderId, ...body })
         await load()

@@ -172,6 +172,10 @@ try {
   await click(rider, 'Go offline')
   await shown(rider, 'You are offline')
   await shown(rider, 'Trip in progress')
+  await admin
+    .getByRole('region', { name: 'Riders' })
+    .getByText(/^Checking the list · PB-/)
+    .waitFor()
   await fits(admin)
 
   const manifest = await (await buyer.request.get(url + '/manifest.webmanifest')).json()

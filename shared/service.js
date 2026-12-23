@@ -7,7 +7,7 @@ export const problems = {
   other: 'Other problem',
 };
 
-const clock = time => {
+export const clock = time => {
   const [hour, minute] = time.split(':');
   return (hour % 12 || 12) + ':' + minute + (hour < 12 ? ' AM' : ' PM');
 };

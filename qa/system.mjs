@@ -39,14 +39,17 @@ try {
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
   // Every screen, including the map, must load under the security headers.
   for (const tab of [
-    'Remittance',
+    'Bookings',
+    'Money',
     'Revenue',
-    'Orders',
+    'People',
+    'Customers',
+    'Settings',
     'Fees',
     'Zones',
-    'Menu',
-    'Riders',
-    'Customers',
+    'Alerts',
+    'Old orders',
+    'Old menu',
   ]) {
     await page.getByRole('button', { name: tab, exact: true }).click()
     if (tab === 'Zones') await page.locator('.leaflet-tile-loaded').first().waitFor()

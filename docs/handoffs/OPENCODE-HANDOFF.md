@@ -2,13 +2,21 @@
 
 **Last updated:** 23 December 2026
 **Branch:** `main` (remote `origin` on GitHub; push only when the owner asks)
-**Latest code commit:** `feat(rider): show one step on each screen`
+**Latest code commit:** `feat(admin): add Home, booking list and timeline`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: rider screens
+## Latest change: admin screens
 
-- Part 1 of [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md) (improvements 1, 3, 6 and 7). **Part 2, the admin screens, waits for the owner's word.**
+- Part 2 of [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md) (improvements 2, 4, 5 and 8). Improvements 9 to 12 are not approved.
+- Menu: Home, Bookings, Money, People, Settings. Reports are inside their booking. Old orders and the old menu are under Settings.
+- `GET /api/requests/:id/timeline` (admins only) reads the `events` table. No migration. The rider list for admins now has phone numbers.
+- `RequestTicket` is now only for a rider's past bookings. The admin's view is `Booking` in `src/Bookings.jsx`.
+- Not tested on a real phone.
+
+## Before that: rider screens
+
+- Part 1 of [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md) (improvements 1, 3, 6 and 7).
 - `src/Rider.jsx` has Home, Money, History, the opened request and the trip. `RequestTicket` is now for the admin and for finished bookings only.
 - During a trip `RiderNavigation` is hidden, never removed, or the customer would lose the live position. The forms are hidden in the same way, so typed prices are kept.
 - `shared/earnings.js` counts days in Manila time. The server and database did not change.

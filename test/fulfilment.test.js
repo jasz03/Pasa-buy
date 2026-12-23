@@ -943,3 +943,39 @@ test('pausing and opening hours stop new requests only', async t => {
   advance(6 * hour);
   assert.match(await closed(), /6:00 PM to 2:00 AM/);
 });
+
+test('admins read what happened to a booking, with the person who did it', async t => {
+  const box = await setup(t);
+  const { admin, rider, rider2, buyer, act } = box;
+  const r = await buy(box);
+  const second = (await admin('/state')).riders.find(x => x.name === 'Second Rider');
+  assert.equal(second.phone, '09170000002');
+  await act(admin, r, 'reassign', { riderId: second.id, reason: 'Flat tire', repaid: true });
+  await act(rider2, r, 'deliver', { cash: 28500 });
+  await buyer('/requests/' + r.id + '/report', { kind: 'missing', text: 'No fries' });
+  const [report] = (await admin('/state')).requests[0].reports;
+  await admin('/reports/' + report.id + '/notes', { notes: 'Private' });
+  await admin('/reports/' + report.id + '/close', { answer: 'Sorry', refund: 6000 });
+  const { due } = (await admin('/remittances')).bookings[0];
+  await admin('/remittances', { riderId: second.id, requestIds: [r.id], received: due });
+  // Another booking of the same people stays out of it.
+  await box.send(buyer);
+
+  const { events } = await admin('/requests/' + r.id + '/timeline');
+  const name = r.customerName, by = rider.user.name, boss = admin.user.name;
+  assert.deepEqual(events.map(e => e.text).reverse(), [
+    name + ' sent the request',
+    by + ' accepted',
+    by + ' sent the final list, up to ₱240 for food',
+    name + ' agreed to the list, up to ₱240 for food',
+    by + ' bought the food for ₱240',
+    boss + ' moved the booking from ' + by + ' to Second Rider: Flat tire',
+    'Second Rider delivered and collected ₱' + 285,
+    name + ' reported a problem: Missing item',
+    boss + ' answered the report and gave back ₱60',
+    boss + ' recorded the remittance',
+  ]);
+  assert.ok(events.every((e, i) => !i || e.at <= events[i - 1].at));
+  for (const call of [rider, rider2, buyer]) await call('/requests/' + r.id + '/timeline', undefined, 403);
+  await admin('/requests/none/timeline', undefined, 404);
+});

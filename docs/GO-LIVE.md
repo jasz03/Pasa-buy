@@ -60,7 +60,7 @@ With a domain, follow [Cloudflare's tunnel guide](https://developers.cloudflare.
 - ☐ Start by itself is on; PASA-BUY came back after a computer restart
 - ☐ `npm.cmd run backup` works, and `data/backup-key.txt` is also kept away from this computer
 - ☐ One backup was restored as a test ([BACKUP-AND-RECOVERY.md](BACKUP-AND-RECOVERY.md))
-- ☐ Service tab: support contact, and opening hours if wanted
+- ☐ Settings, Service: support contact, and opening hours if wanted
 - ☐ Fees tab: rates, food limit and warning times checked
 - ☐ Riders tab: real rider accounts with mobile numbers; the "Pilot Rider" account suspended
 - ☐ Rates checked for the areas in "Mapped, but the match needs confirmation" in [DELIVERY-AREAS.md](DELIVERY-AREAS.md)
@@ -72,5 +72,5 @@ Decided 23 December 2026: only the mapped areas are served. None of the ten area
 1. Invite a few people and riders you know. Stay near the admin dashboard.
 2. Do the first booking yourself, from request to remittance, with real cash.
 3. After each day, check Reports, Remittance, the error list and that a new backup exists.
-4. If something goes wrong, pause under Service. Bookings in progress continue.
+4. If something goes wrong, tap Pause at the top of any admin screen. Bookings in progress continue.
 5. Open to everyone when several days pass without a lost booking or a wrong amount.

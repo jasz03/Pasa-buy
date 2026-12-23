@@ -13,6 +13,22 @@ export const statusText = {
   failed: 'Delivery failed',
 }
 
+// Only bars when `mini`: the words are beside it.
+export function Steps({ status, mini }) {
+  const names = ['Find rider', 'Agree list', 'Buy', 'Deliver']
+  const done = { open: 0, claimed: 1, approval: 1, confirmed: 2, purchased: 3, completed: 4 }[status]
+  if (done === undefined) return null
+  return (
+    <span className="steps" role="img" aria-label={done + ' of 4 steps done'}>
+      {names.map((name, i) => (
+        <span key={name} data-state={i < done ? 'done' : i === done ? 'now' : undefined}>
+          {!mini && name}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export function ItemsList({ items }) {
   return (
     <div className="requestLines">

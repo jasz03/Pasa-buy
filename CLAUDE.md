@@ -73,13 +73,15 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `shared/requests.js` | Turns typed text into item rows, keeps manual edits; limits |
 | `src/Storefront.jsx` | Customer screens |
 | `src/Rider.jsx`, `shared/earnings.js` | Rider home, new request, trip steps, money, history; earnings and balance |
-| `src/OpsRequests.jsx`, `src/Remittance.jsx` | Admin request screens, forms used in a trip; remittance |
+| `src/AdminHome.jsx`, `src/Bookings.jsx` | Admin Home; booking list, filters, search and one open booking |
+| `src/OpsRequests.jsx`, `src/Remittance.jsx` | Forms used in a trip, a rider's past bookings; remittance |
+| `server/timeline.js` | Turns saved events into the timeline of a booking, admins only |
 | `src/RequestParts.jsx` | Lists, fees, receipt and chat shared by all roles |
-| `src/Operations.jsx` | Admin dashboard and tabs |
-| `src/Incidents.jsx` | Attention list, cancellation requests, failed deliveries, rider changes |
+| `src/Operations.jsx`, `src/ServiceSwitch.jsx` | Admin menu, revenue; open or paused in the header |
+| `src/Incidents.jsx` | Which bookings need action, cancellation requests, failed deliveries, rider changes |
 | `src/People.jsx` | Rider and customer accounts, suspend or block, password reset codes |
 | `src/Alerts.jsx`, `public/sw.js` | Alert message, sound, on/off switch, app installation; alerts while the app is closed |
-| `src/Support.jsx`, `src/Reports.jsx` | Support contact and customer reports; admin report list |
+| `src/Support.jsx`, `src/Reports.jsx` | Support contact and customer reports; one report for the admin |
 | `src/SystemStatus.jsx` | Backup and server error notices for admins |
 | `test/`, `qa/` | Server tests; browser checks using Chrome |
 
@@ -138,5 +140,5 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 - `docs/DELIVERY-AREAS.md`: mapped, missing and unverified areas
 - `docs/GO-LIVE.md`: phone tests, start by itself, address, monitor and trial checklist
 - `docs/BACKUP-AND-RECOVERY.md`: automatic backups, backup key, restore, error log
-- `docs/DASHBOARD-DESIGN.md`: approved design of the rider and admin screens; the rider part is built
+- `docs/DASHBOARD-DESIGN.md`: approved design of the rider and admin screens; both parts are built
 - `docs/FEATURE-ROADMAP.md`: planned features by stage; build only the stages the owner approved

@@ -99,9 +99,14 @@ try {
   await shown(admin, /Waiting 11 minutes/)
   assert.match(await admin.title(), /^\(1\)/)
   await shot(admin, 'admin-attention')
-  await click(admin, 'Fees')
+  await admin.setViewportSize({ width: 390, height: 850 })
+  await shot(admin, 'admin-home-phone')
+  await fits(admin)
+  await admin.setViewportSize({ width: 1300, height: 900 })
   await click(admin, 'Open ' + first.reference)
   await admin.locator('article:focus').getByText(first.reference).waitFor()
+  await shown(admin, 'Call a rider, or cancel the request.')
+  await shot(admin, 'admin-unclaimed')
 
   // The customer asks to cancel; the admin declines once, then approves.
   await post(rider, 'requests/' + first.id + '/accept', {})
@@ -117,6 +122,8 @@ try {
   await shown(rider, 'Do not buy yet.')
   await fits(rider)
   await admin.reload()
+  await click(admin, 'Open ' + first.reference)
+  await shot(admin, 'admin-cancel')
   await click(admin, 'Decline')
   await admin.getByLabel('Reason for the customer').fill('Rider is at the store')
   await click(admin, 'Send answer')
@@ -125,8 +132,16 @@ try {
   await shown(buyer, 'Your booking was not cancelled: Rider is at the store')
   await ask('Please')
   await admin.reload()
+  await click(admin, 'Open ' + first.reference)
   await click(admin, 'Approve cancellation')
-  await admin.getByText('Nothing in progress.').waitFor()
+  // The booking leaves the list but stays open with the result.
+  await shown(admin, 'No bookings here right now.')
+  await admin
+    .getByRole('list', { name: 'Timeline' })
+    .getByText(/cancelled the booking/)
+    .waitFor()
+  await click(admin, 'Home')
+  await shown(admin, 'Nothing needs action now.')
 
   // The food is bought, the first rider cannot continue, and the second rider takes over.
   const next = await send()
@@ -145,13 +160,14 @@ try {
   await admin.reload()
   await shown(admin, 'Booking is not moving')
   await shown(admin, /Waiting 31 minutes/)
+  await click(admin, 'Open ' + next.reference)
   await admin.getByText('Change rider').click()
   await admin.getByRole('combobox', { name: 'New rider' }).selectOption({ label: 'Second Rider' })
   await admin.getByLabel('Reason', { exact: true }).fill('Flat tire')
   await admin.getByLabel(/The new rider has the food and paid Pilot Rider ₱420/).check()
   await shot(admin, 'admin-change-rider')
   await click(admin, 'Move booking')
-  await shown(admin, 'Rider changes (1)')
+  await admin.getByText(/moved the booking from Pilot Rider to Second Rider: Flat tire/).waitFor()
 
   // The customer refuses: the booking closes, the admin takes the food and repays the rider.
   await rider2.reload()
@@ -169,11 +185,18 @@ try {
   await buyer.locator('summary', { hasText: next.reference }).click()
   await shown(buyer, 'You were not charged.')
   await admin.reload()
+  await shown(admin, 'Delivery failed')
+  await click(admin, 'Open ' + next.reference)
   await shown(admin, 'Customer refused the order')
   await shot(admin, 'admin-failed')
   await click(admin, 'I have the food · Repay ₱420')
-  await admin.getByText('Nothing in progress.').waitFor()
-  await click(admin, 'Remittance')
+  await admin.getByText(/PASA-BUY has the food and repays/).waitFor()
+  // Money owed to a rider is shown, but does not lower the total to remit.
+  await click(admin, 'Home')
+  await shown(admin, 'PASA-BUY owes this rider')
+  await shown(admin, 'From 0 riders')
+  await shot(admin, 'admin-owes')
+  await click(admin, 'Record cash for Second Rider')
   await shown(admin, 'PASA-BUY owes rider')
   await shot(admin, 'admin-repay')
   await admin.getByLabel('Cash paid to rider').fill('420')
@@ -181,8 +204,16 @@ try {
   await shown(admin, 'All completed bookings are remitted.')
   await click(admin, 'Revenue')
   await shown(admin, 'Food repaid to riders for failed deliveries')
-  for (const tab of ['Requests', 'Remittance', 'Revenue', 'Fees']) {
-    await admin.setViewportSize({ width: 360, height: 800 })
+  await admin.setViewportSize({ width: 320, height: 800 })
+  for (const tab of [
+    'Home',
+    'Bookings',
+    'Cancelled or failed',
+    'Money',
+    'Revenue',
+    'Settings',
+    'Fees',
+  ]) {
     await click(admin, tab)
     await fits(admin)
   }

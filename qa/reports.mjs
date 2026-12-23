@@ -63,7 +63,7 @@ try {
   await post(rider, 'online', { online: true }, 'put')
 
   // Pause with a message and a support contact.
-  await click(admin, 'Service')
+  await click(admin, 'Settings')
   await admin.getByLabel('Pause new requests now').check()
   await admin.getByLabel('Message to customers (optional)').fill('Heavy rain. We open again later.')
   await admin.getByLabel('Phone number').fill('0917 000 0009')
@@ -125,18 +125,20 @@ try {
   await shown(admin, 'Customer reported a problem')
   await admin.getByRole('button', { name: /^Open PB-/ }).click()
   await admin.locator('article:focus').getByText('Missing item').first().waitFor()
+  await admin.getByText(/reported a problem: Missing item/).waitFor()
   await shown(admin, 'Only one <b>burger</b> in the bag')
   await admin.getByLabel('Private notes').fill('Store confirmed it')
   await click(admin, 'Save notes')
   await shown(admin, 'Notes saved.')
-  await admin.getByText('Booking, receipt and chat').click()
-  await shown(admin, 'Minute Burger')
+  await click(admin, 'List and money')
+  await admin.getByAltText(/^Receipt photo/).waitFor()
   await admin.getByLabel('Answer to the customer').fill('Sorry. We gave back one burger.')
   await admin.getByLabel(/Money given back/).fill('100')
   await shot(admin, 'reports-admin')
   await click(admin, 'Send answer and close')
-  await shown(admin, 'Given back ₱100')
-  await admin.getByText('Customer reported a problem').first().waitFor({ state: 'detached' })
+  await admin.getByText(/Given back ₱100/).waitFor()
+  await click(admin, 'Problems 0')
+  await admin.getByText(/Money given back, all time: ₱100/).waitFor()
   await rider.reload()
   await shown(rider, 'Rider dashboard')
   assert.doesNotMatch(await rider.content(), /burger<\/b> in the bag|gave back/)
@@ -149,8 +151,30 @@ try {
   await shown(buyer, 'Money given back: ₱100')
   await admin.setViewportSize({ width: 320, height: 700 })
   await fits(admin)
-  await click(admin, 'Service')
+  await click(admin, 'Settings')
   await fits(admin)
+
+  // Pause in the header keeps the opening hours and the contact.
+  const service = async () => (await (await admin.request.get(url + '/api/state')).json()).service
+  const before = await service()
+  await click(admin, 'Pause')
+  await admin.getByLabel('Message to customers (optional)').fill('Flood on the highway.')
+  await click(admin, 'Pause new requests')
+  await shown(admin, 'Paused')
+  // The open form follows, so saving it does not open the service again.
+  assert(await admin.getByLabel('Pause new requests now').isChecked())
+  await shot(admin, 'admin-paused')
+  await fits(admin)
+  assert.deepEqual(await service(), {
+    ...before,
+    paused: true,
+    message: 'Flood on the highway.',
+    closed: 'Flood on the highway.',
+  })
+  await click(admin, 'Open again')
+  await click(admin, 'Accept new requests')
+  await admin.getByRole('button', { name: 'Pause', exact: true }).waitFor()
+  assert.equal((await service()).paused, false)
 
   // The server stops: an open page and a page opened later both show the contact.
   await buyer.reload()

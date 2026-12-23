@@ -16,6 +16,7 @@ import { loadState, poll, readDraft, saveDraft } from './net'
 import Storefront, { isActive } from './Storefront'
 import { AlertCenter, AlertSettings, InstallApp } from './Alerts'
 import { saveSupport, Support } from './Support'
+import ServiceSwitch from './ServiceSwitch'
 import './style.css'
 
 const Operations = lazy(() => import('./Operations'))
@@ -243,16 +244,19 @@ function App() {
             )}
             {user?.role === 'rider' ? null : user ? (
               <>
+                {!shop && <ServiceSwitch service={state.service} refresh={refresh} />}
                 <button className="username" aria-label="Account" onClick={() => open('account')}>
                   <UserRound size={18} />
                   <span>
                     {user.name} · {user.role}
                   </span>
                 </button>
-                <button className="soft" aria-label="Log out" onClick={() => logout()}>
-                  <LogOut size={17} />
-                  <span>Log out</span>
-                </button>
+                {shop && (
+                  <button className="soft" aria-label="Log out" onClick={() => logout()}>
+                    <LogOut size={17} />
+                    <span>Log out</span>
+                  </button>
+                )}
               </>
             ) : (
               <button className="primary login" onClick={() => setAuth(true)}>

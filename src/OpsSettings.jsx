@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Pencil, Plus } from 'lucide-react'
 import { api, money, Modal } from './ui'
 
@@ -423,6 +423,8 @@ export function Service({ service, refresh }) {
   const { closed, ...saved } = service
   const [paused, setPaused] = useState(saved.paused)
   const [hours, setHours] = useState(!!saved.opens)
+  // The header can pause too. Without this, saving the form would undo that.
+  useEffect(() => setPaused(saved.paused), [saved.paused])
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, fail] = useState('')

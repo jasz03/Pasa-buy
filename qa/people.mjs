@@ -45,7 +45,7 @@ try {
 
   // Add a rider with a number, then change it.
   const kai = { role: 'rider', email: 'kai@example.test', password: randomUUID() }
-  await click(admin, 'Riders')
+  await click(admin, 'People')
   await admin.getByLabel('Rider name').fill('Kai Rider')
   await admin.getByLabel('Mobile number', { exact: true }).fill('09170000001')
   await admin.getByLabel('Email address').fill(kai.email)
@@ -123,6 +123,7 @@ try {
   // Find, block and unblock a customer, then help them with a forgotten password.
   await post(admin, 'login', { role: 'admin', email: 'admin@pasabuy.local', password: adminPassword })
   await admin.reload()
+  await click(admin, 'People')
   await click(admin, 'Customers')
   await admin.getByLabel('Search name').fill('nobody')
   await shown(admin, 'No matching customers.')

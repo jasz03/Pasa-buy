@@ -1,13 +1,16 @@
 # Admin dashboard and rider screens: design plan
 
-23 December 2026. **Status: approved on 23 December 2026. Part 1 (rider) is built. Part 2 (admin) is not started.**
+23 December 2026. **Status: approved on 23 December 2026. Part 1 (rider) and part 2 (admin) are built.** Improvements 9 to 12 are not approved.
 
-Differences from the mockups, decided while building part 1:
+Differences from the mockups, decided while building:
 
 - A new request shows as a card on Home, and See request opens it. If it opened by itself, the Accept button could appear under a thumb that reaches for the menu.
 - Go offline is a button with words, not a switch, so that it is not tapped by accident.
 - The trip screens have Call, Chat and Directions. Open in Google Maps is inside Directions.
 - Earnings are under the requests on Home, because requests are more urgent.
+- Admin rows show the full reference, because the last four characters can repeat on another day.
+- On a phone, an open booking keeps the bottom menu and shows call buttons in the page, not a fixed button for one rider.
+- Pause asks once, with a message for customers. The question to turn on alerts also stays on Home until alerts are on.
 
 ## 1. Summary
 

@@ -199,7 +199,23 @@ try {
   await fitsSmall(rider)
 
   await admin.reload()
-  await click(admin, 'Remittance')
+  await shown(admin, 'From 1 rider')
+  await shown(admin, 'Oldest: today')
+  await shot(admin, 'admin-home')
+  await fitsSmall(admin)
+  await admin.setViewportSize({ width: 1300, height: 900 })
+  await click(admin, 'Bookings')
+  await admin.getByLabel('Search all bookings').fill('nobody')
+  await shown(admin, 'No matching bookings.')
+  await admin.getByLabel('Search all bookings').fill('ana buy')
+  await admin.locator('.bookingRow', { hasText: sent.reference }).click()
+  await admin.getByText(/delivered and collected ₱465/).waitFor()
+  await shot(admin, 'admin-booking')
+  await fitsSmall(admin)
+  await shot(admin, 'admin-booking-phone')
+  await click(admin, 'All bookings')
+  await admin.setViewportSize({ width: 1300, height: 900 })
+  await click(admin, 'Money')
   await shown(admin, sent.reference)
   await admin.getByText(/Collected ₱465 − food ₱420 − rider pay ₱33.75/).waitFor()
   await shown(admin, '₱11.25')
@@ -211,7 +227,7 @@ try {
   for (const amount of ['₱465', '₱420', '₱33.75', '₱11.25']) await shown(admin, amount)
   for (const width of [1300, 360]) {
     await admin.setViewportSize({ width, height: 800 })
-    for (const tab of ['Requests', 'Remittance', 'Revenue']) {
+    for (const tab of ['Home', 'Bookings', 'Money', 'Revenue']) {
       await click(admin, tab)
       await fits(admin)
     }

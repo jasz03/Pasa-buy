@@ -1090,32 +1090,35 @@ body:has(dialog[open], .mapBox.expanded) {
 }
 
 /* What the admin has to act on */
-.attention {
-  display: grid;
-  gap: 24px;
-  border-color: var(--warn);
-}
-.attention h2 {
+.serviceStatus,
+.serviceButton {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
 }
-.attention h2 svg {
-  color: var(--warn);
+.serviceButton {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #ffffff99;
+  border-radius: 8px;
+  color: inherit;
 }
-.attention ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+@media (max-width: 735px) {
+  .right:has(.serviceButton) {
+    gap: 10px;
+  }
+  .serviceStatus[data-open='true'],
+  .serviceStatus svg,
+  .serviceButton svg {
+    display: none;
+  }
 }
-.attention li {
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-}
-.attention .link {
-  justify-self: start;
-}
-.attention .place {
-  min-width: 0;
-  overflow-wrap: anywhere;
+@media (max-width: 480px) {
+  /* The name gives its place to the status. */
+  .top:has(.serviceStatus[data-open='false']) .brand {
+    font-size: 0;
+  }
 }

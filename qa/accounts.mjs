@@ -25,9 +25,10 @@ try {
     await page.getByLabel('Email address').fill(email)
     await page.getByLabel('Password').fill(accounts[email])
     await click('Log in as ' + role)
-    await page.getByRole('heading', { name: new RegExp(role + ' dashboard', 'i') }).waitFor()
+    await page.getByRole('heading', { name: role === 'admin' ? 'Today' : 'Rider dashboard' }).waitFor()
     await page.screenshot({ path: root + role + '.png' })
     if (role === 'admin') {
+      await click('Settings')
       await click('Zones')
       const map = page.locator('.leaflet-container')
       await map.waitFor()
@@ -52,7 +53,7 @@ try {
         .catch(() => {})
       assert(!(await (await page.request.get('/api/zones')).json()).zones.length)
     }
-    if (role === 'rider') await click('Account')
+    if (role !== 'customer') await click('Account')
     await click('Log out')
     await page.getByRole('button', { name: 'Log in', exact: true }).waitFor()
     assert.equal((await (await page.request.get('/api/state')).json()).user, null)

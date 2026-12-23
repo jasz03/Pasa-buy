@@ -1,30 +1,17 @@
 import React, { useEffect, useState } from 'react'
-import {
-  Bike,
-  ChartNoAxesCombined,
-  ClipboardList,
-  Download,
-  HandCoins,
-  MapPinned,
-  RefreshCw,
-  ShoppingBag,
-  SlidersHorizontal,
-  Users,
-  Utensils,
-  Clock,
-  MessageCircleWarning,
-} from 'lucide-react'
+import { Download, HandCoins, House, RefreshCw, Settings, ShoppingBag, Users } from 'lucide-react'
 import { api, money, stamp } from './ui'
 import { ZoneEditor } from './Map'
 import { closed, History, Queue } from './OpsOrders'
 import { Fees, Service, Menu } from './OpsSettings'
 import { Customers, Riders } from './People'
-import { asOrder, Requests } from './OpsRequests'
+import { asOrder } from './OpsRequests'
 import Remittance from './Remittance'
 import SystemStatus from './SystemStatus'
-import { Attention } from './Incidents'
+import { needsAction } from './Incidents'
 import { AlertSettings } from './Alerts'
-import { Reports } from './Reports'
+import AdminHome from './AdminHome'
+import Bookings from './Bookings'
 import Rider from './Rider'
 import { day } from '../shared/earnings'
 import './operations.css'
@@ -155,19 +142,14 @@ function Revenue({ orders, now }) {
   )
 }
 
-const tabs = [
-  ['Requests', ShoppingBag],
-  ['Reports', MessageCircleWarning],
-  ['Remittance', HandCoins],
-  ['Revenue', ChartNoAxesCombined],
-  ['Orders', ClipboardList],
-  ['Service', Clock],
-  ['Fees', SlidersHorizontal],
-  ['Zones', MapPinned],
-  ['Menu', Utensils],
-  ['Riders', Bike],
-  ['Customers', Users],
-]
+// Each menu item, and the tools inside it.
+const menu = {
+  Home: [House],
+  Bookings: [ShoppingBag],
+  Money: [HandCoins, 'Remittance', 'Revenue'],
+  People: [Users, 'Riders', 'Customers'],
+  Settings: [Settings, 'Service', 'Fees', 'Zones', 'Alerts', 'Old orders', 'Old menu'],
+}
 
 export default function Operations({ state, refresh, open }) {
   return state.user.role === 'admin' ? (
@@ -178,54 +160,85 @@ export default function Operations({ state, refresh, open }) {
 }
 
 function Admin({ state, refresh }) {
-  const [tab, setTab] = useState('Requests'),
-    [target, setTarget] = useState(null)
-  // From a warning straight to that booking.
-  useEffect(() => {
-    if (!target) return
-    const card = document.getElementById(target.id)
-    card?.scrollIntoView({ block: 'start' })
-    card?.focus({ preventScroll: true })
-  }, [target])
-  const { user, orders, requests, serverTime: now } = state
+  const [{ page, tool, target }, go] = useState({ page: 'Home' })
+  const { orders, requests, serverTime: now } = state
   const active = orders.filter((o) => !closed(o))
+  const waiting = needsAction(state).length
+  const tools = menu[page].slice(1)
+  function show(page, tool = menu[page][1], target = null) {
+    go({ page, tool, target })
+    scrollTo(0, 0)
+  }
+  // The number also shows in the browser tab.
+  useEffect(() => {
+    const title = document.title
+    if (waiting) document.title = '(' + waiting + ') ' + title
+    return () => {
+      document.title = title
+    }
+  }, [waiting])
   return (
     <div className="ops ops-admin">
-      <div className="ops-header">
-        <h1>Admin dashboard</h1>
-        <button className="link" onClick={refresh} aria-label="Refresh orders">
-          <RefreshCw size={15} />
-          {stamp(now)} PHT
-        </button>
-      </div>
-      <nav className="ops-nav" aria-label="Admin tools">
-        {tabs.map(([name, Icon]) => (
-          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
-            <Icon size={17} />
+      <nav className="ops-nav" aria-label="Main">
+        {Object.entries(menu).map(([name, [Icon]]) => (
+          <button
+            key={name}
+            aria-current={page === name ? 'page' : undefined}
+            onClick={() => show(name)}
+          >
+            <Icon size={21} />
             {name}
+            {name === 'Bookings' && waiting > 0 && (
+              <b className="unread" aria-label={waiting + ' need action'}>
+                {waiting}
+              </b>
+            )}
           </button>
         ))}
       </nav>
       <div className="ops-content">
-        <Attention
-          state={state}
-          open={(id, name) => {
-            setTab(name)
-            setTarget({ id: name + '-' + id })
-          }}
-        />
-        <SystemStatus />
-        <AlertSettings compact />
-        {tab === 'Requests' && (
-          <Requests requests={requests} user={user} refresh={refresh} riders={state.riders} />
+        <div className="ops-header">
+          <h1>{page === 'Home' ? 'Today' : page}</h1>
+          <button className="link" onClick={refresh} aria-label="Refresh orders">
+            <RefreshCw size={15} />
+            {stamp(now)} PHT
+          </button>
+        </div>
+        <SystemStatus times={page === 'Settings'} />
+        {tools.length > 0 && (
+          <div className="choices" role="group" aria-label={page}>
+            {tools.map((name) => (
+              <button
+                key={name}
+                className="soft"
+                aria-pressed={tool === name}
+                onClick={() => show(page, name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         )}
-        {tab === 'Reports' && (
-          <Reports requests={requests} user={user} refresh={refresh} riders={state.riders} />
+        {page === 'Home' && (
+          <AdminHome state={state} show={show} openBooking={(id) => show('Bookings', null, id)} />
         )}
-        {tab === 'Service' && <Service service={state.service} refresh={refresh} />}
-        {tab === 'Remittance' && <Remittance />}
-        {tab === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
-        {tab === 'Orders' && (
+        {page === 'Bookings' && (
+          <Bookings
+            state={state}
+            refresh={refresh}
+            selected={target}
+            select={(target) => go({ page, target })}
+          />
+        )}
+        {tool === 'Remittance' && <Remittance riderId={target} />}
+        {tool === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
+        {tool === 'Riders' && <Riders />}
+        {tool === 'Customers' && <Customers requests={requests} />}
+        {tool === 'Service' && <Service service={state.service} refresh={refresh} />}
+        {tool === 'Fees' && <Fees settings={state.settings} refresh={refresh} />}
+        {tool === 'Zones' && <ZoneEditor settings={state.settings} />}
+        {tool === 'Alerts' && <AlertSettings />}
+        {tool === 'Old orders' && (
           <>
             <Queue title="Active orders" orders={active} admin now={now} refresh={refresh} />
             <section className="stack">
@@ -234,11 +247,7 @@ function Admin({ state, refresh }) {
             </section>
           </>
         )}
-        {tab === 'Zones' && <ZoneEditor settings={state.settings} />}
-        {tab === 'Fees' && <Fees settings={state.settings} refresh={refresh} />}
-        {tab === 'Menu' && <Menu menu={state.menu} refresh={refresh} />}
-        {tab === 'Riders' && <Riders />}
-        {tab === 'Customers' && <Customers requests={requests} />}
+        {tool === 'Old menu' && <Menu menu={state.menu} refresh={refresh} />}
       </div>
     </div>
   )

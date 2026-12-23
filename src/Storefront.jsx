@@ -11,6 +11,7 @@ import {
   PricedList,
   Receipt,
   statusText,
+  Steps,
   UnreadMessages,
 } from './RequestParts'
 import { AlertSettings } from './Alerts'
@@ -28,21 +29,6 @@ const availabilityText = {
 }
 
 // The four stages after sending, as shown while tracking a request.
-function Steps({ status }) {
-  const names = ['Find rider', 'Agree list', 'Buy', 'Deliver']
-  const done = { open: 0, claimed: 1, approval: 1, confirmed: 2, purchased: 3, completed: 4 }[status]
-  if (done === undefined) return null
-  return (
-    <span className="steps" role="img" aria-label={done + ' of 4 steps done'}>
-      {names.map((name, i) => (
-        <span key={name} data-state={i < done ? 'done' : i === done ? 'now' : undefined}>
-          {name}
-        </span>
-      ))}
-    </span>
-  )
-}
-
 function Decision({ request: r, act, busy }) {
   const [changing, setChanging] = useState(false)
   const { proposal } = r

@@ -26,7 +26,7 @@ import {
   receiptJpeg,
   useAction,
 } from './OpsRequests'
-import { RiderAccount, useRemittances } from './Remittance'
+import { moneyVersion, RiderAccount, useRemittances } from './Remittance'
 import { Chat, FeeLines, ItemsList, PricedList, Receipt } from './RequestParts'
 import { RiderNavigation, trackable } from './Tracking'
 import { minutesInStep, waitText } from '../shared/attention'
@@ -481,9 +481,7 @@ export default function Rider({ state, refresh, open }) {
   const away = !!trip && left === trip.id
   const offer = !trip && requests.find((r) => r.id === seen && r.status === 'open')
   // Loaded again after each finished booking, each confirmed repayment and each change of screen.
-  const { data, error } = useRemittances(
-    [tab, ...requests.filter(closed).map((r) => r.id + (r.failure?.settledAt ?? ''))].join()
-  )
+  const { data, error } = useRemittances(tab + moneyVersion(requests))
   // An accepted request is a trip now, not an opened request.
   useEffect(() => {
     if (trip) setSeen(null)
@@ -544,7 +542,7 @@ export default function Rider({ state, refresh, open }) {
           {tab === 'Money' && <Money {...{ all, now, data, error, user }} />}
           {tab === 'History' && (
             <>
-              {past.length > 0 && <PastRequests requests={past} user={user} refresh={refresh} />}
+              {past.length > 0 && <PastRequests requests={past} user={user} />}
               {oldPast.length > 0 && <History orders={oldPast} />}
               {!past.length && !oldPast.length && <p className="panel">No finished bookings yet.</p>}
             </>

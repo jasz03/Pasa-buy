@@ -209,6 +209,8 @@ try {
   await buyer.waitForTimeout(1200)
   await shot(buyer, 'customer-tracking')
   await admin.goto(url)
+  await admin.locator('.bookingRow', { hasText: r.reference }).click()
+  await click(admin, 'Map')
   await admin.getByRole('region', { name: 'Rider location' }).first().waitFor()
 
   // The live position continues while the rider works on the list.
