@@ -72,9 +72,10 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `src/Tracking.jsx` | Rider navigation with turns and voice; live rider location for the customer and admin |
 | `shared/requests.js` | Turns typed text into item rows, keeps manual edits; limits |
 | `src/Storefront.jsx` | Customer screens |
-| `src/OpsRequests.jsx`, `src/Remittance.jsx` | Rider and admin request screens |
+| `src/Rider.jsx`, `shared/earnings.js` | Rider home, new request, trip steps, money, history; earnings and balance |
+| `src/OpsRequests.jsx`, `src/Remittance.jsx` | Admin request screens, forms used in a trip; remittance |
 | `src/RequestParts.jsx` | Lists, fees, receipt and chat shared by all roles |
-| `src/Operations.jsx` | Staff dashboard and tabs |
+| `src/Operations.jsx` | Admin dashboard and tabs |
 | `src/Incidents.jsx` | Attention list, cancellation requests, failed deliveries, rider changes |
 | `src/People.jsx` | Rider and customer accounts, suspend or block, password reset codes |
 | `src/Alerts.jsx`, `public/sw.js` | Alert message, sound, on/off switch, app installation; alerts while the app is closed |
@@ -137,4 +138,5 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 - `docs/DELIVERY-AREAS.md`: mapped, missing and unverified areas
 - `docs/GO-LIVE.md`: phone tests, start by itself, address, monitor and trial checklist
 - `docs/BACKUP-AND-RECOVERY.md`: automatic backups, backup key, restore, error log
+- `docs/DASHBOARD-DESIGN.md`: approved design of the rider and admin screens; the rider part is built
 - `docs/FEATURE-ROADMAP.md`: planned features by stage; build only the stages the owner approved

@@ -1,6 +1,13 @@
 # Admin dashboard and rider screens: design plan
 
-23 December 2026. **Status: waiting for the owner's approval. No code has been changed.**
+23 December 2026. **Status: approved on 23 December 2026. Part 1 (rider) is built. Part 2 (admin) is not started.**
+
+Differences from the mockups, decided while building part 1:
+
+- A new request shows as a card on Home, and See request opens it. If it opened by itself, the Accept button could appear under a thumb that reaches for the menu.
+- Go offline is a button with words, not a switch, so that it is not tapped by accident.
+- The trip screens have Call, Chat and Directions. Open in Google Maps is inside Directions.
+- Earnings are under the requests on Home, because requests are more urgent.
 
 ## 1. Summary
 

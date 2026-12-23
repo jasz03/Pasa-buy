@@ -151,7 +151,7 @@ try {
   await click(buyer, 'Okay.')
   await rider.locator('.riderTools').getByLabel('Unread messages: 1').waitFor({ timeout: 10000 })
   await shot(rider, 'rider-unread')
-  await click(rider, 'Chat')
+  await rider.locator('.riderTools').getByRole('button', { name: /^Chat/ }).click()
   // The alert must be visible above the open dialog.
   await click(rider, 'I am outside.')
   await toast(buyer, 'New message from')

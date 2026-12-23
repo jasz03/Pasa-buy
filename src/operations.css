@@ -304,6 +304,17 @@
   align-items: center;
   font-weight: 700;
 }
+.rider details.panel > summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 19px;
+}
+.rider details.panel[open] > summary::after {
+  content: '−';
+}
+.rider .panel > .rule {
+  margin-top: 12px;
+}
 .riderTask {
   padding-bottom: 90px;
 }

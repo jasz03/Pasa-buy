@@ -41,6 +41,12 @@ try {
   }
   const click = (page, name) => page.getByRole('button', { name, exact: true }).first().click()
   const shown = (page, text) => page.getByText(text, { exact: true }).first().waitFor()
+  const fitsSmall = async (page) => {
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 850 })
+      await fits(page)
+    }
+  }
   const fits = async (page) =>
     assert(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -89,13 +95,12 @@ try {
   await shot(rider, 'rider-home-request')
   await fits(rider)
   await rider.route('**/api/state', async (route) => {
-    const res = await route.fetch()
-    if (res.status() !== 200) return route.fulfill({ response: res })
-    const state = await res.json()
+    const { 'if-none-match': _, ...headers } = route.request().headers()
+    const state = await (await route.fetch({ headers })).json()
     await route.fulfill({ json: { ...state, requests: state.requests.filter((r) => r.id !== id) } })
   })
   await click(rider, 'See request')
-  await shown(rider, 'That request is no longer available.')
+  await rider.getByText('That request is no longer available.').waitFor({ timeout: 12000 })
   await rider.unroute('**/api/state')
   await rider.reload()
   await click(rider, 'See request')
@@ -104,7 +109,7 @@ try {
   await shown(rider, '₱33.75')
   await shown(rider, 'up to ₱1,000')
   await shot(rider, 'rider-offer')
-  await fits(rider)
+  await fitsSmall(rider)
   assert.equal(await rider.getByText('Purok 3 blue gate').count(), 0)
   await click(rider, 'Accept request')
   await rider.getByText('Purok 3 blue gate').waitFor()
@@ -116,7 +121,7 @@ try {
   await rider.getByLabel('Line 1 price').fill('180')
   await rider.getByLabel('Line 2 price').fill('60')
   await shot(rider, 'rider-list')
-  await fits(rider)
+  await fitsSmall(rider)
   // Typed prices survive a look at the map.
   await click(rider, 'Directions')
   await rider.getByRole('heading', { name: /^Go to the store/ }).waitFor()
@@ -145,7 +150,9 @@ try {
 
   await rider.reload()
   await shot(rider, 'rider-go')
+  await fitsSmall(rider)
   await click(rider, 'I am at the store')
+  await rider.reload()
   await rider.getByLabel('Paid for Burgers').fill('200')
   assert(
     await rider.getByRole('button', { name: 'Save purchase' }).isDisabled(),
@@ -155,6 +162,7 @@ try {
   await rider.getByLabel('Receipt number').fill('OR-77')
   await rider.getByLabel('Photo of the receipt').setInputFiles('public/food/9.jpg')
   await shot(rider, 'rider-buy')
+  await fitsSmall(rider)
   await click(rider, 'Save purchase')
   await click(rider, 'I am at the customer')
   await shown(rider, 'Collect from Ana Buyer')
@@ -162,10 +170,7 @@ try {
   await rider.getByLabel('Cash from customer').fill(String(total / 100 + 5))
   await shown(rider, '₱5')
   await shot(rider, 'rider-collect')
-  for (const width of [320, 390]) {
-    await rider.setViewportSize({ width, height: 850 })
-    await fits(rider)
-  }
+  await fitsSmall(rider)
   // The trip stays available from Home.
   await click(rider, 'Home')
   await shown(rider, 'Trip in progress')
@@ -179,6 +184,7 @@ try {
   await click(rider, 'Delivered and paid')
   await rider.getByRole('region', { name: 'Today' }).getByText('₱33.75').waitFor()
   await shown(rider, '1 delivery')
+  assert.equal(await rider.getByText('That request is no longer available.').count(), 0)
   await click(rider, 'History')
   await rider.locator('summary', { hasText: sent.reference }).waitFor()
   await fits(rider)
@@ -190,10 +196,7 @@ try {
     .first()
     .waitFor()
   await shot(rider, 'rider-money')
-  for (const width of [320, 390]) {
-    await rider.setViewportSize({ width, height: 850 })
-    await fits(rider)
-  }
+  await fitsSmall(rider)
 
   await admin.reload()
   await click(admin, 'Remittance')

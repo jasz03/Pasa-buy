@@ -33,7 +33,12 @@ import { minutesInStep, waitText } from '../shared/attention'
 import { balance, earned } from '../shared/earnings'
 
 // Every screen starts at its top.
-const useTop = (screen) => useEffect(() => scrollTo(0, 0), [screen])
+function useTop(screen) {
+  // New browsers return a promise here, which must not become the effect's cleanup.
+  useEffect(() => {
+    scrollTo(0, 0)
+  }, [screen])
+}
 
 function Duty({ until, refresh }) {
   const [busy, setBusy] = useState(false)
@@ -191,18 +196,35 @@ function Offer({ request: r, refresh, now, limit, leave }) {
   )
 }
 
+// Kept for this visit: phones often reload the page after the camera was open.
+const savedView = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem('tripView'))
+  } catch {
+    return null
+  }
+}
+
 // One booking, one step on each screen. The main button stays at the bottom, under the thumb.
 function Trip({ request: r, user, refresh, leave }) {
   const { act, busy, error, fail } = useAction(r, refresh)
-  const [view, setView] = useState(null),
+  const [view, setView] = useState(savedView),
     [chat, setChat] = useState(false),
     [revising, setRevising] = useState(null)
   const bought = r.status === 'purchased'
   const pin = bought ? r.pin : r.store?.pin
   const travels = bought || r.status === 'confirmed'
   // Each new status starts at its own first screen.
-  const going = !!pin && (view?.status === r.status ? view.going : travels)
-  const go = (going) => setView({ status: r.status, going })
+  const going = !!pin && (view?.at === r.id + r.status ? view.going : travels)
+  function go(going) {
+    const next = { at: r.id + r.status, going }
+    try {
+      sessionStorage.setItem('tripView', JSON.stringify(next))
+    } catch {
+      /* The first screen of this step shows after a reload. */
+    }
+    setView(next)
+  }
   const changing = r.status === 'confirmed' && revising === r.agreed.id
   const props = { request: r, act, busy, fail }
   const lastReturn = r.status === 'claimed' && r.approvals?.at(-1)
@@ -235,7 +257,7 @@ function Trip({ request: r, user, refresh, leave }) {
           </button>
         )}
       </div>
-      {going && !bought && r.store.address && <p className="panel">{r.store.address}</p>}
+      {going && !bought && r.store.address && <p className="panel">Store address: {r.store.address}</p>}
       {(bought || !travels) && (
         <section className="panel">
           <span>Customer</span>
@@ -462,6 +484,10 @@ export default function Rider({ state, refresh, open }) {
   const { data, error } = useRemittances(
     [tab, ...requests.filter(closed).map((r) => r.id + (r.failure?.settledAt ?? ''))].join()
   )
+  // An accepted request is a trip now, not an opened request.
+  useEffect(() => {
+    if (trip) setSeen(null)
+  }, [trip?.id])
   const past = requests.filter(closed)
   const oldPast = orders.filter(orderClosed)
   const show = (name) => {

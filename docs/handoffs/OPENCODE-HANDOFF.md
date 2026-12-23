@@ -2,11 +2,19 @@
 
 **Last updated:** 23 December 2026
 **Branch:** `main` (no Git remote configured)
-**Latest code commit:** `feat(admin): make booking warnings clearer`
+**Latest code commit:** `feat(rider): show one step on each screen`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: clearer admin warnings
+## Latest change: rider screens
+
+- Part 1 of [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md) (improvements 1, 3, 6 and 7). **Part 2, the admin screens, waits for the owner's word.**
+- `src/Rider.jsx` has Home, Money, History, the opened request and the trip. `RequestTicket` is now for the admin and for finished bookings only.
+- During a trip `RiderNavigation` is hidden, never removed, or the customer would lose the live position. The forms are hidden in the same way, so typed prices are kept.
+- `shared/earnings.js` counts days in Manila time. The server and database did not change.
+- Not tested on a real phone, in sunlight or with one hand. The food limit on a new request is the current one from Fees; the server still checks the limit the booking was quoted with.
+
+## Before that: clearer admin warnings
 
 - `attention()` now returns `{ kind, detail }`; titles and advice are in `attentionKinds`. `reasonText()` has no waiting time in it, because the server sends one alert for each text.
 - Open on a warning selects the Requests or Reports tab, then scrolls to that booking.
