@@ -24,6 +24,9 @@
 .ops .ops-header {
   justify-content: space-between;
 }
+.ops-header > .link {
+  color: var(--muted);
+}
 /* Admin menu: at the bottom on phones and tablets, at the side on computers. */
 .ops-nav button {
   position: relative;
@@ -62,32 +65,56 @@
   }
 }
 @media (min-width: 1000px) {
+  .wrap:has(> .ops-admin) {
+    width: 100%;
+  }
   .ops-admin {
-    grid-template-columns: 190px minmax(0, 1fr);
+    grid-template-columns: 210px minmax(0, 1400px);
+    gap: 30px;
+    padding: 0 30px 0 0;
+  }
+  .ops-content {
+    padding: 24px 0 64px;
   }
   .ops .ops-nav {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
     align-self: start;
     gap: 4px;
     position: sticky;
-    top: 20px;
+    top: 0;
+    min-height: calc(100dvh - 59px);
+    padding: 20px 12px;
+    border-right: 1px solid var(--line);
   }
   .ops-nav button {
     justify-content: flex-start;
-    min-height: 48px;
+    min-height: 46px;
     padding: 0 14px;
-    border-radius: 8px;
+    border-radius: 12px;
   }
   .ops-nav button:hover {
-    background: #e9e9ec;
+    background: var(--soft);
   }
-  .ops-nav [aria-current] {
+  .ops-nav [aria-current],
+  .ops-nav [aria-current]:hover {
     background: var(--red-tint);
   }
   .ops-nav .unread {
     margin-left: auto;
   }
+}
+/* Sections are divided by lines and space, not by cards. */
+.ops .panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.ops :is(.ops-cols, .ops-queue) .panel {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
 }
 .choices {
   display: flex;
@@ -98,19 +125,25 @@
   min-height: 44px;
   padding: 0 14px;
 }
-.choices [aria-pressed='true'] {
+.choices [aria-pressed='true'],
+.choices [aria-pressed='true']:hover:not(:disabled) {
   background: var(--ink);
   border-color: var(--ink);
   color: white;
 }
+/* Numbers in one row between lines, two by two on phones. */
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  border-block: 1px solid var(--line);
 }
 .stats > div {
   display: grid;
   align-content: start;
+  padding: 14px 18px;
+}
+.stats > div + div {
+  border-left: 1px solid var(--line);
 }
 .stats strong {
   font-size: 26px;
@@ -118,7 +151,6 @@
 }
 .stats [data-tone='warn'] {
   background: var(--warn-tint);
-  border-color: var(--warn);
 }
 .stats [data-tone='warn'] :is(span, small) {
   color: var(--warn);
@@ -126,13 +158,13 @@
 .homeCols {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 28px 44px;
   align-items: start;
 }
 .homeSide {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 28px;
 }
 @media (min-width: 1000px) {
   .homeCols {
@@ -175,17 +207,12 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 42px;
-  height: 42px;
-  border-radius: 8px;
-  background: var(--soft);
+  width: 26px;
 }
 .tile[data-tone='ok'] {
-  background: var(--ok-tint);
   color: var(--ok);
 }
 .tile[data-tone='warn'] {
-  background: var(--warn-tint);
   color: var(--warn);
 }
 .allGood {
@@ -209,39 +236,50 @@
 .bookingRow svg {
   flex: none;
 }
-.bookingRow .steps {
-  max-width: 200px;
-  margin-top: 4px;
-}
 .needs {
-  justify-self: start;
-  margin-top: 4px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--warn-tint);
   color: var(--warn);
-  font-size: 13px;
+  font-size: 14px;
 }
-.bookings {
+.tag {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: var(--soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+/* A list, and the chosen one beside it on computers. */
+.bookings,
+.remitters {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 20px;
   align-items: start;
 }
 .bookingTools {
-  display: grid;
-  gap: 12px;
-}
-.ops .bookingList {
-  padding: 0;
-}
-.ops .bookingList > * {
   display: flex;
-  padding: 12px 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.bookingTools input {
+  flex: 1 1 220px;
+  width: auto;
+  min-height: 44px;
+}
+.bookingList > small,
+.bookingList > p {
+  display: block;
+  padding-block: 12px;
 }
 .bookingBack {
-  justify-self: start;
-  min-height: 44px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.bookingBack .link {
+  min-height: 58px;
+  color: var(--ink);
+  font-size: 17px;
 }
 .bookingHead {
   flex-wrap: wrap;
@@ -254,13 +292,41 @@
   color: var(--ink);
   text-decoration: none;
 }
-.people {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 12px;
+/* What to do about a warning, inside it. */
+.warningActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 10px;
+  margin-top: 12px;
 }
-.people small {
-  display: block;
+.warningActions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.warningActions summary {
+  width: max-content;
+  min-height: 46px;
+  padding: 11px 18px;
+  border: 1px solid var(--field);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  list-style: none;
+}
+.warningActions summary::-webkit-details-marker {
+  display: none;
+}
+.warningActions details[open] {
+  flex-basis: 100%;
+}
+.warningActions details form {
+  margin-top: 14px;
+}
+.warning :is(label, .soft) {
+  color: var(--ink);
 }
 .timeline {
   display: grid;
@@ -280,21 +346,29 @@
 .report {
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .report[data-open='true'] {
   border-color: var(--warn);
 }
 @media (max-width: 999px) {
-  /* An open booking is its own screen. */
+  /* An open booking is its own screen: the way back takes the place of the header. */
+  body:has(.bookings[data-open='true']) :is(.top, .ops-header) {
+    display: none;
+  }
+  main:has(.bookings[data-open='true']) {
+    margin-top: 0;
+  }
   .bookings[data-open='true'] > :is(.bookingTools, .bookingList),
   .bookingEmpty {
     display: none;
   }
 }
 @media (min-width: 1000px) {
-  .bookings {
-    grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr);
+  .bookings,
+  .remitters {
+    grid-template-columns: 350px minmax(0, 1fr);
+    gap: 20px 36px;
   }
   .bookingTools {
     grid-column: 1 / -1;
@@ -305,8 +379,16 @@
     max-height: calc(100vh - 40px);
     overflow-y: auto;
   }
+  /* Room for the grey of the chosen row, with the text still in line. */
+  .bookingList {
+    margin-inline: -12px;
+  }
+  .ops .bookingList > * {
+    padding-inline: 12px;
+  }
   .bookingRow[aria-current='true'] {
-    background: var(--red-tint);
+    background: var(--soft);
+    border-radius: 12px;
   }
   .bookingBack {
     display: none;
@@ -315,20 +397,20 @@
 @media (max-width: 735px) {
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
   }
-  /* The list itself comes first and shows the number. */
-  .homeUrgent {
+  .stats > div {
+    padding: 12px;
+  }
+  .stats > :nth-child(3) {
+    border-left: 0;
+  }
+  .stats > :nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  /* Few words on the buttons, so the search comes first. */
+  .bookingTools input {
     order: -1;
-  }
-  .stats > :first-child {
-    display: none;
-  }
-  .stats > :last-child {
-    grid-column: 1 / -1;
-  }
-  .homeUrgent .tile {
-    display: none;
+    flex-basis: 100%;
   }
   .timeline li {
     grid-template-columns: minmax(0, 1fr);
@@ -343,24 +425,6 @@
 }
 .ops-range input {
   padding: 10px;
-}
-.ops .ops-totals {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
-}
-.ops-totals > div {
-  display: grid;
-  gap: 3px;
-  align-content: start;
-}
-.ops-totals b {
-  font-size: 14px;
-  font-weight: 600;
-}
-.ops-totals strong {
-  font-size: 24px;
-  line-height: 1.3;
 }
 .ops .ops-queue {
   display: grid;
@@ -444,7 +508,7 @@
 .ops .ops-cols {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
-  gap: 16px;
+  gap: 28px 40px;
   align-items: start;
   min-width: 0;
   border: none;
@@ -505,21 +569,6 @@
     gap: 7px;
     font-size: 13px;
   }
-  .ops .ops-totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px 14px;
-  }
-  .ops .ops-nav {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin-inline: -16px;
-    padding: 2px 16px 6px;
-    scrollbar-width: thin;
-  }
-  .ops-nav button {
-    flex: none;
-    font-size: 14px;
-  }
   .ops .ops-range label {
     flex: 1;
     min-width: 120px;
@@ -529,12 +578,6 @@
     padding: 8px 5px;
   }
 }
-@media (max-width: 380px) {
-  .ops .panel {
-    padding: 13px;
-  }
-}
-
 .ops .ops-listrow {
   display: grid;
   grid-template-columns: 58px minmax(0, 1fr) 92px auto;
@@ -547,7 +590,8 @@
 .ops .ops-remit {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  padding-block: 12px;
 }
 .ops .ops-remit input {
   width: 20px;
@@ -602,11 +646,8 @@
 }
 .riderPart,
 .rider .panel {
-  padding: 18px 0 0;
-  border: 0;
+  padding-top: 18px;
   border-top: 1px solid var(--line);
-  border-radius: 0;
-  background: none;
 }
 .riderPart > .rule,
 section > .riderAmount ~ .rule {
@@ -632,25 +673,25 @@ section > .riderAmount ~ .rule {
   text-align: right;
 }
 /* Folded parts between lines */
-.rider .lines > details > summary:not(.lineRow) {
+.ops .lines > details > summary:not(.lineRow) {
   display: flex;
   align-items: center;
   padding-block: 14px;
   font-weight: 700;
 }
-.rider .lines > details > summary::after {
+.ops .lines > details > summary::after {
   content: '+';
   margin-left: auto;
   font-size: 21px;
   font-weight: 600;
 }
-.rider .lines > details[open] > summary::after {
+.ops .lines > details[open] > summary::after {
   content: '−';
 }
-.rider .lines > details > :not(summary) {
+.ops .lines > details > :not(summary) {
   padding-bottom: 18px;
 }
-.rider .lines summary small {
+.ops .lines summary small {
   font-weight: 500;
 }
 .priceRow {
@@ -702,7 +743,7 @@ label.priceRow {
   font-size: 17px;
   font-weight: 600;
 }
-.rider .peso input {
+.ops .peso input {
   padding-left: 32px;
   font-size: 17px;
   font-weight: 700;
@@ -796,7 +837,8 @@ label.priceRow {
   top: -7px;
   right: -5px;
 }
-.riderPeriods [aria-pressed='true'] {
+.riderPeriods [aria-pressed='true'],
+.riderPeriods [aria-pressed='true']:hover:not(:disabled) {
   background: var(--ink);
   border-color: var(--ink);
   color: white;

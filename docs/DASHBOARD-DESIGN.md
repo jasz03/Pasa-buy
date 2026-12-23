@@ -74,6 +74,13 @@ Built on 23 December 2026. Differences from the mockups:
 - A warning has its actions inside it, such as Call rider and Change rider.
 - Money shows the riders at the left and the chosen rider's remittance at the right.
 
+Built on 23 December 2026. Differences from the mockups:
+
+- Cash to remit on Home keeps a Record button, which opens that rider under Money.
+- "Booking is not moving" offers the customer's number while the customer has the list, or when the rider has no number.
+- On a phone, the status of an open booking is beside its reference, not in the top row.
+- "Open" is hidden in the header below 375px. Paused and closed always show.
+
 ### What was seen
 
 Public App Store pictures of [Grab](https://apps.apple.com/ph/app/id647268330), [foodpanda](https://apps.apple.com/ph/app/id758103884) and [Maxim](https://apps.apple.com/ph/app/id579985456). Not seen: screens after signing in, their error and weak signal screens, staff tools. The pictures are advertising and may be old. No confirmed 2025 or 2026 redesign of Grab or foodpanda was found. Nothing of their branding, pictures or wording is used.

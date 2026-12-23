@@ -11,7 +11,6 @@
   --line: #e3e3e7;
   --field: #c9c9d0;
   --nav: 0px;
-  --page: #f5f5f6;
   --soft: #f1f1f3;
   --ok: #14693f;
   --ok-tint: #e6f4ec;
@@ -19,7 +18,7 @@
   --warn-tint: #fff4dc;
   --shadow: 0 2px 10px #1d1d2014;
   color: var(--ink);
-  background: var(--page);
+  background: white;
   accent-color: var(--red);
   caret-color: var(--red);
 }
@@ -95,7 +94,7 @@ h4 {
   text-wrap: balance;
 }
 h1 {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 750;
 }
 h2 {
@@ -161,6 +160,7 @@ svg {
   min-height: 46px;
   padding: 10px 18px;
   border-radius: 12px;
+  font-weight: 650;
 }
 .primary {
   background: var(--red);
@@ -291,8 +291,17 @@ summary:hover {
 .top[data-shop='true'] .wrap {
   width: calc(100% - 52px);
 }
-.top:not([data-shop='true']) {
-  margin-bottom: 24px;
+.top:not([data-shop='true']) + .warning.wrap,
+main.wrap {
+  margin-top: 24px;
+}
+@media (min-width: 1000px) {
+  .top:has(.serviceButton) .wrap {
+    width: calc(100% - 52px);
+  }
+  main.wrap:has(> .ops-admin) {
+    margin-top: 0;
+  }
 }
 .brand {
   display: flex;
@@ -381,15 +390,6 @@ summary:hover {
   }
 }
 
-/* Customer pages: white, with rows divided by lines */
-:root:has(.top[data-shop='true'], .rider) {
-  background: white;
-}
-.shop h1 {
-  font-size: 28px;
-  line-height: 1.18;
-  letter-spacing: -0.02em;
-}
 .shop .primary {
   min-height: 54px;
   font-size: 17px;
@@ -1157,9 +1157,6 @@ body:has(dialog[open], .mapBox.expanded) {
   [data-shop='true'] .right {
     display: none;
   }
-  h1 {
-    font-size: 22px;
-  }
   .panel {
     padding: 16px;
   }
@@ -1387,16 +1384,20 @@ body:has(dialog[open], .mapBox.expanded) {
   min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--field);
-  border-radius: 8px;
+  border-radius: 12px;
   color: inherit;
 }
 @media (max-width: 735px) {
   .right:has(.serviceButton) {
     gap: 10px;
   }
-  .serviceStatus[data-open='true'],
   .serviceStatus svg,
   .serviceButton svg {
+    display: none;
+  }
+}
+@media (max-width: 374px) {
+  .serviceStatus[data-open='true'] {
     display: none;
   }
 }

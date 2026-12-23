@@ -52,10 +52,10 @@ function exportReport(orders) {
 
 function Metrics({ entries }) {
   return (
-    <div className="ops-totals panel">
+    <div className="stats">
       {entries.map(([title, value, hint]) => (
         <div key={title}>
-          <b>{title}</b>
+          <span>{title}</span>
           <strong>{money(value)}</strong>
           <small>{hint}</small>
         </div>
@@ -151,15 +151,15 @@ const menu = {
   Settings: [Settings, 'Service', 'Fees', 'Zones', 'Alerts', 'Old orders', 'Old menu'],
 }
 
-export default function Operations({ state, refresh, open }) {
+export default function Operations({ state, refresh, open, error }) {
   return state.user.role === 'admin' ? (
-    <Admin state={state} refresh={refresh} />
+    <Admin state={state} refresh={refresh} error={error} />
   ) : (
     <Rider state={state} refresh={refresh} open={open} />
   )
 }
 
-function Admin({ state, refresh }) {
+function Admin({ state, refresh, error }) {
   const [{ page, tool, target }, go] = useState({ page: 'Home' })
   const { orders, requests, serverTime: now } = state
   const active = orders.filter((o) => !closed(o))
@@ -204,6 +204,11 @@ function Admin({ state, refresh }) {
             {stamp(now)} PHT
           </button>
         </div>
+        {error && (
+          <p role="alert" className="warning">
+            <b>{error}</b> These numbers are from {stamp(now)}.
+          </p>
+        )}
         <SystemStatus times={page === 'Settings'} />
         {tools.length > 0 && (
           <div className="choices" role="group" aria-label={page}>
@@ -230,7 +235,9 @@ function Admin({ state, refresh }) {
             select={(target) => go({ page, target })}
           />
         )}
-        {tool === 'Remittance' && <Remittance riderId={target} />}
+        {tool === 'Remittance' && (
+          <Remittance riderId={target} pick={(target) => go({ page, tool, target })} />
+        )}
         {tool === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
         {tool === 'Riders' && <Riders />}
         {tool === 'Customers' && <Customers requests={requests} />}

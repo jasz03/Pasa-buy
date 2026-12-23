@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Phone } from 'lucide-react'
-import { api, stamp } from './ui'
+import { api, Skeleton, stamp } from './ui'
 
 const shownAtOnce = 30
 
@@ -209,6 +209,16 @@ export function Riders() {
   }
   return (
     <div className="ops-cols">
+      <section className="panel stack">
+        <h2>Rider accounts</h2>
+        <Problem text={error} />
+        {!list && !error && <Skeleton label="Loading riders" />}
+        {list?.map((r) => (
+          <Account key={r.id} account={r} words={riderWords} load={load}>
+            <RiderPhone key={r.phone} rider={r} load={load} />
+          </Account>
+        ))}
+      </section>
       <form className="panel stack" onSubmit={submit}>
         <h2>Add a rider</h2>
         <label>
@@ -241,15 +251,6 @@ export function Riders() {
           Create rider
         </button>
       </form>
-      <section className="panel stack">
-        <h2>Rider accounts</h2>
-        <Problem text={error} />
-        {list?.map((r) => (
-          <Account key={r.id} account={r} words={riderWords} load={load}>
-            <RiderPhone key={r.phone} rider={r} load={load} />
-          </Account>
-        ))}
-      </section>
     </div>
   )
 }
@@ -296,6 +297,7 @@ export function Customers({ requests }) {
         Blocked only
       </label>
       <Problem text={error} />
+      {!list && !error && <Skeleton label="Loading customers" />}
       {list && !found.length && <p>No matching customers.</p>}
       {found.slice(0, shownAtOnce).map((c) => {
         const bookings = requests.filter((r) => r.customerId === c.id)

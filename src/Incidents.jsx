@@ -138,7 +138,12 @@ export function Failure({ request: r, admin, act, busy }) {
       </p>
       <p>{failure.note}</p>
       {failure.photo && (
-        <a href={'/api/requests/' + r.id + '/failure-photo'} target="_blank" rel="noreferrer">
+        <a
+          className="callLink"
+          href={'/api/requests/' + r.id + '/failure-photo'}
+          target="_blank"
+          rel="noreferrer"
+        >
           Open photo
         </a>
       )}

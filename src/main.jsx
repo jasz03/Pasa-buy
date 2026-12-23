@@ -236,7 +236,12 @@ function App() {
             {user?.role === 'rider' ? null : user ? (
               <>
                 {!shop && <ServiceSwitch service={state.service} refresh={refresh} />}
-                <button className="username" aria-label="Account" onClick={() => open('account')}>
+                <button
+                  className="username"
+
+                  aria-label="Account"
+                  onClick={() => open('account')}
+                >
                   <UserRound size={18} />
                   <span>{shop ? user.name : user.name + ' · ' + user.role}</span>
                 </button>
@@ -250,7 +255,7 @@ function App() {
           </div>
         </div>
       </header>
-      {error && (
+      {error && user?.role !== 'admin' && (
         <div className="warning wrap">
           <p>{error}</p>
           <Support />
@@ -263,7 +268,7 @@ function App() {
           <Storefront {...{ state, refresh, open, sheet, loc, setLoc, setAuth }} />
         ) : (
           <Suspense fallback={<Skeleton label="Opening dashboard" />}>
-            <Operations state={state} refresh={refresh} open={open} />
+            <Operations {...{ state, refresh, open, error }} />
           </Suspense>
         )}
       </main>

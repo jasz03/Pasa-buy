@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { api, money, stamp } from './ui'
+import { api, money, Skeleton, stamp } from './ui'
 import { send } from './net'
 import { closed } from './OpsRequests'
 import { balance as remitBalance } from '../shared/earnings'
@@ -60,62 +60,71 @@ export function RiderAccount({ id, name, bookings, remittances, onRemit }) {
         </p>
       ))}
       {!pending.length && <p>All completed bookings are remitted.</p>}
-      {pending.map((b) => (
-        <label className="ops-remit" key={b.id}>
-          {onRemit && (
-            <input
-              type="checkbox"
-              checked={!skipped.includes(b.id)}
-              onChange={() =>
-                skip(skipped.includes(b.id) ? skipped.filter((x) => x !== b.id) : [...skipped, b.id])
-              }
-            />
-          )}
-          <span>
-            <b>{b.reference}</b>
-            <small>
-              {stamp(b.completedAt)} ·{' '}
-              {b.failed
-                ? 'Failed delivery · PASA-BUY repays the food'
-                : 'Collected ' +
-                  money(b.collected) +
-                  ' − food ' +
-                  money(b.food) +
-                  ' − rider pay ' +
-                  money(b.riderPay)}
-            </small>
-          </span>
-          <b>{money(b.due)}</b>
-        </label>
-      ))}
+      {pending.length > 0 && (
+        <div className="lines">
+          {pending.map((b) => (
+            <label className="ops-remit" key={b.id}>
+              {onRemit && (
+                <input
+                  type="checkbox"
+                  checked={!skipped.includes(b.id)}
+                  onChange={() =>
+                    skip(skipped.includes(b.id) ? skipped.filter((x) => x !== b.id) : [...skipped, b.id])
+                  }
+                />
+              )}
+              <span>
+                <b>{b.reference}</b>
+                <small>
+                  {stamp(b.completedAt)} ·{' '}
+                  {b.failed
+                    ? 'Failed delivery · PASA-BUY repays the food'
+                    : 'Collected ' +
+                      money(b.collected) +
+                      ' − food ' +
+                      money(b.food) +
+                      ' − rider pay ' +
+                      money(b.riderPay)}
+                </small>
+              </span>
+              <b>{money(b.due)}</b>
+            </label>
+          ))}
+        </div>
+      )}
       {onRemit && (pending.length > 0 || carried !== 0) && (
-        <form className="stack rule" onSubmit={submit}>
+        <form className="stack" onSubmit={submit}>
           <div className="row">
             <span>Due for {chosen.length} selected bookings</span>
             <strong>{money(due)}</strong>
           </div>
-          <label>
-            {paying ? 'Cash paid to rider (₱)' : 'Cash received (₱)'}
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              max="1000000"
-              step="0.01"
-              required
-              value={received}
-              onChange={(e) => setReceived(e.target.value)}
-            />
-          </label>
-          <label>
-            Note {differs ? '(required: amount differs)' : '(optional)'}
-            <input
-              maxLength={300}
-              required={differs}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </label>
+          <div className="ops-pair">
+            {' '}
+            <label>
+              {paying ? 'Cash paid to rider' : 'Cash received'}
+              <span className="peso">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  max="1000000"
+                  step="0.01"
+                  required
+                  value={received}
+                  onChange={(e) => setReceived(e.target.value)}
+                />
+              </span>
+            </label>
+            <label>
+              Note {differs ? '(required: amount differs)' : '(optional)'}
+              <input
+                maxLength={300}
+                required={differs}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </label>
+          </div>{' '}
           {error && (
             <p role="alert" className="warning">
               {error}
@@ -188,27 +197,57 @@ export function riderBalances({ bookings, remittances }) {
   })
 }
 
-export default function Remittance({ riderId: chosen }) {
+export default function Remittance({ riderId, pick }) {
   const { data, error, load } = useRemittances()
-  // From a rider on Home straight to that rider.
+  // A chosen rider can be below the list on a phone.
   useEffect(() => {
-    if (chosen && data) document.getElementById('remit-' + chosen)?.focus()
-  }, [chosen, !data])
-  if (error) return <p className="warning">{error}</p>
-  if (!data) return <p>Loading remittances…</p>
-  const riders = riderBalances(data)
-  if (!riders.length) return <p className="panel">No completed bookings to remit yet.</p>
-  return riders.map(({ riderId, name, bookings, remittances }) => (
-    <RiderAccount
-      key={riderId}
-      id={'remit-' + riderId}
-      name={name}
-      bookings={bookings}
-      remittances={remittances}
-      onRemit={async (body) => {
-        await send('remittances', { riderId, ...body })
-        await load()
-      }}
-    />
-  ))
+    if (riderId && data) document.getElementById('remit-' + riderId)?.focus()
+  }, [riderId, !data])
+  if (error && !data) return <p className="warning">{error}</p>
+  if (!data) return <Skeleton label="Loading remittances" />
+  const riders = riderBalances(data).sort((a, b) => Math.abs(b.due) - Math.abs(a.due))
+  if (!riders.length) return <p>No completed bookings to remit yet.</p>
+  const chosen = riders.find((x) => x.riderId === riderId) ?? riders[0]
+  return (
+    <div className="remitters">
+      <section className="bookingList" aria-label="Riders">
+        {riders.map((x) => (
+          <button
+            type="button"
+            className="bookingRow"
+            key={x.riderId}
+            aria-current={x === chosen}
+            onClick={() => pick(x.riderId)}
+          >
+            <span className="place">
+              <b>{x.name}</b>
+              <small>
+                {x.due < 0
+                  ? 'PASA-BUY owes this rider'
+                  : x.pending.length
+                    ? x.pending.length + (x.pending.length === 1 ? ' booking' : ' bookings')
+                    : x.due
+                      ? 'Earlier shortage'
+                      : 'All remitted'}
+              </small>
+            </span>
+            <b>{money(Math.abs(x.due))}</b>
+          </button>
+        ))}
+      </section>
+      <RiderAccount
+        key={chosen.riderId}
+        id={'remit-' + chosen.riderId}
+        name={chosen.name}
+        bookings={chosen.bookings}
+        remittances={chosen.remittances}
+        onRemit={async (body) => {
+          // The list is sorted by amount, so keep this rider open.
+          pick(chosen.riderId)
+          await send('remittances', { riderId: chosen.riderId, ...body })
+          await load()
+        }}
+      />
+    </div>
+  )
 }

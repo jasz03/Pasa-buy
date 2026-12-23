@@ -25,15 +25,14 @@ function Urgent({ item: [r, reasons], now, open, first }) {
   return (
     <li>
       <span className="tile" data-tone="warn">
-        <Icon size={20} />
+        <Icon size={22} />
       </span>
       <span className="place">
         <b>{attentionKinds[kind][0]}</b>
         {detail && <span>{detail}</span>}
         <small>
-          {r.reference} · {r.area}
+          {r.reference} · {r.riderName || r.area} · Waiting {waitText(waitedFor(r, kind, now))}
         </small>
-        <small>Waiting {waitText(waitedFor(r, kind, now))}</small>
         {others
           .filter((x) => !(isSearch(kind) && isSearch(x.kind)))
           .map((x) => (
@@ -52,7 +51,7 @@ function Urgent({ item: [r, reasons], now, open, first }) {
 }
 
 const Stat = ({ name, value, hint, ...props }) => (
-  <div className="panel" {...props}>
+  <div {...props}>
     <span>{name}</span>
     <strong>{value}</strong>
     <small>{hint}</small>
@@ -103,7 +102,7 @@ export default function AdminHome({ state, openBooking, show }) {
             hint={'From ' + count(holding.length, 'rider')}
           />
         </div>
-        <section className="panel stack homeUrgent" aria-label="Needs action">
+        <section aria-label="Needs action">
           <h2>
             Needs action <small role="status">({urgent.length})</small>
           </h2>
@@ -123,11 +122,11 @@ export default function AdminHome({ state, openBooking, show }) {
             </button>
           )}
         </section>
-        <section className="panel homeGoing" aria-label="In progress">
+        <section aria-label="In progress">
           <h2>In progress</h2>
           {!going.length && <p>Nothing in progress.</p>}
           {going.map((r) => (
-            <BookingRow key={r.id} request={r} now={now} open={openBooking} />
+            <BookingRow key={r.id} request={r} now={now} open={openBooking} tag />
           ))}
           {oldOrders > 0 && (
             <button className="link" onClick={() => show('Settings', 'Old orders')}>
@@ -136,11 +135,11 @@ export default function AdminHome({ state, openBooking, show }) {
           )}
         </section>
         <div className="homeSide">
-          <section className="panel" aria-label="Riders">
+          <section aria-label="Riders">
             <h2>Riders</h2>
             <RiderList riders={riders} requests={requests} />
           </section>
-          <section className="panel" aria-label="Cash to remit">
+          <section aria-label="Cash to remit">
             <h2>Cash to remit</h2>
             {error && <p className="warning">{error}</p>}
             {data && !holding.length && !owed.length && <p>No cash to remit.</p>}

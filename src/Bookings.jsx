@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Bike, Check, ChevronRight, Moon, Navigation, Phone } from 'lucide-react'
-import { api, money, stamp } from './ui'
+import { ArrowLeft, Bike, Check, ChevronRight, Moon, Navigation, Phone, UserRound } from 'lucide-react'
+import { api, money, Skeleton, stamp } from './ui'
 import { CancelAsk, Failure, FailForm, isSearch, needsAction, Reassign } from './Incidents'
 import { closed, ReasonButton, receiptJpeg, useAction } from './OpsRequests'
 import { Report } from './Reports'
@@ -24,7 +24,7 @@ const progressText = (r, now) =>
   statuses[r.status] + ' · ' + (closed(r) ? stamp(endedAt(r)) : waitText(minutesInStep(r, now)))
 const routeText = (r) => (r.store?.name ?? 'No store pinned') + ' to ' + r.area
 
-export function BookingRow({ request: r, reasons, now, open, current }) {
+export function BookingRow({ request: r, reasons, now, open, current, tag }) {
   return (
     <button type="button" className="bookingRow" aria-current={current} onClick={() => open(r.id)}>
       <span className="place">
@@ -32,10 +32,10 @@ export function BookingRow({ request: r, reasons, now, open, current }) {
         <small>
           {r.reference} · {r.riderName || 'No rider'}
         </small>
-        <small>{progressText(r, now)}</small>
-        {trackable(r) && <Steps status={r.status} mini />}
+        {!tag && <small>{progressText(r, now)}</small>}
         {reasons && <b className="needs">{attentionKinds[reasons[0].kind][0]}</b>}
       </span>
+      {tag && <small className="tag">{progressText(r, now)}</small>}
       <ChevronRight size={20} />
     </button>
   )
@@ -59,7 +59,7 @@ export function RiderList({ riders, requests }) {
           return (
             <li key={x.id}>
               <span className="tile" data-tone={tone}>
-                <Icon size={20} />
+                <Icon size={22} />
               </span>
               <span className="place">
                 <b>{x.name}</b>
@@ -100,7 +100,7 @@ function Timeline({ request: r }) {
     }
   }, [version])
   if (error) return <p className="warning">The timeline could not be loaded. {error}</p>
-  if (!events) return <p>Loading the timeline…</p>
+  if (!events) return <Skeleton label="Loading the timeline" />
   return (
     <ol className="timeline" aria-label="Timeline">
       {events.map((e, i) => (
@@ -185,13 +185,14 @@ function Places({ request: r }) {
   )
 }
 
-function Person({ role, name, phone }) {
+function Person({ role, icon: Icon, name, phone }) {
   return (
-    <div className="notice row">
-      <div>
+    <div className="lineRow">
+      <Icon size={22} />
+      <span>
         <small>{role}</small>
         <b>{name || 'No rider yet'}</b>
-      </div>
+      </span>
       {phone && (
         <a className="soft" href={'tel:' + phone} aria-label={'Call ' + name}>
           <Phone size={18} /> Call
@@ -212,16 +213,24 @@ function Booking({ request: r, reasons = [], state, refresh, back }) {
   const tabs = ['Timeline', 'List and money', 'Map', ...(r.riderId ? ['Chat'] : [])]
   // These two have their own forms below; the others only need words.
   const plain = reasons.filter((x) => !['report', 'cancel', 'failed'].includes(x.kind)).slice(0, 1)
+  const stuck = plain.some((x) => x.kind === 'stuck')
+  // While the customer has the list, only they can move the booking. A rider may have no number yet.
+  const callFirst =
+    r.status === 'approval' || !r.riderPhone
+      ? { role: 'customer', phone: r.phone }
+      : { role: 'rider', phone: r.riderPhone }
   useEffect(() => {
     card.current.focus({ preventScroll: true })
     if (innerWidth < 1000) scrollTo(0, 0)
     else if (card.current.getBoundingClientRect().top < 0) card.current.scrollIntoView()
   }, [])
   return (
-    <article ref={card} tabIndex={-1} className="panel stack" aria-label={'Request ' + r.reference}>
-      <button type="button" className="link bookingBack" onClick={back}>
-        <ArrowLeft size={20} /> All bookings
-      </button>
+    <article ref={card} tabIndex={-1} className="stack" aria-label={'Request ' + r.reference}>
+      <div className="bookingBack">
+        <button type="button" className="link" onClick={back}>
+          <ArrowLeft size={20} /> All bookings
+        </button>
+      </div>
       <div className="row bookingHead">
         <div>
           <h2>{r.reference}</h2>
@@ -243,6 +252,16 @@ function Booking({ request: r, reasons = [], state, refresh, back }) {
         <div className="warning" key={x.kind}>
           <h3>{attentionKinds[x.kind][0]}</h3>
           <p>{attentionKinds[x.kind][1]}</p>
+          {x.kind === 'stuck' && (
+            <div className="warningActions">
+              {callFirst.phone && (
+                <a className="primary" href={'tel:' + callFirst.phone}>
+                  <Phone size={18} /> Call {callFirst.role}
+                </a>
+              )}
+              <Reassign {...props} riders={riders} />
+            </div>
+          )}
         </div>
       ))}
       {plain.some((x) => isSearch(x.kind)) && (
@@ -257,9 +276,9 @@ function Booking({ request: r, reasons = [], state, refresh, back }) {
           {error}
         </p>
       )}
-      <div className="people">
-        <Person role="Customer" name={r.customerName} phone={r.phone} />
-        <Person role="Rider" name={r.riderName} phone={r.riderPhone} />
+      <div className="lines">
+        <Person role="Customer" icon={UserRound} name={r.customerName} phone={r.phone} />
+        <Person role="Rider" icon={Bike} name={r.riderName} phone={r.riderPhone} />
       </div>
       <div className="choices" role="group" aria-label="Booking details">
         {tabs.map((name) => (
@@ -278,8 +297,8 @@ function Booking({ request: r, reasons = [], state, refresh, back }) {
           <Report key={x.id} report={x} request={r} refresh={refresh} />
         ))}
       {!closed(r) && (
-        <div className="stack rule">
-          {trackable(r) && <Reassign {...props} riders={riders} />}
+        <div className="lines">
+          {trackable(r) && !stuck && <Reassign {...props} riders={riders} />}
           {r.status === 'purchased' && <FailForm {...{ act, busy, fail }} admin toJpeg={receiptJpeg} />}
           {r.status !== 'purchased' && !r.cancelAsk && (
             <ReasonButton
@@ -359,7 +378,7 @@ export default function Bookings({ state, refresh, selected, select }) {
           }}
         />
       </div>
-      <section className="panel bookingList" aria-label="Bookings">
+      <section className="bookingList" aria-label="Bookings">
         {!text && filter === 'problems' && list.length > 0 && (
           <small>
             Money given back, all time: {money(given.reduce((sum, x) => sum + x, 0))}. It is not
@@ -394,7 +413,7 @@ export default function Bookings({ state, refresh, selected, select }) {
           {...{ state, refresh, back }}
         />
       ) : (
-        <p className="panel bookingEmpty">Choose a booking to see its details here.</p>
+        <p className="bookingEmpty">Choose a booking to see its details here.</p>
       )}
     </div>
   )
