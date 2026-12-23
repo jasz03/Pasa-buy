@@ -80,7 +80,7 @@ PASA-BUY needs an address that is on all day, uses HTTPS, and keeps its database
 | D2 | Job alerts | Sound and notification for a new request, showing area, store and fee only, never customer details | Lacks | Launch | M, shared with C3 | Yes |
 | D3 | Backup job alerts by Telegram | A Telegram bot sends the same short alert, for phones that silence web notifications. Bots are free to use [\[19\]][19] | Lacks | Soon | S | Yes |
 | D4 | Accept or reject | Accept, pass, or give the request back with a reason | Has | – | – | Yes |
-| D5 | Navigation | Route to the store then the customer, plus Google Maps. Not yet tested with the real map key or on a phone | Has | – | – | Yes |
+| D5 | Navigation | Turn-by-turn directions with voice to the store then the customer, plus Google Maps. Works with the real map key; not yet tested on a phone | Has | – | – | Yes |
 | D6 | Delivery failed or refused | Ends a booking after purchase when the customer is absent, refuses or cannot pay, with reason and photo. Frees the rider and sends the case to the admin. Grab has said it fully reimburses riders for unclaimed orders [\[14\]][14] | Lacks | Launch | M | Yes. **Who bears the food cost is your decision** |
 | D7 | Limit on food cost | A highest food amount per booking, because the rider pays first. Grab capped cash orders at ₱1,000 in 2023 to reduce fraud risk [\[20\]][20], and Pabili at ₱2,000 in 2020 [\[10\]][10] | Lacks | Launch | S | Yes. You set the amount |
 | D8 | Earnings | Totals today | Partly: all-time only | Soon | S | Yes |

@@ -1,8 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Navigation } from 'lucide-react'
+import {
+  ArrowUp,
+  ArrowUpLeft,
+  ArrowUpRight,
+  CornerUpLeft,
+  CornerUpRight,
+  MapPin,
+  Navigation,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
 import { api } from './ui'
 import { MapView } from './Map'
-import { progress } from '../shared/route'
+import { arriveWithin, cue, nextTurn, progress, turnText } from '../shared/route'
 import { poll } from './net'
 
 const distanceText = (m) => (m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km')
@@ -15,6 +25,60 @@ const remembered = (id) => {
   }
 }
 export const trackable = (r) => ['claimed', 'approval', 'confirmed', 'purchased'].includes(r.status)
+
+const turnIcon = (type) =>
+  type.startsWith('DestinationReached')
+    ? MapPin
+    : /(slight|keep|exit|merge|ramp).*left/i.test(type)
+      ? ArrowUpLeft
+      : /(slight|keep|exit|merge|ramp).*right/i.test(type)
+        ? ArrowUpRight
+        : /left/i.test(type)
+          ? CornerUpLeft
+          : /right/i.test(type)
+            ? CornerUpRight
+            : ArrowUp
+
+// Spoken directions from the phone itself. The choice stays on the phone.
+const speech = window.speechSynthesis
+function useVoice() {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem('voice') !== 'off'
+    } catch {
+      return true
+    }
+  })
+  const [problem, setProblem] = useState(speech ? '' : 'none')
+  function speak(text) {
+    if (!speech || !text) return
+    // After a reload browsers block speech until the page is touched.
+    if (navigator.userActivation?.hasBeenActive === false) return setProblem('blocked')
+    const words = new SpeechSynthesisUtterance(text)
+    words.lang = 'en-US'
+    words.onstart = () => setProblem('')
+    words.onerror = (e) => {
+      if (e.error === 'not-allowed') setProblem('blocked')
+      else if (/unavailable|synthesis-failed/.test(e.error)) setProblem('none')
+    }
+    speech.speak(words)
+  }
+  function toggle(text) {
+    if (on && problem === 'blocked') {
+      setProblem('')
+      return speak(text || 'Voice is on.')
+    }
+    try {
+      localStorage.setItem('voice', on ? 'off' : 'on')
+    } catch {
+      /* The choice then lasts until the page closes. */
+    }
+    setOn(!on)
+    if (on) speech.cancel()
+    else speak('Voice is on.')
+  }
+  return { on, problem, say: (text) => on && speak(text), toggle }
+}
 
 // The rider's screen: to the store, then to the customer once the purchase is recorded.
 export function RiderNavigation({ request: r }) {
@@ -31,10 +95,20 @@ export function RiderNavigation({ request: r }) {
   const key = target && target.lat + ',' + target.lng
   const current = reply?.key === key ? reply : null
   const route = current?.line ? current : null
+  const now = route && position && progress(route.line, position)
+  const weak = position?.accuracy > 100
+  const lost = now && now.off > 50 + Math.min(position.accuracy, 100)
+  const arrived = now && !lost && now.left < arriveWithin
+  const turn = now && !lost && nextTurn(route.steps ?? [], now)
   const sentAt = useRef(0),
     askedAt = useRef(0),
     asking = useRef(0),
-    offCount = useRef(0)
+    offCount = useRef(0),
+    spoken = useRef({}),
+    toldLost = useRef(false)
+  const voice = useVoice()
+  // Speech never includes the customer's name or address.
+  const place = toCustomer ? "the customer's location" : 'the store'
 
   useEffect(() => {
     if (!started) return
@@ -80,6 +154,7 @@ export function RiderNavigation({ request: r }) {
     askedAt.current = 0
     offCount.current = 0
     asking.current++
+    return () => speech?.cancel()
   }, [key])
 
   useEffect(() => {
@@ -92,12 +167,16 @@ export function RiderNavigation({ request: r }) {
       )
     }
     if (route) {
-      const lost = progress(route.line, position).off > 50 + Math.min(position.accuracy, 100)
       offCount.current = lost ? offCount.current + 1 : 0
+      if (!lost) toldLost.current = false
     }
     // Two fixes off the route, and at least 30 seconds between requests, to protect the free limit.
     if ((route && offCount.current < 2) || Date.now() - askedAt.current < 30000) return
     askedAt.current = Date.now()
+    if (route && !weak && !toldLost.current) {
+      toldLost.current = true
+      voice.say('Finding a new route.')
+    }
     const id = ++asking.current
     api('requests/' + r.id + '/route', { lat: position.lat, lng: position.lng })
       .catch(() => ({ problem: 'No connection. The route will load when your signal returns.' }))
@@ -111,9 +190,19 @@ export function RiderNavigation({ request: r }) {
       })
   }, [position, key])
 
+  // A wrong position must not announce a wrong turn.
+  useEffect(() => {
+    if (!now || weak || lost) return
+    if (spoken.current.line !== route.line) {
+      spoken.current = { line: route.line, said: new Set() }
+      const first = route.steps?.[0]
+      if (first?.type === 'StartAt' && !arrived) voice.say(first.text)
+    }
+    if (turn) voice.say(cue(turn, spoken.current.said, place))
+  }, [position, route?.line])
+
   if (!target) return null
   const name = toCustomer ? r.customerName : r.store.name
-  const now = route && position && progress(route.line, position)
   const start = () => {
     try {
       sessionStorage.setItem('trip', r.id)
@@ -122,9 +211,55 @@ export function RiderNavigation({ request: r }) {
     }
     setGps('')
     setBlocked(false)
+    // Said during the tap, because phones allow later speech only after that.
+    if (!started) voice.say('Navigation started.')
     setStarted(true)
     setAttempt(attempt + 1)
   }
+  const TurnIcon = turn && turnIcon(turn.step.type)
+  const banner = arrived ? (
+    <div className="turn">
+      <MapPin size={30} />
+      <b role="status">You have arrived.</b>
+    </div>
+  ) : lost ? (
+    <div className="turn">
+      <b role="status">You left the route.</b>
+    </div>
+  ) : (
+    turn && (
+      <div className="turn">
+        <TurnIcon size={34} />
+        <div>
+          <b>{turnText(turn.step, place)}</b>
+          <span>in {distanceText(turn.distance)}</span>
+          {turn.then && <small>Then: {turnText(turn.then, place)}</small>}
+        </div>
+      </div>
+    )
+  )
+  const trip = (
+    <div className="row">
+      {now && !arrived && (
+        <span>
+          <b>{distanceText(now.left)}</b> ·{' '}
+          <span>About {minutes((route.time * now.left) / (now.total || 1))}</span>
+        </span>
+      )}
+      {voice.problem === 'none' ? (
+        <small>Voice is unavailable on this phone.</small>
+      ) : (
+        <button
+          type="button"
+          className="soft"
+          onClick={() => voice.toggle(turn && turnText(turn.step, place))}
+        >
+          {voice.on ? <Volume2 size={17} /> : <VolumeX size={17} />}
+          {!voice.on ? 'Voice off' : voice.problem ? 'Tap for voice' : 'Voice on'}
+        </button>
+      )}
+    </div>
+  )
   return (
     <section className="stack rule" aria-label="Navigation">
       <h3>
@@ -133,22 +268,18 @@ export function RiderNavigation({ request: r }) {
       </h3>
       {started && (
         <>
-          {now &&
-            (now.left < 40 ? (
-              <b role="status">You have arrived.</b>
-            ) : (
-              <div className="row">
-                <b>{distanceText(now.left)}</b>
-                <span>About {minutes((route.time * now.left) / (now.total || 1))}</span>
-              </div>
-            ))}
           <MapView
             pins={[
               { pin: target, label: (toCustomer ? 'Customer: ' : 'Store: ') + name, store: !toCustomer },
             ]}
             line={route?.line}
             live={position}
-          />
+            follow
+            banner={banner}
+          >
+            {trip}
+          </MapView>
+          {trip}
           {!position && !gps && <p role="status">Finding your location…</p>}
           {gps && (
             <p role="alert" className="warning">

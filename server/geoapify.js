@@ -31,12 +31,23 @@ export function readAddress(place) {
   };
 }
 
+// Turn instructions with their place on the line. One broken step makes the rest untrustworthy, so then there are none.
+function readSteps(legs, last) {
+  if (legs?.length !== 1 || !Array.isArray(legs[0]?.steps)) return [];
+  const steps = legs[0].steps.map(step => ({
+    at: step?.from_index, text: step?.instruction?.text, type: step?.instruction?.type,
+  }));
+  const good = steps.every(({ at, text, type }, i) => Number.isInteger(at) && at >= (steps[i - 1]?.at ?? 0) && at <= last
+    && typeof text === 'string' && text && typeof type === 'string');
+  return good ? steps : [];
+}
+
 export function readRoute(data) {
   const route = data?.features?.[0];
   const line = (route?.geometry?.coordinates ?? []).flat().map(([lng, lat]) => ({ lat, lng }));
-  const { distance, time } = route?.properties ?? {};
+  const { distance, time, legs } = route?.properties ?? {};
   if (line.length < 2 || !Number.isFinite(distance) || !Number.isFinite(time)) throw failure('none');
-  return { line, distance: Math.round(distance), time: Math.round(time) };
+  return { line, distance: Math.round(distance), time: Math.round(time), steps: readSteps(legs, line.length - 1) };
 }
 
 // `usage` reads and writes { day, count }, so a restart does not reset the day's count.
@@ -96,7 +107,7 @@ export function createMaps({ key, usage, now = Date.now }) {
       const waypoints = from.lat.toFixed(4) + ',' + from.lng.toFixed(4) + '|' + to.lat.toFixed(5) + ',' + to.lng.toFixed(5);
       try {
         return await cached('route ' + waypoints, async () =>
-          readRoute(await ask('routing', { waypoints, mode: 'motorcycle' }, dailyCap)));
+          readRoute(await ask('routing', { waypoints, mode: 'motorcycle', details: 'instruction_details' }, dailyCap)));
       } catch (error) {
         return { problem: problems.route[error.kind] ?? problems.route.down };
       }

@@ -750,7 +750,7 @@ body:has(dialog[open], .mapBox.expanded) {
   gap: 24px;
   align-items: start;
 }
-.mapBox {
+.mapFrame {
   position: relative;
 }
 .mapview {
@@ -783,6 +783,12 @@ body:has(dialog[open], .mapBox.expanded) {
   display: flex;
   flex-direction: column;
 }
+.expanded .mapFrame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .expanded .mapview {
   flex: 1;
   height: auto;
@@ -792,6 +798,40 @@ body:has(dialog[open], .mapBox.expanded) {
 .expanded .mapExpand {
   top: max(14px, env(safe-area-inset-top));
   right: 14px;
+}
+.mapExpand.mapFollow,
+.expanded .mapFollow {
+  top: auto;
+  bottom: 40px;
+}
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: white;
+  overflow-wrap: anywhere;
+}
+.turn > svg {
+  flex-shrink: 0;
+}
+.turn div {
+  display: grid;
+  gap: 2px;
+}
+.turn b {
+  font-size: 19px;
+}
+.turn small {
+  color: inherit;
+}
+.expanded .turn {
+  margin: 0;
+  border-radius: 0;
+  padding-top: max(14px, env(safe-area-inset-top));
 }
 .mapSheet {
   width: min(640px, 100%);

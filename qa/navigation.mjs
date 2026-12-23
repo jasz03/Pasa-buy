@@ -1,4 +1,5 @@
-// Rider navigation and live location in Chrome, with a simulated GPS and a stand-in route service.
+// Rider navigation, spoken directions and live location in Chrome, with a simulated GPS and voice and a
+// stand-in route service. Only the way to the store has directions.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,13 +11,20 @@ import { buildApp } from '../server/app.js'
 const dir = mkdtempSync(join(tmpdir(), 'pasa-navigation-qa-'))
 const store = { lat: 8.05, lng: 126.063 }
 const home = { lat: 8.0445, lng: 126.063 }
+const corner = { lat: 8.052, lng: 126.063 }
+const steps = [
+  { at: 0, type: 'StartAt', text: 'Drive south.' },
+  { at: 1, type: 'Left', text: 'Turn left onto Main Road.' },
+  { at: 2, type: 'DestinationReached', text: 'You have arrived at your destination.' },
+]
 let routes = 0
 let limited = false
 const maps = {
   route: async (from, to) => {
     if (limited) return { problem: 'The free daily route limit is reached. Use Open in Google Maps.' }
     routes++
-    return { line: [from, to], distance: 1000, time: 180 }
+    if (to.lat === home.lat) return { line: [from, to], distance: 1000, time: 180, steps: [] }
+    return { line: [from, corner, to], distance: 1000, time: 180, steps }
   },
 }
 const app = await buildApp({ dbPath: join(dir, 'qa.sqlite'), maps })
@@ -73,6 +81,23 @@ try {
   })
   const r = await post(buyer, 'requests', { quoteId: quote.id, requestText: '1 Burger' })
 
+  await rider.addInitScript(() => {
+    window.spoken = []
+    const speak = (x) => {
+      window.spoken.push(x.text)
+      x.onstart?.()
+    }
+    Object.defineProperty(window, 'speechSynthesis', { value: { speak, cancel() {} } })
+    // A browser that forgets the earlier tap when the page reloads.
+    if (sessionStorage.getItem('forgetful')) {
+      const activation = { hasBeenActive: false }
+      Object.defineProperty(navigator, 'userActivation', { value: activation })
+      addEventListener('pointerdown', () => (activation.hasBeenActive = true), true)
+    }
+  })
+  const spoken = () => rider.evaluate(() => window.spoken)
+  const heard = (text) =>
+    rider.waitForFunction((x) => window.spoken.some((y) => y.includes(x)), text, { polling: 100 })
   await rider.clock.install()
   await rider.goto(url)
   assert.equal(await rider.getByRole('region', { name: 'Navigation' }).count(), 0)
@@ -100,6 +125,10 @@ try {
   await rider.waitForTimeout(1200)
   await shot(rider, 'navigation')
 
+  await heard('Drive south.')
+  assert.deepEqual(await spoken(), ['Navigation started.', 'Drive south.'])
+  await nav.getByText('Then: Arrive at the store.').waitFor()
+
   // On the route: distance falls without a new request.
   await move(8.055, 126.063)
   await nav.getByText('560 m').waitFor()
@@ -113,9 +142,58 @@ try {
   assert.equal(routes, 1)
   await move(8.055, 126.0661)
   await until(() => routes === 2, 'No new route after leaving it')
+  await heard('Finding a new route.')
   await move(8.055, 126.0662)
   await rider.waitForTimeout(300)
   assert.equal(routes, 2)
+
+  // Weak GPS stays silent. Each call is spoken once.
+  const before = (await spoken()).length
+  await move(8.0529, 126.06393, 300)
+  await nav.getByText('Weak GPS signal. Your position may be wrong.').waitFor()
+  await rider.waitForTimeout(300)
+  assert.equal((await spoken()).length, before)
+  await move(8.0529, 126.06393)
+  await heard('In 140 meters, turn left onto Main Road.')
+  await move(8.05285, 126.0639)
+  await nav.getByText('in 140 m').waitFor()
+  await rider.waitForTimeout(300)
+  assert.equal((await spoken()).length, before + 1)
+  await shot(rider, 'directions')
+
+  // Dragging the map stops following until Follow me.
+  const map = await nav.locator('.mapview').boundingBox()
+  await rider.mouse.move(map.x + 100, map.y + 150)
+  await rider.mouse.down()
+  await rider.mouse.move(map.x + 180, map.y + 200, { steps: 5 })
+  await rider.mouse.up()
+  const follow = nav.getByRole('button', { name: 'Follow me' })
+  await follow.waitFor()
+  await shot(rider, 'follow')
+  await follow.click()
+  await follow.waitFor({ state: 'detached' })
+  await click(rider, 'Expand map')
+  await nav.locator('.mapBox.expanded').getByText('Turn left onto Main Road.').waitFor()
+  await rider.waitForTimeout(800)
+  await shot(rider, 'directions-large')
+  await click(rider, 'Close map')
+
+  // Voice off is remembered. After a reload some browsers need one tap before speech.
+  await click(rider, 'Voice on')
+  await rider.reload()
+  await nav.getByText('Turn left onto Main Road.').waitFor()
+  assert.deepEqual(await spoken(), [])
+  await click(rider, 'Voice off')
+  await heard('Voice is on.')
+  await rider.evaluate(() => sessionStorage.setItem('forgetful', '1'))
+  await rider.reload()
+  await nav.getByRole('button', { name: 'Tap for voice' }).waitFor()
+  assert.deepEqual(await spoken(), [])
+  await click(rider, 'Tap for voice')
+  await heard('Turn left onto Main Road.')
+  await nav.getByRole('button', { name: 'Voice on' }).waitFor()
+  await move(8.0501, 126.063)
+  await heard('You have arrived at the store.')
 
   // The customer and admin see the rider.
   await buyer.goto(url)
@@ -146,6 +224,7 @@ try {
   await rider.clock.fastForward(31000)
   await move(8.0446, 126.063)
   await nav.getByText('You have arrived.').waitFor()
+  assert.doesNotMatch((await spoken()).join(), /Ana|Blue gate|Minute/)
 
   await post(rider, `requests/${r.id}/deliver`, { cash: 100000 })
   await rider.clock.fastForward(8000)
@@ -159,7 +238,7 @@ try {
     )
   assert.deepEqual(errors, [])
   console.log(
-    'Navigation passed: denied GPS, route, reroute, weak signal, tracking, limit and end of trip'
+    'Navigation passed: denied GPS, route, spoken turns, reroute, weak signal, follow, voice off, tracking, limit and end of trip'
   )
 } finally {
   await browser?.close()

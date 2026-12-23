@@ -67,9 +67,9 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `server/geoapify.js` | Address of a pin and road routes from the Geoapify free plan; daily cap and cache |
 | `shared/attention.js` | When a booking needs the admin |
 | `shared/service.js` | Problem types; why the service is closed |
-| `shared/route.js` | Distance off a route and distance left |
+| `shared/route.js` | Distance off a route and distance left; next turn and when to speak it |
 | `src/net.js` | All calls to the server: time limit, safe repeats, polling, unsent draft |
-| `src/Tracking.jsx` | Rider navigation; live rider location for the customer and admin |
+| `src/Tracking.jsx` | Rider navigation with turns and voice; live rider location for the customer and admin |
 | `shared/requests.js` | Turns typed text into item rows, keeps manual edits; limits |
 | `src/Storefront.jsx` | Customer screens |
 | `src/OpsRequests.jsx`, `src/Remittance.jsx` | Rider and admin request screens |
@@ -125,7 +125,7 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 ## Not built or undecided
 
 - **Undecided:** distance fee values, requests with more than one store, pins outside coverage or close to an area edge (see `docs/DELIVERY-AREAS.md`), how long to keep photos and chat.
-- **Not built:** distance-based fee, voice or turn-by-turn directions (Google Maps link instead), online payment, phone verification, SMS alerts, self-service password recovery, changing your own password, rider problem reports, long-waiting charge for requests.
+- **Not built:** distance-based fee, tracking with the screen off, offline maps, online payment, phone verification, SMS alerts, self-service password recovery, changing your own password, rider problem reports, long-waiting charge for requests.
 - Runs locally on one computer. It is not publicly deployed; the owner has not chosen an address (`docs/GO-LIVE.md`).
 
 ## More detail

@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { LocateFixed, MapPin, Maximize2, Minimize2, Undo2 } from 'lucide-react'
+import { LocateFixed, MapPin, Navigation, Maximize2, Minimize2, Undo2 } from 'lucide-react'
 import { api, money } from './ui'
 import { FeeLines } from './RequestParts'
 
@@ -19,14 +19,28 @@ const storeMarker = L.divIcon({ ...marker.options, className: 'pinIcon storePin'
 const plainText = (text) => Object.assign(document.createElement('span'), { textContent: text })
 
 // `pin` is one editable pin, `points` a boundary, `pins` a fixed set of named places.
-// `line` is a route and `live` the rider's moving position. `children` show below the full-screen map.
-export function MapView({ pin, onChange, points, pins, line, live, zoom = 15, children }) {
+// `line` is a route and `live` the rider's moving position, which `follow` keeps in the middle.
+// `banner` shows above the map and `children` below the full-screen map.
+export function MapView({
+  pin,
+  onChange,
+  points,
+  pins,
+  line,
+  live,
+  follow,
+  banner,
+  zoom = 15,
+  children,
+}) {
   const box = useRef(),
     node = useRef(),
     map = useRef(),
-    change = useRef(onChange)
+    change = useRef(onChange),
+    centred = useRef(false)
   const [failed, setFailed] = useState(false),
-    [expanded, expand] = useState(false)
+    [expanded, expand] = useState(false),
+    [following, setFollowing] = useState(true)
   change.current = onChange
   useEffect(() => {
     if (!expanded) return
@@ -63,6 +77,7 @@ export function MapView({ pin, onChange, points, pins, line, live, zoom = 15, ch
     const error = () => setFailed(true)
     tiles.on('tileerror', error)
     tiles.on('tileload', () => setFailed(false))
+    el.on('dragstart', () => setFollowing(false))
     el.on('click', (e) => change.current?.(point(e.latlng)))
     const obs = new ResizeObserver(() => el.invalidateSize())
     obs.observe(node.current)
@@ -89,12 +104,13 @@ export function MapView({ pin, onChange, points, pins, line, live, zoom = 15, ch
           .bindTooltip(plainText(label), { permanent: true, direction: 'top', offset: [0, -36] })
           .addTo(layer)
       if (line) L.polyline(line, { color: '#c8102e', weight: 5, opacity: 0.8 }).addTo(layer)
-      map.current.fitBounds(L.latLngBounds([...pins.map((x) => x.pin), ...(line ?? [])]), {
-        padding: [55, 55],
-        maxZoom: 16,
-        // Leaflet throws if a map is closed during its zoom animation.
-        animate: false,
-      })
+      if (!follow || !live)
+        map.current.fitBounds(L.latLngBounds([...pins.map((x) => x.pin), ...(line ?? [])]), {
+          padding: [55, 55],
+          maxZoom: 16,
+          // Leaflet throws if a map is closed during its zoom animation.
+          animate: false,
+        })
     }
     return () => layer.remove()
   }, [pin, points, JSON.stringify(pins), line])
@@ -110,21 +126,39 @@ export function MapView({ pin, onChange, points, pins, line, live, zoom = 15, ch
     })
       .bindTooltip('Rider')
       .addTo(map.current)
-    if (!map.current.getBounds().contains(live)) map.current.panTo(live)
+    if (follow && following) {
+      map.current.setView(live, centred.current ? map.current.getZoom() : 17, { animate: false })
+      centred.current = true
+    } else if (!follow && !map.current.getBounds().contains(live)) map.current.panTo(live)
     return () => dot.remove()
-  }, [live?.lat, live?.lng])
+  }, [live?.lat, live?.lng, following])
   return (
     <div ref={box} className={expanded ? 'mapBox expanded' : 'mapBox'}>
-      <div ref={node} className="mapview" aria-label="Delivery map" />
-      <button
-        type="button"
-        className="mapExpand"
-        aria-expanded={expanded}
-        onClick={() => expand(!expanded)}
-      >
-        {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-        {expanded ? 'Close map' : 'Expand map'}
-      </button>
+      {banner}
+      <div className="mapFrame">
+        <div ref={node} className="mapview" aria-label="Delivery map" />
+        <button
+          type="button"
+          className="mapExpand"
+          aria-expanded={expanded}
+          onClick={() => expand(!expanded)}
+        >
+          {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+          {expanded ? 'Close map' : 'Expand map'}
+        </button>
+        {follow && live && !following && (
+          <button
+            type="button"
+            className="mapExpand mapFollow"
+            onClick={() => {
+              centred.current = false
+              setFollowing(true)
+            }}
+          >
+            <Navigation size={17} /> Follow me
+          </button>
+        )}
+      </div>
       {expanded && children && (
         <div className="mapSheet stack">
           {children}

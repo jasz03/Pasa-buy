@@ -27,7 +27,9 @@
 |---|---|---|
 | Map | Leaflet with public OpenStreetMap tiles | Best effort, no guarantee. Access can be withdrawn. |
 | Address of a pin, road route | [Geoapify free plan](https://www.geoapify.com/pricing/) | 3,000 credits a day, 5 requests a second. Commercial use allowed. One address or one route is 1 credit. |
-| Turn-by-turn and voice | "Open in Google Maps" link | No key and no cost |
+| Turn-by-turn directions | Geoapify, in the same request as the route | No extra credit. English; no Filipino or Bisaya |
+| Voice | The phone's own browser voice | No key and no cost |
+| Backup | "Open in Google Maps" link | No key and no cost |
 | Rider location | The phone's GPS and our own server | None |
 
 - The key is `GEOAPIFY_KEY` in `.env`, which Git ignores. It is read only by the server (`server/geoapify.js`).
@@ -55,7 +57,7 @@
 - **Read location without HTTPS.** Only `localhost` is exempt.
 - **Force location permission.** After a rider refuses, only the rider can change it in the browser settings.
 - **Give accurate positions without a good GPS signal,** or load new map areas and routes without internet.
-- **Match a native navigation app** for spoken directions, lane guidance or live traffic.
+- **Match a native navigation app** for lane guidance, live traffic or a map that turns with the rider.
 
 ## D. Testing on a real phone over HTTPS, free
 

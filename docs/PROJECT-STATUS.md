@@ -5,6 +5,8 @@
 
 ---
 
+> **Update, 23 December 2026 (rider directions):** riders get the next turn, spoken directions and a map that follows them, inside PASA-BUY. It is not yet tested on a phone. No migration, and 83 tests pass.
+>
 > **Update, 23 December 2026 (Stage 7, preparation):** a health check for an outside monitor, a script that starts PASA-BUY by itself (not switched on) and the [go-live checklist](GO-LIVE.md). There is no permanent address yet, and 82 tests pass.
 >
 > **Update, 22 December 2026 (Stage 6):** customers can report a problem and the admin answers it, the admin can pause the service or set opening hours, and the support contact shows even when the server is down. Migration 10 is new, and 81 tests pass.

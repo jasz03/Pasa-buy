@@ -2,11 +2,18 @@
 
 **Last updated:** 23 December 2026
 **Branch:** `main` (no Git remote configured)
-**Latest code commit:** `feat(golive): add health check, start script and go-live checklist`
+**Latest code commit:** `feat(navigation): add turn-by-turn directions with voice`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: Stage 7 preparation
+## Latest change: rider directions and voice
+
+- The owner chose to improve the web app instead of an Android app: riders keep the screen on, and a short tracking pause is acceptable. See the [design](../superpowers/specs/2026-12-23-rider-navigation-design.md).
+- `readRoute()` returns `steps`; if one step is broken it returns none, and the route line still works. `nextTurn()` and `cue()` in `shared/route.js` decide the turn and the speech. `useVoice()` in `src/Tracking.jsx` speaks.
+- Speech never contains a customer name or address. It is silent when GPS accuracy is worse than 100 m.
+- Checked with a simulated GPS and voice, and one real Geoapify route in Trento. Real voice, motorcycle use and iPhone are **not tested**.
+
+## Before that: Stage 7 preparation
 
 - R1, R4, A14 and R19 are **not finished**: they wait for the owner's address, phone tests and trial. Everything left is in [GO-LIVE.md](../GO-LIVE.md). Do not set up an address, account or scheduled task without the owner's word.
 - Checked through a Cloudflare Quick Tunnel to the test server: sign-in, secure cookies, the real Geoapify key and one real push. No phone was used.

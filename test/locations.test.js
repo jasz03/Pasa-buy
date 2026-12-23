@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { buildApp } from '../server/app.js';
 import { migrations, runMigrations } from '../server/migrations.js';
 import { createMaps, readAddress, readRoute } from '../server/geoapify.js';
-import { progress } from '../shared/route.js';
+import { cue, nextTurn, progress, turnText } from '../shared/route.js';
 import { defaults, resolveArea } from '../server/pricing.js';
 import boundaries from '../server/areas.json' with { type: 'json' };
 
@@ -186,6 +186,8 @@ test('Geoapify is cached, stays below the free limit and reports problems', asyn
   const to = { lat: 8.05, lng: 126.07 };
   const route = await maps.route(trento, to);
   assert.deepEqual([route.distance, route.time, route.line.length, route.line[0]], [1234, 201, 4, { lat: 8.04, lng: 126.06 }]);
+  assert.deepEqual(route.steps, []);
+  assert.equal(calls[1].searchParams.get('details'), 'instruction_details');
   assert.equal(calls[1].searchParams.get('waypoints'), '8.0445,126.0630|8.05000,126.07000');
 
   // Addresses stop first; routes stop below 3,000. A cached route still works. The next day starts again.
@@ -230,4 +232,40 @@ test('progress measures distance off the route and distance left', () => {
   near(end.left, 0);
   const side = progress(line, { lat: 8.005, lng: 126.001 });
   near(side.off, 110.2); near(side.left, start.total - 556.6);
+});
+
+test('directions are read safely, spoken once and never early', () => {
+  const step = (from_index, type, text) => ({ from_index, instruction: { type, text } });
+  const reply = steps => ({ features: [{
+    properties: { distance: 1100, time: 200, legs: [{ steps }] },
+    geometry: { type: 'MultiLineString', coordinates: [[[126, 8], [126, 8.005], [126, 8.0052], [126, 8.01]]] },
+  }] });
+  const good = [step(0, 'StartAt', 'Drive north.'), step(1, 'Left', 'Turn left.'), step(2, 'Right', 'Turn right.'),
+    step(3, 'DestinationReachedLeft', 'Your destination is on the left.')];
+  // One bad step makes the turns untrustworthy, so none are shown.
+  for (const bad of [step(9, 'Left', 'Turn left.'), step(1.5, 'Left', 'x'), step(1, 'Left', ''), step(1, 'Left'), {}, null]) {
+    assert.deepEqual(readRoute(reply([good[0], bad])).steps, []);
+  }
+  assert.deepEqual(readRoute(reply(undefined)).steps, []);
+  const { line, steps } = readRoute(reply(good));
+  assert.deepEqual(steps[1], { at: 1, type: 'Left', text: 'Turn left.' });
+
+  const said = new Set();
+  const at = lat => nextTurn(steps, progress(line, { lat, lng: 126 }));
+  const say = lat => cue(at(lat), said, 'the store');
+  assert.equal(nextTurn([], progress(line, line[0])), null);
+  assert.equal(at(8).step.type, 'Left');
+  assert.equal(at(8).then.type, 'Right');
+  assert.equal(say(8), '');
+  assert.equal(say(8.0033), 'In 190 meters, turn left.');
+  assert.equal(say(8.0035), '');
+  assert.equal(say(8.0047), 'Turn left.');
+  assert.equal(say(8.0048), '');
+  // The next turn is 22 m later: spoken once, without a distance.
+  assert.equal(say(8.00505), 'Turn right.');
+  assert.equal(say(8.0051), '');
+  assert.equal(say(8.0085), 'In 170 meters, you will arrive at the store.');
+  assert.equal(say(8.0098), 'You have arrived at the store.');
+  assert.equal(say(8.01), '');
+  assert.equal(turnText(steps[3], 'the customer'), 'Arrive at the customer.');
 });

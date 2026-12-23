@@ -1,6 +1,6 @@
 # Rider navigation with directions and voice
 
-Status: waiting for the owner's approval. Nothing is built.
+Status: approved and built on 23 December 2026. The ride test on real phones is still to do.
 
 ## Goal
 
