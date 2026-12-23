@@ -208,6 +208,16 @@ export const migrations = [
     name: 'store distance limit',
     sql: `UPDATE config SET value=json_set(value, '$.limits.storeKm', 10) WHERE key='settings';`,
   },
+  {
+    id: 12,
+    name: 'photos in the booking chat',
+    // Removed together with the chat message, so the 90-day rule covers them.
+    sql: `
+      CREATE TABLE message_photos(
+        messageId INTEGER PRIMARY KEY REFERENCES request_messages(id) ON DELETE CASCADE, image BLOB NOT NULL
+      );
+    `,
+  },
 ];
 
 function fingerprint(migration) {

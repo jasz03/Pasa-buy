@@ -7,16 +7,14 @@ import {
   ListChecks,
   MapPin,
   MessageCircle,
-  Minus,
   Plus,
   ShieldCheck,
   ShoppingBag,
   Store,
-  Trash2,
 } from 'lucide-react'
 import { api, Modal, money, useWide } from './ui'
 import Location, { MapView } from './Map'
-import { FeeLines, statusText, Steps } from './RequestParts'
+import { FeeLines, ItemRow, statusText, Steps } from './RequestParts'
 import Requests, { isActive } from './Requests'
 import { Support } from './Support'
 import { blankItem, mergeItems, parseRequestText } from '../shared/requests'
@@ -35,80 +33,6 @@ const howItWorks = [
   [ShoppingBag, 'You approve the final list and its highest price. Then the rider buys.'],
   [Banknote, 'Pay the actual food cost plus the delivery fee in cash.'],
 ]
-
-// Optional details of one item: field, label, spoken label and hint.
-const itemDetails = [
-  ['store', 'Preferred store or restaurant', 'preferred store', 'Optional'],
-  ['brand', 'Brand', 'brand', 'Optional'],
-  ['size', 'Size', 'size', 'Optional'],
-  ['flavor', 'Flavor', 'flavor', 'Optional'],
-  ['instructions', 'Special instructions', 'instructions', 'Less sugar, no onions…'],
-  ['alternatives', 'If unavailable, I accept', 'alternative', 'Alternative product or brand'],
-]
-
-function ItemRow({ item, number, update, remove }) {
-  const qty = Number(item.qty) || 1
-  const label = 'Item ' + number + ' '
-  const details = itemDetails.map(([field]) => item[field]).filter(Boolean)
-  return (
-    <div className="itemRow">
-      <input
-        aria-label={label + 'name'}
-        className="itemName"
-        value={item.name}
-        placeholder="What should the rider buy?"
-        onChange={(e) => update(item, 'name', e.target.value)}
-      />
-      <div className="stepper">
-        {qty > 1 ? (
-          <button
-            type="button"
-            aria-label={'Fewer of item ' + number}
-            onClick={() => update(item, 'qty', String(qty - 1))}
-          >
-            <Minus size={17} />
-          </button>
-        ) : (
-          <button type="button" aria-label={'Remove item ' + number} onClick={() => remove(item)}>
-            <Trash2 size={17} />
-          </button>
-        )}
-        <input
-          aria-label={label + 'quantity'}
-          type="number"
-          min="1"
-          max="99"
-          value={item.qty}
-          onChange={(e) => update(item, 'qty', e.target.value)}
-        />
-        <button
-          type="button"
-          aria-label={'More of item ' + number}
-          disabled={qty >= 99}
-          onClick={() => update(item, 'qty', String(qty + 1))}
-        >
-          <Plus size={17} />
-        </button>
-      </div>
-      <details>
-        <summary>{details.length ? details.join(' · ') : 'Add brand, size or instructions'}</summary>
-        <div className="itemDetails">
-          {itemDetails.map(([field, text, spoken, hint]) => (
-            <label key={field}>
-              {text}
-              <input
-                aria-label={label + spoken}
-                value={item[field]}
-                placeholder={hint}
-                onChange={(e) => update(item, field, e.target.value)}
-              />
-            </label>
-          ))}
-        </div>
-      </details>
-    </div>
-  )
-}
 
 function LineButton({ icon: Icon, tone, label, title, detail, empty, name, onClick }) {
   return (

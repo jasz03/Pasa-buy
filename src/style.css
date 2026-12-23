@@ -867,7 +867,7 @@ footer {
   display: grid;
   gap: 8px;
 }
-.chatLog p {
+.chatLog .message {
   background: var(--soft);
   color: var(--ink);
   padding: 8px 12px;
@@ -876,15 +876,110 @@ footer {
   max-width: 85%;
   overflow-wrap: anywhere;
 }
-.chatLog p[data-mine='true'] {
+.chatLog .message[data-mine='true'] {
   background: var(--red-tint);
   justify-self: end;
 }
-.chatLog p small {
+.chatLog .message small {
   display: block;
 }
 .chat form input {
   flex: 1;
+}
+
+/* Photos of the store's menu */
+.photoStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.photoStrip button {
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.chatLog .photoStrip button {
+  width: 180px;
+  height: 180px;
+}
+.photoStrip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photoFailed {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 88px;
+  padding: 8px;
+  color: var(--warn);
+  font-size: 13px;
+}
+.photoViewer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 12px;
+}
+.photoBox {
+  flex: 1;
+  min-height: 0;
+  max-height: 65dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--soft);
+}
+.photoBox img {
+  display: block;
+  max-width: none;
+}
+.photoTools {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.photoTools .soft {
+  min-width: 56px;
+  min-height: 48px;
+}
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pair .soft {
+  flex: 1 1 140px;
+  min-height: 48px;
+}
+.photoWaiting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.photoWaiting p {
+  flex: 1;
+}
+.photoWaiting[data-failed='true'] {
+  flex-wrap: wrap;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+.photoWaiting[data-failed='true'] p {
+  flex-basis: 200px;
+}
+.photoWaiting img {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
 }
 
 /* Dialogs */
@@ -1253,6 +1348,18 @@ body:has(dialog[open], .mapBox.expanded) {
   }
   .screen .dialog-content:has(> .mapBox) {
     padding-bottom: 0;
+  }
+  .screen .dialog-content:has(> .photoViewer) {
+    height: 100dvh;
+  }
+  .screen .photoBox {
+    max-height: none;
+    margin-inline: -16px;
+  }
+  .screen .changeList {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
   }
   /* The messages scroll, so the reply box never leaves the screen. */
   .screen .dialog-content:has(> .chat) {

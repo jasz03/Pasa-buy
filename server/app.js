@@ -12,7 +12,7 @@ import { defaults, resolveArea, quote, isValidQuote, validateSettings, validateL
 import { openDatabase, passwordHash, transaction } from './db.js';
 import { createOrder, transition, subtotal, price, requireCondition as check } from './orders.js';
 import { createRequest, detailsOver, hideCustomer, transitionRequest, uniqueReference, viewRequest } from './requests.js';
-import { parseRequestText, requestLimits } from '../shared/requests.js';
+import { menuPhotos, parseRequestText, requestLimits } from '../shared/requests.js';
 import { createMaps } from './geoapify.js';
 import { createBackups } from './backup.js';
 import { createErrorLog } from './errors.js';
@@ -68,8 +68,9 @@ const requestQuote = z.object({
   store, pin, area, phone, address: string(300), notes: z.string().trim().max(500).default(''),
 });
 const requestItems = z.array(requestItem).min(1).max(requestLimits.items);
-const receiptPhoto = z.string().max(940_000).transform(s => Buffer.from(s, 'base64'))
+const jpeg = max => z.string().max(max, 'This photo is too large.').transform(s => Buffer.from(s, 'base64'))
   .refine(b => b.length > 3 && b.readUIntBE(0, 3) === 0xffd8ff, 'Attach a JPEG photo.');
+const receiptPhoto = jpeg(940_000), menuPhoto = jpeg(menuPhotos.size);
 const remittance = z.object({
   riderId: string(80), requestIds: z.array(string(80)).max(1000), received: price, paid: price.default(0),
   note: z.string().trim().max(300).default(''),
@@ -582,6 +583,9 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       case 'propose': customer('Your rider checked the list. Please review it so the rider can buy.'); break;
       case 'approve': rider('the customer agreed to the list. You can buy now.'); break;
       case 'return': rider('the customer asked for changes to the list.'); break;
+      case 'change-list': rider('the customer ' + (r.listAsk ? 'wants to change' : 'changed') + ' the list. Do not buy yet.'); break;
+      case 'take-change': customer('Your rider is checking your changed list.'); break;
+      case 'keep-list': customer('Your rider already paid for the food, so your list was not changed.'); break;
       case 'purchase': customer('Your order is bought. Please prepare ' + pesos(r.total) + ' in cash.'); break;
       case 'fail': customer('Your delivery could not be finished.'); rider('an admin closed this delivery as failed.'); break;
       case 'settle': rider('the admin has the food. ' + pesos(r.food) + ' is repaid to you.'); break;
@@ -692,7 +696,8 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     check(user.role !== 'rider' || !detailsOver(request, now()), 'Chat is hidden 24 hours after a booking ends.');
     // A replacement rider must not read the previous rider's conversation.
     const since = user.role === 'rider' ? request.claimedAt : 0;
-    return { messages: db.prepare(`SELECT m.id, m.at, m.body, u.name, u.role FROM request_messages m
+    return { messages: db.prepare(`SELECT m.id, m.at, m.body, u.name, u.role,
+      EXISTS (SELECT 1 FROM message_photos WHERE messageId=m.id) AS photo FROM request_messages m
       JOIN users u ON u.id=m.senderId WHERE requestId=? AND at>=? ORDER BY m.id`).all(params.id, since) };
   });
   app.post('/api/requests/:id/messages', { ...auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
@@ -709,6 +714,31 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       }
       return { sent: true };
     }));
+  // A photo of the store's menu is a chat message with a picture. It is never read or turned into items or prices.
+  const photosOf = (id, since) => db.prepare(`SELECT id FROM request_messages JOIN message_photos ON messageId=id
+    WHERE requestId=? AND at>=? ORDER BY id`).all(id, since).map(m => m.id);
+  app.post('/api/requests/:id/menu-photo', perUser(30), async ({ user, params, body, headers }) => once({ user, headers }, () => {
+    const image = menuPhoto.parse(body?.photo);
+    const request = riderTrip(user, params.id);
+    check(request.status !== 'purchased', 'The food is already bought, so menu photos are closed.', 409);
+    check(photosOf(request.id, request.claimedAt).length < menuPhotos.count,
+      'You can send up to ' + menuPhotos.count + ' menu photos for one booking.', 409);
+    const { lastInsertRowid: id } = db.prepare('INSERT INTO request_messages(requestId, senderId, at, body) VALUES (?, ?, ?, ?)')
+      .run(request.id, user.id, now(), 'Menu photo');
+    db.prepare('INSERT INTO message_photos VALUES (?, ?)').run(id, image);
+    alerts.add(request.customerId, 'chat:' + request.id, 'Your rider sent a photo of the menu. ' + request.reference);
+    return { id: Number(id) };
+  }));
+  app.get('/api/requests/:id/photos/:message', auth(), async ({ user, params }, reply) => {
+    const request = participant(user, params.id);
+    // The same limits as the chat: not after 24 hours, and nothing from an earlier rider.
+    check(user.role !== 'rider' || !detailsOver(request, now()), 'Chat is hidden 24 hours after a booking ends.');
+    const row = db.prepare(`SELECT image FROM message_photos JOIN request_messages ON id=messageId
+      WHERE id=? AND requestId=? AND at>=?`).get(params.message, params.id, user.role === 'rider' ? request.claimedAt : 0);
+    // Not loaded again on every screen, which matters on slow data. Another sign-in never gets the saved copy.
+    if (row) reply.headers({ 'Cache-Control': 'private, max-age=3600', vary: 'cookie' });
+    return sendPhoto(reply, row);
+  });
   app.post('/api/requests/:id/read', auth(), async ({ user, params, body }) => {
     const { lastId } = z.object({ lastId: z.int().min(1) }).parse(body);
     participant(user, params.id);
@@ -862,6 +892,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
         const view = viewRequest(r, user, now());
         if (reports.has(r.id)) view.reports = reports.get(r.id);
         if (user.role !== 'admin' && r.riderId && !view.chatClosed) view.unread = unreadMessages(user, r);
+        if (user.role !== 'admin' && trackable.includes(r.status)) view.menuPhotos = photosOf(r.id, user.role === 'rider' ? r.claimedAt : 0);
         // The customer may call the rider from acceptance until the chat closes.
         const phone = (user.role === 'admin' || !view.chatClosed) && phones.get(r.riderId);
         return phone ? { ...view, riderPhone: phone } : view;

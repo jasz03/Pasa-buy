@@ -33,6 +33,8 @@ import {
 import { moneyVersion, RiderAccount, useRemittances } from './Remittance'
 import { Chat, FeeLines, ItemsList, PricedList, Receipt } from './RequestParts'
 import { RiderNavigation, trackable } from './Tracking'
+import { MenuSender, useMenuPhotos } from './MenuSender'
+import { PhotoStrip } from './MenuPhotos'
 import { minutesInStep, waitText } from '../shared/attention'
 import { balance, earned } from '../shared/earnings'
 
@@ -102,11 +104,7 @@ function Priced({ request: r }) {
   const list = r.proposal ?? r.purchase ?? r.agreed
   return (
     <>
-      <PricedList
-        list={list}
-        original={r.request.items}
-        foodLabel={r.purchase ? 'Food paid' : 'Food, up to'}
-      />
+      <PricedList list={list} request={r} foodLabel={r.purchase ? 'Food paid' : 'Food, up to'} />
       <FeeLines
         request={r}
         extras={(r.proposal ?? r).extras}
@@ -132,6 +130,7 @@ const Back = ({ onClick, children }) => (
 function Offer({ request: r, refresh, now, limit, leave }) {
   const { act, busy, error, again } = useAction(r, refresh, (action) => action === 'reject' && leave())
   const waited = minutesInStep(r, now)
+  const { items } = r.wanted ?? r.request
   useTop(r.id)
   return (
     <div className="stack riderTask">
@@ -188,11 +187,18 @@ function Offer({ request: r, refresh, now, limit, leave }) {
             <ListChecks size={22} />
             <span>
               <small>Customer’s request</small>
-              <b>{r.request.items.length + (r.request.items.length === 1 ? ' item' : ' items')}</b>
-              <small>{r.request.items.map((x) => x.qty + ' ' + x.name).join(', ')}</small>
+              <b>{items.length + (items.length === 1 ? ' item' : ' items')}</b>
+              <small>{items.map((x) => x.qty + ' ' + x.name).join(', ')}</small>
               {r.request.instructions && <small>{r.request.instructions}</small>}
             </span>
           </summary>
+          {r.wanted && (
+            <>
+              <b>Changed list</b>
+              <ItemsList items={items} />
+              <b>Original request</b>
+            </>
+          )}
           <OriginalRequest request={r} />
         </details>
       </div>
@@ -207,6 +213,30 @@ function Offer({ request: r, refresh, now, limit, leave }) {
         </button>
       </div>
     </div>
+  )
+}
+
+// The customer changed an agreed list. Only the rider knows whether the food is already paid.
+function ListAsk({ request: r, act, busy, error }) {
+  if (!r.listAsk) return null
+  return (
+    <section className="warning stack" role="alert" aria-label="Customer changed the list">
+      <h2>Do not buy yet</h2>
+      <p>The customer wants to change the list to:</p>
+      <ItemsList items={r.listAsk.items} />
+      <p>Did you already pay for the food?</p>
+      <button
+        className="primary"
+        disabled={busy}
+        onClick={() => act('take-change', { changeId: r.listAsk.id, notPaid: true })}
+      >
+        Not paid. Use the new list
+      </button>
+      <button className="soft" disabled={busy} onClick={() => act('keep-list')}>
+        Already paid. Keep the agreed list
+      </button>
+      <Problem text={error} />
+    </section>
   )
 }
 
@@ -239,6 +269,8 @@ function Trip({ request: r, user, refresh, leave }) {
     }
     setView(next)
   }
+  const photos = useMenuPhotos(r, refresh)
+  const sender = !bought && <MenuSender photos={photos} />
   const changing = r.status === 'confirmed' && revising === r.agreed.id
   const props = { request: r, act, busy, fail, error, again }
   const lastReturn = r.status === 'claimed' && r.approvals?.at(-1)
@@ -274,6 +306,7 @@ function Trip({ request: r, user, refresh, leave }) {
     <div className="stack riderTask">
       <Back onClick={leave}>{r.reference}</Back>
       <CancelAsk request={r} />
+      <ListAsk {...props} />
       <RiderNavigation
         request={r}
         hidden={!going}
@@ -288,20 +321,30 @@ function Trip({ request: r, user, refresh, leave }) {
         {title && <h1>{title}</h1>}
         {!bought && tools}
         {r.status === 'approval' && <Problem text={error} />}
-        {lastReturn?.decision === 'return' && (
+        {(r.status === 'claimed' || photos.queue.length > 0) && sender}
+        <PhotoStrip request={r} ids={r.menuPhotos} />
+        {r.status === 'claimed' && r.wanted && !(lastReturn?.at > r.wanted.at) && (
+          <p className="warning" role="status">
+            The customer changed the list. Check each item and price, then send it. Do not buy yet.
+          </p>
+        )}
+        {lastReturn?.decision === 'return' && !(r.wanted?.at >= lastReturn.at) && (
           <p className="warning">Customer asked for changes: {lastReturn.reason}</p>
         )}
-        {(r.status === 'claimed' || changing) && <ListForm {...props} />}
+        {(r.status === 'claimed' || (changing && !r.listAsk)) && <ListForm {...props} />}
         {r.status === 'approval' && (
           <>
             <p role="status">The customer has the list. Do not buy yet.</p>
             <Priced request={r} />
           </>
         )}
+        {/* Hidden, not removed: typed prices survive when the rider already paid. */}
         {r.status === 'confirmed' && !changing && (
-          <BuyForm {...props} key={r.agreed.id} revise={() => setRevising(r.agreed.id)} />
+          <div hidden={!!r.listAsk}>
+            <BuyForm {...props} key={r.agreed.id} revise={() => setRevising(r.agreed.id)} />
+          </div>
         )}
-        {r.status === 'confirmed' && (
+        {r.status === 'confirmed' && !r.listAsk && (
           <button
             type="button"
             className="link ops-danger"
@@ -349,7 +392,9 @@ function Trip({ request: r, user, refresh, leave }) {
       </div>
       {chat && (
         <Modal title={'Chat with ' + r.customerName} size="screen" close={() => setChat(false)}>
-          <Chat request={r} user={user} />
+          <Chat request={r} user={user}>
+            {sender}
+          </Chat>
         </Modal>
       )}
     </div>

@@ -9,7 +9,7 @@
 
 PASA-BUY is a **personal food-buying and delivery service**, not a restaurant marketplace.
 
-1. The customer describes what they want. They pin the actual store to buy from and the delivery location. They never browse a menu or catalog, use a cart, or need to know prices.
+1. The customer describes what they want. They pin the actual store to buy from and the delivery location. They never browse a menu or catalog, use a cart, or need to know prices. After accepting, the rider may send photos of the store's menu for that booking, and the customer may change a copy of the list until the food is bought.
 2. The rider accepts the request, communicates with the customer in a private order conversation, buys the items with personal funds, records the actual purchase and receipt evidence, and delivers.
 3. The customer approves substitutions and material price changes before purchase.
 4. On delivery the customer pays the rider the **actual purchased food amount** plus the fixed delivery fee and applicable additional charges.

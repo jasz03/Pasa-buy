@@ -77,10 +77,19 @@ Open **My requests** to see your booking.
 2. **Your rider is checking the list.** The rider calls or sends a chat message. You now see the rider's name, and the phone number if there is one.
 3. **Is this list correct?** Read every item, the "Not included" box and the line "Most you will pay in cash". Then choose:
    - **Yes, buy this list** if everything is correct.
+   - **Change my list** if you want other items. See the steps below.
    - **Ask for changes** if not. Type what to change, then tap **Send back to rider**.
 4. **Your rider is buying.** If an item is missing or costs more, the rider sends a new list and you decide again.
 5. **Out for delivery.** Prepare the amount beside "Pay in cash". You can see the rider on the map while the rider's navigation is on.
 6. **Delivered.** Open the booking to see the list, the receipt and what you paid.
+
+**Change your list:** you can do this after a rider accepts, until the food is bought.
+
+1. If the rider sent photos of the store's menu, tap one to open it. Tap **+** to zoom in, and move the photo with your finger.
+2. Tap **Change my list**. Add, change or remove items, then tap **Send to rider**. Your original request is kept.
+3. The rider checks what is available and sends you the list with prices. Nothing new is bought until you agree.
+
+If you already agreed to a list, the rider first checks if the food is paid. If it is, your agreed list stays.
 
 Tap **Chat** to write to the rider, or the phone button to call. Short answers such as "I am coming out." are sent with one tap.
 
@@ -157,6 +166,13 @@ You see the customer's name, number and address only after you accept. You can h
 3. Tap an item to change its name or quantity, add a note, or remove it. Tap **Add item** if the customer wants more.
 4. Tap **Send list for approval**.
 5. Wait. **Do not buy while the screen says "Waiting for the customer".**
+
+**Send photos of the menu:** tap **Photo of menu** or **From gallery**, on the list screen or in the chat. You can send up to 10 photos. If one is not sent, tap **Retry**. Do not type the menu into the app.
+
+**The customer changes the list:** the new list replaces yours, and prices you typed for the same items stay. Check every item, then send it again. If the customer already agreed before, you see **Do not buy yet**:
+
+- Tap **Not paid. Use the new list** if you have not paid. Enter the prices and send the list. Buy only after the customer agrees.
+- Tap **Already paid. Keep the agreed list** if you paid. Then record the purchase.
 
 If the customer asks for changes, the reason appears at the top. Correct the list and send it again.
 

@@ -14,6 +14,7 @@ import { AlertSettings } from './Alerts'
 import { MapView } from './Map'
 import { locationText, tripPins, trackable, useRiderLocation } from './Tracking'
 import { Chat, FeeLines, ItemsList, PricedList, Receipt, statusText, Steps } from './RequestParts'
+import { ChangeList, PhotoStrip } from './MenuPhotos'
 import { DetailsRemoved, ReportProblem } from './Support'
 import { minutesInStep, waitText } from '../shared/attention'
 
@@ -30,12 +31,12 @@ const titles = {
   failed: 'Delivery failed',
 }
 
-function Decision({ request: r, act, busy }) {
+function Decision({ request: r, act, busy, edit }) {
   const [changing, setChanging] = useState(false)
   const { proposal } = r
   return (
     <>
-      <PricedList list={proposal} original={r.request.items} foodLabel="Food, up to" />
+      <PricedList list={proposal} request={r} foodLabel="Food, up to" />
       <FeeLines
         request={r}
         extras={proposal.extras}
@@ -76,9 +77,14 @@ function Decision({ request: r, act, busy }) {
           >
             Yes, buy this list
           </button>
-          <button className="soft" disabled={busy} onClick={() => setChanging(true)}>
-            Ask for changes
-          </button>
+          <div className="pair">
+            <button className="soft" disabled={busy} onClick={edit}>
+              Change my list
+            </button>
+            <button className="soft" disabled={busy} onClick={() => setChanging(true)}>
+              Ask for changes
+            </button>
+          </div>
         </div>
       )}
     </>
@@ -132,6 +138,31 @@ function AskCancel({ request: r, act, busy }) {
   )
 }
 
+// What happened to the customer's own change of the list.
+function ListChange({ request: r }) {
+  const last = r.listAsks?.at(-1)
+  if (r.status === 'confirmed' && r.listAsk)
+    return (
+      <div className="notice" role="status">
+        <p>You asked to change the list to this. Your rider first checks if the food is already paid.</p>
+        <ItemsList items={r.listAsk.items} />
+      </div>
+    )
+  if (r.status === 'confirmed' && last?.decision === 'paid' && last.agreedId === r.agreed.id)
+    return (
+      <p className="notice">
+        Your rider already paid for the food, so your list was not changed. Your agreed list stays.
+      </p>
+    )
+  if (r.status === 'claimed' && r.wanted)
+    return (
+      <p className="notice" role="status">
+        You sent a changed list. Your rider checks it and sends you the prices.
+      </p>
+    )
+  return null
+}
+
 function RiderRow({ request: r, chat }) {
   return (
     <div className="lineRow">
@@ -157,6 +188,7 @@ function RiderRow({ request: r, chat }) {
 function Booking({ request: r, user, act, busy, now, limit, error, back }) {
   const wide = useWide()
   const [chat, setChat] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [hiddenUntil, setHiddenUntil] = useState(0)
   const location = useRiderLocation(r.id, trackable(r))
   const position = trackable(r) && location?.position
@@ -164,13 +196,16 @@ function Booking({ request: r, user, act, busy, now, limit, error, back }) {
   const waited = minutesInStep(r, now)
   // "Keep waiting" hides the question for the same time again.
   const noRider = r.status === 'open' && waited >= Math.max(limit, hiddenUntil)
+  // The rider's answer to the last change is final: the food is paid.
+  const paid = r.listAsks?.at(-1)?.decision === 'paid' && r.listAsks.at(-1).agreedId === r.agreed?.id
+  const editable = ['claimed', 'approval', 'confirmed'].includes(r.status) && !paid
   const list = (
     <div className="stack">
       {priced ? (
         <>
           <PricedList
             list={priced}
-            original={r.request.items}
+            request={r}
             foodLabel={r.purchase ? 'Food · actual receipt total' : 'Food, up to'}
           />
           {!r.failure && (
@@ -189,7 +224,7 @@ function Booking({ request: r, user, act, busy, now, limit, error, back }) {
         </>
       ) : (
         <>
-          <ItemsList items={r.request.items} />
+          <ItemsList items={(r.wanted ?? r.request).items} />
           <FeeLines request={r} total={r.fee} totalLabel="Delivery fee" />
         </>
       )}
@@ -248,8 +283,22 @@ function Booking({ request: r, user, act, busy, now, limit, error, back }) {
             <RiderRow request={r} chat={() => setChat(true)} />
           </div>
         )}
+        {r.menuPhotos?.length > 0 && (
+          <section className="stack" aria-label="Menu from your rider">
+            <b>Photos of the store’s menu</b>
+            <PhotoStrip request={r} ids={r.menuPhotos} />
+            <small>Tap a photo to zoom in. Then change your list if you like.</small>
+          </section>
+        )}
+        <ListChange request={r} />
         {r.status === 'approval' ? (
-          <Decision request={r} act={act} busy={busy} key={r.proposal.id} />
+          <Decision
+            request={r}
+            act={act}
+            busy={busy}
+            edit={() => setEditing(true)}
+            key={r.proposal.id}
+          />
         ) : r.status === 'purchased' && !wide ? (
           <>
             <div className="row payNow">
@@ -263,6 +312,11 @@ function Booking({ request: r, user, act, busy, now, limit, error, back }) {
           </>
         ) : (
           list
+        )}
+        {editable && r.status !== 'approval' && (
+          <button className="soft" disabled={busy} onClick={() => setEditing(true)}>
+            Change my list
+          </button>
         )}
         {isActive(r) && <AlertSettings compact />}
         <div className="lines">
@@ -292,7 +346,7 @@ function Booking({ request: r, user, act, busy, now, limit, error, back }) {
           <summary>Your original request</summary>
           <div className="stack">
             {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}
-            {priced && <ItemsList items={r.request.items} />}
+            {(priced || r.wanted) && <ItemsList items={r.request.items} />}
             {r.request.instructions && (
               <div className="notice">
                 <b>Instructions</b>
@@ -309,6 +363,9 @@ function Booking({ request: r, user, act, busy, now, limit, error, back }) {
         <AskCancel request={r} act={act} busy={busy} />
         <ReportProblem request={r} act={act} busy={busy} />
       </div>
+      {editing && editable && (
+        <ChangeList {...{ act, busy, error }} request={r} close={() => setEditing(false)} />
+      )}
       {chat && (
         <Modal title={'Chat with ' + r.riderName} size="screen" close={() => setChat(false)}>
           <Chat request={r} user={user} />

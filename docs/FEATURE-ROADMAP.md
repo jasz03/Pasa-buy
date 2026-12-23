@@ -55,7 +55,7 @@ PASA-BUY needs an address that is on all day, uses HTTPS, and keeps its database
 | C4 | Call the rider | A call button with the rider's number after acceptance. Chat alone fails when mobile data is weak | Lacks | Launch | S | Yes, normal call rates |
 | C5 | Chat | Private text chat between customer, rider and admin | Has | – | – | Yes |
 | C6 | Unread chat mark and ready-made replies | Shows new messages and offers one-tap answers such as "I'm outside". Messages are easy to miss now | Lacks | Launch | S | Yes |
-| C7 | Photos in chat | The rider shows the shelf or a possible replacement. Faster than describing it | Lacks | Soon | M | Yes |
+| C7 | Photos in chat | The rider shows the shelf or a possible replacement. Faster than describing it | Partly: menu photos from the rider | Soon | M | Yes |
 | C8 | Live tracking | Rider on the map with store and delivery pins. It pauses when the rider's screen is off or in Google Maps; a web app cannot avoid that | Has | – | – | Yes |
 | C9 | "Arrived" steps and arrival estimate | The rider taps "At the store" and "Outside". Still informs the customer when GPS stops | Partly: status steps, no arrival steps or estimate for the customer | Soon | S | Yes |
 | C10 | Request a cancellation after acceptance | The customer can cancel only while no rider has accepted. Afterwards there is no button at all. A request with a reason would go to the admin. Grab blocks cancellation once the order is placed at the shop [\[14\]][14], so the cut-off before purchase matches | Partly | Launch | S | Yes |

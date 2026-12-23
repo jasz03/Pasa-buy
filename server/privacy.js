@@ -8,6 +8,8 @@ function erase(snapshot, customerName, at) {
   const clean = JSON.parse(snapshot, (key, value) => typed.has(key) ? '' : value);
   if (clean.customerId) {
     Object.assign(clean, { customerName, phone: '', address: '', pin: null, erasedAt: at });
+    // Kept as true or false, because the timeline tells the two kinds of change apart.
+    Object.assign(clean, { wanted: null, listAsk: !!clean.listAsk, listAsks: [] });
     if (clean.request) clean.request = { text: '', items: [], instructions: '' };
     for (const list of [clean.proposal, clean.agreed, ...(clean.approvals ?? []).map(a => a.proposal)]) if (list) list.missing = [];
     if (clean.failure) Object.assign(clean.failure, { reason: JSON.parse(snapshot).failure.reason, photo: false });

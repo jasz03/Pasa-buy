@@ -53,7 +53,7 @@ export function PrivacyNotice() {
     <ul>
       <li>
         We keep your name, mobile number, email, delivery address and map pin, your lists and chat, and
-        photos of receipts and failed deliveries.
+        photos of store menus, receipts and failed deliveries.
       </li>
       <li>We use them only to buy and deliver your orders and to solve problems.</li>
       <li>

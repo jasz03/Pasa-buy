@@ -13,6 +13,7 @@ Follow section D of [DISTANCE-FEE-DECISIONS.md](DISTANCE-FEE-DECISIONS.md). It u
 | Install on the Home Screen, then turn on alerts | ☐ | ☐ |
 | Alert arrives with the app closed and the screen locked | ☐ | ☐ |
 | Rider: Go online, accept, propose a list, take a receipt photo | ☐ | ☐ |
+| Rider: photograph a menu and send it. Customer: zoom with two fingers, change the list | ☐ | ☐ |
 | Navigation while riding: position, route, screen stays on, battery use | ☐ | ☐ |
 | Directions: voice loud enough, turns spoken in time, no roads missing from the map, length of tracking pauses | ☐ | ☐ |
 | Customer sees the rider move, and the "rider is near" alert | ☐ | ☐ |

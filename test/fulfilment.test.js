@@ -1087,10 +1087,12 @@ async function personalBooking({ admin, rider, send, act }, buyer, end = 'delive
   const r = await send(buyer, '2 Burger\n1 Fries\nsecret-list for Lola');
   await act(rider, r, 'accept');
   await buyer('/requests/' + r.id + '/messages', { body: 'secret-chat' });
-  await act(rider, r, 'propose', { ...list, items: list.items.map(i => ({ ...i, note: 'secret-note' })), note: 'secret-note' });
+  await rider('/requests/' + r.id + '/menu-photo', { photo: jpeg(10) });
+  const { wanted } = await act(buyer, r, 'change-list', { items: [{ name: 'secret-wish', qty: 1 }, { name: 'Burger', qty: 2, from: 0 }], listId: null });
+  await act(rider, r, 'propose', { ...list, wantedId: wanted.id, items: list.items.map(i => ({ ...i, note: 'secret-note' })), note: 'secret-note' });
   let { proposal } = (await buyer('/state')).requests[0];
   await act(buyer, r, 'return', { proposalId: proposal.id, reason: 'secret-reason' });
-  ({ proposal } = await act(rider, r, 'propose', list));
+  ({ proposal } = await act(rider, r, 'propose', { ...list, wantedId: wanted.id }));
   await act(buyer, r, 'ask-cancel', { reason: 'secret-reason' });
   if (end === 'cancel') return act(admin, r, 'cancel', { reason: 'secret-reason' });
   await act(admin, r, 'decline-cancel', { reason: 'secret-reason' });
@@ -1100,7 +1102,7 @@ async function personalBooking({ admin, rider, send, act }, buyer, end = 'delive
   await act(rider, r, 'fail', { reason: 'refused', note: 'secret-reason', photo });
   return act(admin, r, 'settle');
 }
-const secrets = ['secret-', 'Near the market', 'Blue gate'];
+const secrets = ['secret-', 'Near the market', 'Blue gate', 'menu-bytes'];
 // Looks at the raw files, so text left in the history, in free space or in the log is found too.
 function leftIn(dbPath, words = secrets) {
   const db = new DatabaseSync(dbPath);
@@ -1140,6 +1142,7 @@ test('90 days after a booking the personal details are gone everywhere, and the 
     assert.deepEqual((await admin('/requests/' + r.id + '/messages')).messages, []);
     await admin('/requests/' + r.id + '/receipt', undefined, 404);
     await admin('/requests/' + r.id + '/failure-photo', undefined, 404);
+    assert.equal(now.wanted, null);
     assert.ok((await admin('/requests/' + r.id + '/timeline')).events.length > 5);
   }
   const after = await find(admin, done);
@@ -1248,4 +1251,149 @@ test('an admin deletes a rider only when nothing is owed, and the name stays on 
   assert.deepEqual(leftIn(dbPath, ['r2@test.test', '09170000002']), []);
   // Not suspended, so the number is free again.
   await client()('/register', { name: 'Ana', email: 'ana@test.test', password, phone: '09170000002' });
+});
+
+const jpeg = size => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('menu-bytes'), Buffer.alloc(size)]).toString('base64');
+
+test('menu photos are JPEG only, limited, sent once and seen by the booking people only', async t => {
+  const { admin, rider, rider2, buyer, customer, send, act, inject, sessionOf, advance } = await setup(t);
+  const other = await customer('ana');
+  const r = await send(buyer), path = '/requests/' + r.id;
+  await rider(path + '/menu-photo', { photo }, 403);
+  await act(rider, r, 'accept');
+  for (const call of [buyer, admin, rider2]) await call(path + '/menu-photo', { photo }, 403);
+  await rider(path + '/menu-photo', { photo: Buffer.from('<svg/>').toString('base64') }, 400);
+  assert.match((await rider(path + '/menu-photo', { photo: jpeg(310000) }, 400)).error, /too large/);
+  // A repeat after a lost reply is one photo.
+  const again = () => inject({ method: 'POST', url: '/api' + path + '/menu-photo', payload: { photo: jpeg(290000) },
+    cookies: sessionOf(rider), headers: { 'idempotency-key': 'menu-photo-1' } });
+  const { id } = (await again()).json();
+  assert.deepEqual((await again()).json(), { repeated: true });
+  const file = path + '/photos/' + id;
+  for (const call of [buyer, rider, admin]) {
+    const res = await call(file);
+    assert.equal(res.headers['content-type'], 'image/jpeg');
+    assert.ok(res.rawPayload.includes('menu-bytes'));
+  }
+  for (const [call, status] of [[other, 403], [rider2, 403], [() => inject({ url: '/api' + file }).then(x => assert.equal(x.statusCode, 401)), 401]]) {
+    await call(file, undefined, status);
+  }
+  // The number of a photo of another booking opens nothing here.
+  const second = await send(other);
+  await act(rider2, second, 'accept');
+  await rider2('/requests/' + second.id + '/photos/' + id, undefined, 404);
+  const [message] = (await buyer(path + '/messages')).messages;
+  assert.deepEqual([message.photo, message.role], [1, 'rider']);
+  const mine = (await buyer('/state')).requests[0];
+  assert.deepEqual([mine.menuPhotos, mine.unread], [[id], 1]);
+  for (let i = 0; i < 9; i++) await rider(path + '/menu-photo', { photo });
+  assert.match((await rider(path + '/menu-photo', { photo }, 409)).error, /up to 10/);
+
+  // A replacement rider gets none of them.
+  await act(rider2, second, 'release', { reason: 'No answer' });
+  await act(admin, r, 'reassign', { reason: 'Flat tire', riderId: (await rider2('/state')).user.id });
+  await rider(file, undefined, 403);
+  await rider2(file, undefined, 404);
+  assert.deepEqual((await rider2('/state')).requests.find(x => x.id === r.id).menuPhotos, []);
+  const { proposal } = await act(rider2, r, 'propose', list);
+  await act(buyer, r, 'approve', { proposalId: proposal.id });
+  await rider2(path + '/menu-photo', { photo });
+  const [own] = (await rider2('/state')).requests.find(x => x.id === r.id).menuPhotos;
+  await act(rider2, r, 'purchase', { prices: [9000, 6000], receipt: 'OR-1', photo });
+  await rider2(path + '/menu-photo', { photo }, 409);
+  await act(rider2, r, 'deliver', { cash: 30000 });
+  advance(24 * 3600000);
+  await rider2(path + '/photos/' + own, undefined, 403);
+  await buyer(path + '/photos/' + own);
+});
+
+test('the customer changes a copy of the list, and nothing is bought before a new agreement', async t => {
+  const { admin, rider, rider2, buyer, send, act } = await setup(t);
+  const r = await send(buyer);
+  const wish = { items: [{ name: 'Burger', qty: 3, from: 0, note: 'No onions' }, { name: 'Halo-halo', qty: 1 }], listId: null };
+  await act(buyer, r, 'change-list', wish, 409);
+  await act(rider, r, 'accept');
+  for (const call of [rider, rider2, admin]) await act(call, r, 'change-list', wish, 403);
+  await act(buyer, r, 'change-list', { ...wish, items: [] }, 400);
+  await act(buyer, r, 'change-list', { ...wish, items: [{ name: 'X', qty: 1, from: 9 }] }, 400);
+  let now = await act(buyer, r, 'change-list', wish);
+  assert.equal(now.status, 'claimed');
+  assert.deepEqual(now.request, r.request);
+
+  // The rider must have seen the newest list. Names left out are shown to the customer.
+  const priced = { items: [{ name: 'Burger', qty: 3, price: 9000, from: 0 }] };
+  assert.match((await act(rider, r, 'propose', priced, 409)).error, /changed the list/);
+  now = await act(rider, r, 'propose', { ...priced, wantedId: now.wanted.id });
+  assert.deepEqual(now.proposal.missing, ['Halo-halo']);
+
+  // Instead of agreeing, the customer changes the list again. An older copy is refused.
+  await act(buyer, r, 'change-list', { ...wish, listId: 'old' }, 409);
+  now = await act(buyer, r, 'change-list', { ...wish, listId: now.proposal.id });
+  assert.deepEqual([now.status, now.proposal, now.approvals.at(-1).decision], ['claimed', null, 'return']);
+  await act(rider, r, 'purchase', { prices: [9000], receipt: 'OR-1', photo }, 409);
+  // The food limit counts for changed lists too.
+  const { id: wantedId } = now.wanted;
+  assert.equal(now.foodLimit, 100000);
+  await act(rider, r, 'propose', { wantedId, items: [{ name: 'Burger', qty: 3, price: 40000, from: 0 }] }, 409);
+  now = await act(rider, r, 'propose', { wantedId, items: [...priced.items, { name: 'Halo-halo', qty: 1, price: 5000 }] });
+  assert.deepEqual(now.proposal.missing, []);
+  now = await act(buyer, r, 'approve', { proposalId: now.proposal.id });
+  assert.equal(now.status, 'confirmed');
+  assert.deepEqual(now.request, r.request);
+  await act(rider, r, 'purchase', { prices: [9000, 5000], receipt: 'OR-1', photo });
+  await act(buyer, r, 'change-list', { ...wish, listId: now.agreed.id }, 409);
+});
+
+test('a change of an agreed list waits until the rider says if the food is paid', async t => {
+  const { admin, rider, rider2, buyer, send, act } = await setup(t);
+  const agree = async () => {
+    const r = await send(buyer);
+    await act(rider, r, 'accept');
+    const { proposal } = await act(rider, r, 'propose', list);
+    return act(buyer, r, 'approve', { proposalId: proposal.id });
+  };
+  const wish = r => ({ items: [{ name: 'Burger', qty: 1, from: 0 }], listId: r.agreed.id });
+  const buy = { prices: [9000, 6000], receipt: 'OR-1', photo };
+
+  // Already paid: the agreed list was never touched and can be recorded.
+  const paid = await agree();
+  let now = await act(buyer, paid, 'change-list', wish(paid));
+  assert.deepEqual([now.status, now.agreed, now.wanted], ['confirmed', paid.agreed, undefined]);
+  assert.match((await rider('/state')).alert.text, /Do not buy yet/);
+  for (const [action, body] of [['purchase', buy], ['propose', list]]) {
+    assert.match((await act(rider, paid, action, body, 409)).error, /Do not buy yet/);
+  }
+  await act(rider2, paid, 'keep-list', {}, 403);
+  await act(buyer, paid, 'take-change', { notPaid: true, changeId: now.listAsk.id }, 403);
+  now = await act(rider, paid, 'keep-list');
+  assert.deepEqual([now.status, now.agreed, now.listAsk], ['confirmed', paid.agreed, null]);
+  assert.match((await act(buyer, paid, 'change-list', wish(paid), 409)).error, /already paid/);
+  assert.equal((await act(rider, paid, 'purchase', buy)).food, 24000);
+  await act(rider, paid, 'deliver', { cash: 30000 });
+
+  // Not paid: the agreement ends, and the new list needs its own agreement.
+  const unpaid = await agree();
+  now = await act(buyer, unpaid, 'change-list', wish(unpaid));
+  const first = now.listAsk.id;
+  now = await act(buyer, unpaid, 'change-list', wish(unpaid));
+  await act(rider, unpaid, 'take-change', { notPaid: true, changeId: first }, 409);
+  await act(rider, unpaid, 'take-change', { changeId: now.listAsk.id }, 400);
+  now = await act(rider, unpaid, 'take-change', { notPaid: true, changeId: now.listAsk.id });
+  assert.deepEqual([now.status, now.agreed, now.wanted.items[0].qty], ['claimed', null, 1]);
+  await act(rider, unpaid, 'purchase', buy, 409);
+  now = await act(rider, unpaid, 'propose', { wantedId: now.wanted.id, items: [{ name: 'Burger', qty: 1, price: 9000, from: 0 }] });
+  now = await act(buyer, unpaid, 'approve', { proposalId: now.proposal.id });
+  // Opened again for other riders, the newest wish of the customer is kept.
+  await act(buyer, unpaid, 'change-list', { items: [{ name: 'Pizza', qty: 1 }], listId: now.agreed.id });
+  // Moved to another rider, the change still stops the purchase.
+  await act(admin, unpaid, 'reassign', { reason: 'Flat tire', notPaid: true, riderId: (await rider2('/state')).user.id });
+  await act(rider2, unpaid, 'purchase', { ...buy, prices: [9000] }, 409);
+  now = await act(admin, unpaid, 'reassign', { reason: 'Flat tire', notPaid: true });
+  assert.deepEqual([now.status, now.listAsk, now.wanted.items[0].name], ['open', null, 'Pizza']);
+  const offer = (await rider('/state')).requests.find(x => x.status === 'open');
+  assert.deepEqual([offer.listAsks, offer.phone, offer.menuPhotos], [undefined, undefined, undefined]);
+  const { events } = await admin('/requests/' + unpaid.id + '/timeline');
+  for (const text of ['asked to change the agreed list', 'had not paid yet and took the changed list']) {
+    assert.ok(events.some(e => e.text.endsWith(text)), text);
+  }
 });

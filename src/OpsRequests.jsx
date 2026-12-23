@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Phone, Plus, Trash2 } from 'lucide-react'
 import { money, stamp, Unread } from './ui'
 import { Chat, FeeLines, ItemsList, LazyDetails, PhotoField, PricedList, Receipt } from './RequestParts'
 import { Failure } from './Incidents'
 import { DetailsRemoved } from './Support'
 import { notSent, send } from './net'
+import { askedItems } from '../shared/requests'
 
 const statuses = {
   completed: 'Delivered',
@@ -30,18 +31,21 @@ export const asOrder = (r) => ({
   })),
 })
 
-export async function receiptJpeg(file) {
+// `side` is the longest side in pixels and `most` the most base64 letters.
+export async function receiptJpeg(file, side = 1280, most = 900000) {
   const image = await createImageBitmap(file).catch(() => {
     throw new Error('This photo could not be read. Please take another one.')
   })
-  const scale = Math.min(1, 1280 / Math.max(image.width, image.height))
   const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(image.width * scale))
-  canvas.height = Math.max(1, Math.round(image.height * scale))
-  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
-  for (const quality of [0.8, 0.5, 0.25]) {
-    const data = canvas.toDataURL('image/jpeg', quality).split(',')[1]
-    if (data.length < 900000) return data
+  for (const size of [side, side * 0.7]) {
+    const scale = Math.min(1, size / Math.max(image.width, image.height))
+    canvas.width = Math.max(1, Math.round(image.width * scale))
+    canvas.height = Math.max(1, Math.round(image.height * scale))
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+    for (const quality of [0.8, 0.5, 0.25]) {
+      const data = canvas.toDataURL('image/jpeg', quality).split(',')[1]
+      if (data.length < most) return data
+    }
   }
   throw new Error('This photo is too large. Please take another one.')
 }
@@ -70,15 +74,29 @@ const asked = (item) =>
 // A browser cannot point at a wrong field inside a closed part, and would then do nothing.
 const openInvalid = (e) => (e.currentTarget.open = true)
 
+// The customer's changed list, with the prices already typed for the same items.
+const withPrices = (items, priced) =>
+  items.map((i) => ({
+    ...i,
+    price: priced.find((x) => x.name.toLowerCase() === i.name.toLowerCase())?.price ?? '',
+  }))
+
 export function ListForm({ request: r, act, busy, error, again }) {
-  const original = r.request.items
-  // Keep the prices already entered when the customer sends a list back.
-  const last = r.agreed ?? r.approvals.at(-1)?.proposal
-  const [rows, setRows] = useState(() =>
-    last
-      ? last.items.map((i) => ({ ...i, price: String(i.price / 100) }))
-      : original.map((i, from) => ({ name: i.name, qty: i.qty, price: '', note: '', from }))
-  )
+  const original = askedItems(r)
+  const { wanted } = r
+  const [rows, setRows] = useState(() => {
+    // Keep the prices already entered when the customer sends a list back.
+    const last = r.agreed ?? r.approvals.at(-1)?.proposal
+    const priced = last?.items.map((i) => ({ ...i, price: String(i.price / 100) }))
+    if (wanted && !(last?.at > wanted.at)) return withPrices(wanted.items, priced ?? [])
+    return priced ?? original.map((i, from) => ({ name: i.name, qty: i.qty, price: '', note: '', from }))
+  })
+  const shown = useRef(wanted?.id)
+  useEffect(() => {
+    if (!wanted || shown.current === wanted.id) return
+    shown.current = wanted.id
+    setRows((typed) => withPrices(wanted.items, typed))
+  }, [wanted?.id])
   // The last line added by the rider starts open.
   const [added, setAdded] = useState(null)
   const [volume, setVolume] = useState(false),
@@ -97,6 +115,7 @@ export function ListForm({ request: r, act, busy, error, again }) {
           volume,
           shops: Number(shops),
           note,
+          wantedId: wanted?.id,
         })
       }}
     >
@@ -224,6 +243,11 @@ export function ListForm({ request: r, act, busy, error, again }) {
         <b>Estimated food cost</b>
         <strong>{money(food)}</strong>
       </div>
+      {r.foodLimit && food > r.foodLimit && (
+        <p className="warning">
+          Food is limited to {money(r.foodLimit)} per booking. Agree on a shorter list with the customer.
+        </p>
+      )}
       <div className="riderAction">
         <Problem text={error} />
         <button className="primary" disabled={busy || !rows.length}>
@@ -466,11 +490,7 @@ function RequestTicket({ request: r, user }) {
         </details>
       )}
       {priced && (
-        <PricedList
-          list={priced}
-          original={r.request.items}
-          foodLabel={r.purchase ? 'Food paid' : 'Food, up to'}
-        />
+        <PricedList list={priced} request={r} foodLabel={r.purchase ? 'Food paid' : 'Food, up to'} />
       )}
       {priced && !r.failure && (
         <FeeLines request={r} total={r.total ?? priced.total} totalLabel="Total" />

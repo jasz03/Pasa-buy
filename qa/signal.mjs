@@ -122,7 +122,7 @@ try {
   // The same words typed again are a new message.
   await rider.getByLabel('Message').fill('On my way')
   await click(rider, 'Send')
-  await rider.waitForFunction(() => document.querySelectorAll('.chatLog p').length === 2)
+  await rider.waitForFunction(() => document.querySelectorAll('.chatLog .message').length === 2)
   assert.equal((await said()).length, 2)
 
   // Unchanged updates cost almost nothing, and built files arrive compressed and are kept.

@@ -2,7 +2,7 @@
 
 A personal food-buying and delivery web app for Trento, Philippines, with cash on delivery. It works like Grab or Foodpanda without a menu: the customer lists what they want, a rider confirms the list with them, buys it with personal money, delivers it and collects cash.
 
-It is not a restaurant marketplace. The customer pins the actual store to buy from and the delivery location. Never show a menu, catalog, cart or prices, and never require the customer to know prices.
+It is not a restaurant marketplace. The customer pins the actual store to buy from and the delivery location. Never show a menu, catalog, cart or prices, and never require the customer to know prices. The only exception is a photo: the rider may send photos of the store's menu in the chat of one booking. They are never read, turned into items or prices, or used in another booking.
 
 ## Roles
 
@@ -35,6 +35,8 @@ Account rules:
 | `completed` | Cash and change are recorded. The booking is ready for remittance. |
 | `cancelled` | By the customer or admin while `open`. After acceptance the customer can ask until the food is bought and an admin decides; no charge. After the customer agreed to the list, the admin must confirm that the rider has not paid. If the rider paid, the booking is not cancelled: the rider records the purchase and uses `failed` if the food is refused. By nobody after purchase. |
 | `failed` | After purchase, the customer refused, could not pay or was not found. The rider reports it with a photo (an admin can without one). |
+
+The customer can change a copy of the list from acceptance until the purchase is recorded (`change-list`). Before the agreement, the rider checks the changed list and sends it for approval again. After the agreement, the agreed list stays and the rider sees "Do not buy yet" until they answer: not paid (the new list needs a new agreement) or already paid (the agreed list stays, and it cannot be changed again by the customer).
 
 An admin can move an accepted booking to another free rider. Before purchase it can also open again for everyone, and an agreed list stays agreed. After the customer agreed, the admin must confirm that the first rider has not paid; if they paid, they record the purchase first. After purchase the new rider first pays the old rider the receipt amount in cash, and earns the rider share on delivery.
 Admins see a warning when no rider accepts (10 min), when a step takes too long (30 min) or when every rider passed. Both times can be changed under Fees.
@@ -82,6 +84,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `src/AdminHome.jsx`, `src/Bookings.jsx` | Admin Home; booking list, filters, search and one open booking |
 | `src/OpsRequests.jsx`, `src/Remittance.jsx` | Forms used in a trip, a rider's past bookings; remittance |
 | `server/timeline.js` | Turns saved events into the timeline of a booking, admins only |
+| `src/MenuPhotos.jsx`, `src/MenuSender.jsx` | Menu photos with zoom and the customer's changed list; the rider's photo buttons and Retry |
 | `src/RequestParts.jsx` | Lists, fees, receipt and chat shared by all roles |
 | `src/Operations.jsx`, `src/ServiceSwitch.jsx` | Admin menu, revenue; open or paused in the header |
 | `src/Incidents.jsx` | Which bookings need action, cancellation requests, failed deliveries, rider changes |
@@ -91,7 +94,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `src/SystemStatus.jsx` | Backup and server error notices for admins |
 | `test/`, `qa/` | Server tests; browser checks using Chrome |
 
-Each request is one JSON snapshot in the `requests` table. `request` is the original list, `proposal` awaits approval, `agreed` was approved, and `purchase` is what was paid. Every action is also written to `events`.
+Each request is one JSON snapshot in the `requests` table. Menu photos are in `message_photos`, at most 10 for one rider in one booking, and go when their chat message is removed. `request` is the original list, `proposal` awaits approval, `agreed` was approved, and `purchase` is what was paid. Every action is also written to `events`.
 
 ## Commands
 
@@ -106,6 +109,7 @@ node qa/navigation.mjs # rider navigation and live location
 node qa/ops.mjs
 node qa/incidents.mjs # no rider, cancel request, rider change, failed delivery
 node qa/people.mjs   # riders, customers, calling, password reset
+node qa/menu.mjs     # menu photos, changed list, paid or not paid
 node qa/signal.mjs   # lost replies, kept draft, no duplicates
 node qa/alerts.mjs   # online switch, alerts, unread chat, one-tap replies
 node qa/reports.mjs  # problem reports, pause, support contact, offline page
@@ -121,10 +125,10 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 ## Rules that must not be broken
 
 1. Nothing is bought before the customer agrees to the exact list. Never substitute silently.
-2. Never change `request.request`, the customer's original list. The only exception is its removal by `server/privacy.js`. A new place that stores customer details must be cleaned there too, and the notice in `src/Support.jsx` must stay true.
+2. Never change `request.request`, the customer's original list. A list the customer changed later is `wanted`, or `listAsk` while the rider must answer. The only exception is its removal by `server/privacy.js`. A new place that stores customer details must be cleaned there too, and the notice in `src/Support.jsx` must stay true.
 3. Riders must not receive customer name, phone, address, notes or pin before accepting. They lose these details and the chat 24 hours after the booking ends. The customer sees the rider's number from acceptance until the same time.
 4. Money is whole centavos. Prices, fees and permissions are decided on the server.
-5. Never edit or reorder migrations 1–11. Add a new one, and back up the live database before upgrading it.
+5. Never edit or reorder migrations 1–12. Add a new one, and back up the live database before upgrading it.
 6. Never use `data/pasa-buy.sqlite` for tests. Never commit or share `data/`, `backups/` or `.superpowers/`; `data/accounts.txt` holds staff passwords and `data/backup-key.txt` opens the encrypted backups.
 7. Do not expand the legacy menu and order code, but keep its tests passing.
 8. Use only free services that need no credit card. Keep `GEOAPIFY_KEY` in `.env`, never in the client or Git. If a limit is reached or a service is down, never charge or guess.

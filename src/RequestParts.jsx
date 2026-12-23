@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Camera, Check } from 'lucide-react'
+import { Camera, Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { api, money, stamp } from './ui'
 import { forget, poll, send } from './net'
+import { PhotoStrip } from './MenuPhotos'
+import { askedItems } from '../shared/requests'
 
 export const statusText = {
   open: 'Finding a rider',
@@ -29,6 +31,86 @@ export function Steps({ status }) {
   )
 }
 
+// Optional details of one item: field, label, spoken label and hint.
+const itemDetails = [
+  ['store', 'Preferred store or restaurant', 'preferred store', 'Optional'],
+  ['brand', 'Brand', 'brand', 'Optional'],
+  ['size', 'Size', 'size', 'Optional'],
+  ['flavor', 'Flavor', 'flavor', 'Optional'],
+  ['instructions', 'Special instructions', 'instructions', 'Less sugar, no onions…'],
+  ['alternatives', 'If unavailable, I accept', 'alternative', 'Alternative product or brand'],
+]
+
+export function ItemRow({ item, number, update, remove, fields = itemDetails }) {
+  const qty = Number(item.qty) || 1
+  const label = 'Item ' + number + ' '
+  const details = fields.map(([field]) => item[field]).filter(Boolean)
+  return (
+    <div className="itemRow">
+      <input
+        aria-label={label + 'name'}
+        className="itemName"
+        value={item.name}
+        placeholder="What should the rider buy?"
+        onChange={(e) => update(item, 'name', e.target.value)}
+      />
+      <div className="stepper">
+        {qty > 1 ? (
+          <button
+            type="button"
+            aria-label={'Fewer of item ' + number}
+            onClick={() => update(item, 'qty', String(qty - 1))}
+          >
+            <Minus size={17} />
+          </button>
+        ) : (
+          <button type="button" aria-label={'Remove item ' + number} onClick={() => remove(item)}>
+            <Trash2 size={17} />
+          </button>
+        )}
+        <input
+          aria-label={label + 'quantity'}
+          type="number"
+          min="1"
+          max="99"
+          value={item.qty}
+          onChange={(e) => update(item, 'qty', e.target.value)}
+        />
+        <button
+          type="button"
+          aria-label={'More of item ' + number}
+          disabled={qty >= 99}
+          onClick={() => update(item, 'qty', String(qty + 1))}
+        >
+          <Plus size={17} />
+        </button>
+      </div>
+      <details>
+        <summary>
+          {details.length
+            ? details.join(' · ')
+            : fields === itemDetails
+              ? 'Add brand, size or instructions'
+              : 'Add a note'}
+        </summary>
+        <div className="itemDetails">
+          {fields.map(([field, text, spoken, hint]) => (
+            <label key={field}>
+              {text}
+              <input
+                aria-label={label + spoken}
+                value={item[field]}
+                placeholder={hint}
+                onChange={(e) => update(item, field, e.target.value)}
+              />
+            </label>
+          ))}
+        </div>
+      </details>
+    </div>
+  )
+}
+
 export function ItemsList({ items }) {
   return (
     <div className="requestLines">
@@ -40,6 +122,7 @@ export function ItemsList({ items }) {
             <div>
               <strong>{item.name}</strong>
               {item.store && <small>Store: {item.store}</small>}
+              {item.note && <small>{item.note}</small>}
               {brandLine && <small>{brandLine}</small>}
               {item.instructions && <small>Instruction: {item.instructions}</small>}
               {item.alternatives && <small>If unavailable: {item.alternatives}</small>}
@@ -52,7 +135,10 @@ export function ItemsList({ items }) {
 }
 
 // A priced list: the rider's proposal, the agreed list or the actual purchase.
-export function PricedList({ list, original, foodLabel }) {
+export function PricedList({ list, request, foodLabel }) {
+  const original = askedItems(request)
+  const byCustomer = (item) =>
+    request.wanted?.items.some((x) => x.from == null && x.name.toLowerCase() === item.name.toLowerCase())
   return (
     <div className="breakdown stack">
       {list.items.map((item, i) => {
@@ -61,7 +147,7 @@ export function PricedList({ list, original, foodLabel }) {
           <div className="row" key={i}>
             <span>
               {item.qty} × {item.name} <small>· {money(item.price)} each</small>
-              {item.from == null && <small> · Added by rider</small>}
+              {item.from == null && <small> · Added by {byCustomer(item) ? 'customer' : 'rider'}</small>}
               {asked && (asked.name !== item.name || asked.qty !== item.qty) && (
                 <small>
                   {' '}
@@ -162,7 +248,7 @@ const quickReplies = {
 
 const finished = (r) => ['completed', 'cancelled', 'failed'].includes(r.status)
 
-export function Chat({ request: r, user }) {
+export function Chat({ request: r, user, children }) {
   const [messages, setMessages] = useState([]),
     [body, setBody] = useState(''),
     [error, fail] = useState(''),
@@ -216,15 +302,16 @@ export function Chat({ request: r, user }) {
       <div className="chatLog" role="log" ref={log}>
         {!messages.length && <small>No messages yet.</small>}
         {messages.map((m) => (
-          <p key={m.id} data-mine={m.role === user.role}>
+          <div className="message" key={m.id} data-mine={m.role === user.role}>
             <small>
               {m.name} · {m.role} · {stamp(m.at)}
             </small>
-            {m.body}
-          </p>
+            {m.photo ? <PhotoStrip request={r} ids={[m.id]} /> : m.body}
+          </div>
         ))}
       </div>
       {r.chatClosed && <small>This chat is closed.</small>}
+      {!closed && children}
       {!closed && quickReplies[user.role] && (
         <div className="quickReplies">
           {quickReplies[user.role].map((text) => (

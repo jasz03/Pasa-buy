@@ -2,11 +2,23 @@
 
 **Last updated:** 23 December 2026
 **Branch:** `main` (remote `origin` on GitHub; push only when the owner asks)
-**Latest code commit:** `feat(admin): add the clean white screens`
+**Latest code commit:** `feat(requests): add menu photos and let the customer change the list`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: fixes from the audit
+## Latest change: menu photos and the customer's changed list
+
+- The rider sends photos of the store's menu in the chat, from acceptance until the purchase. Each is a chat message with a row in `message_photos` (migration 12, runs at the next server start). At most 10 per rider in a booking and 400,000 base64 letters each (about 300 KB); the phone makes them smaller first. They are photos only and are never turned into items or prices.
+- `GET /api/requests/:id/photos/:message` follows the rules of the chat: that booking's customer, rider and admins. A replacement rider does not get the earlier rider's photos, and a rider gets none 24 hours after the end.
+- `change-list` (customer) saves a copy as `wanted`. The original `request.request` does not change. `propose` needs `wantedId`, so a rider cannot send a list made before the newest change.
+- In `confirmed` it saves only `listAsk`. The agreed list stays, and `propose` and `purchase` are refused until the rider answers with `take-change` (`notPaid: true`) or `keep-list` (already paid). After `keep-list` the customer cannot change that agreed list again. An admin sees a waiting change but cannot answer it for the rider.
+- A move to another rider keeps the waiting change; opening the booking again uses it as the list. `server/privacy.js` removes `wanted`, `listAsk` and `listAsks`, and the photos go with the messages.
+- New bookings keep their `foodLimit`, so both screens can show it. The server still decides.
+- The privacy notice now also names photos of store menus.
+- Fixed on the way: the page went blank when an alert arrived in the moment a dialog closed (`src/Alerts.jsx`).
+- Not tested on a real phone: camera, two-finger zoom and weak signal.
+
+## Before that: fixes from the audit
 
 The owner approved H1 to H5 of [AUDIT.md](../AUDIT.md), one commit each.
 
@@ -176,7 +188,7 @@ The owner asked for the whole journey to work, so milestones 2–5 and 7 were de
 
 ## Not built
 
-- Long Waiting Time charge for requests, image messages, item photos, and a formal customer verify or report-issue button.
+- Long Waiting Time charge for requests, item photos, and a formal customer verify or report-issue button.
 - Push or SMS notifications: open screens poll every 5–30 seconds.
 - Self-service password recovery, changing your own password, phone verification, audit timeline.
 - Retirement of the legacy menu and order screens. State and history lists are not paginated.
@@ -192,5 +204,5 @@ Continue PASA-BUY in D:\PASA-BUY on branch main; do not rebuild it. Read docs/ha
 
 Read docs/FEATURE-ROADMAP.md and ask the owner which stage is approved. Earlier plan: if docs/DISTANCE-FEE-DECISIONS.md is filled in, build the distance fee. Otherwise finish Milestone 6 (customer verification). After purchase the customer can confirm the itemised purchase or report an issue with a reason; the rider and admin see it; admin can resolve it with a note. Do not decide refund or non-payment rules: ask the owner. Also add the Long Waiting Time charge to requests using the existing rule (over 30 minutes at the store, rider requests, admin confirms, once only).
 
-Rules: never edit migrations 1-10, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
+Rules: never edit migrations 1-12, append new ones. Keep the 28 fixed rates until the distance fee is built, 300-second quote, six charges, centavos and Asia/Manila time. request.request is immutable. Nothing is bought before the customer agrees. Food is reimbursement, never revenue. Riders see no customer details before accepting. Use temporary databases for tests, back up the live database before migrating it, never force-push or discard changes. Add tests, run all QA scripts, update the docs and this handoff, commit, then stop and report.
 ```

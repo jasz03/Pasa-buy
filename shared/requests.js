@@ -11,6 +11,19 @@ export const requestLimits = {
   detail: 80,
   note: 200,
 };
+// Photos of the store's menu that one rider may send in one booking, and the size of each as base64 text.
+export const menuPhotos = { count: 10, size: 400_000 };
+
+// What the customer asked for, at the positions of the original list: the changed list when there is one.
+export function askedItems({ request, wanted }) {
+  if (!wanted) return request.items;
+  return request.items.map((item, from) => {
+    const own = wanted.items.find(i => i.from === from);
+    if (!own) return item;
+    // The brand and size of the original belong to that product only.
+    return own.name === item.name ? { ...item, qty: own.qty } : { name: own.name, qty: own.qty };
+  });
+}
 
 const instructionStart = /^(please|note|notes|instruction|instructions|special instructions?|reminder|make sure)\b/i;
 const bullet = /^[-*•·]\s+/;

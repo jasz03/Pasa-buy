@@ -122,14 +122,22 @@ function ListAndMoney({ request: r }) {
       {r.request.text && <pre className="originalRequest">{r.request.text}</pre>}
       <ItemsList items={r.request.items} />
       {r.request.instructions && <p className="notice">{r.request.instructions}</p>}
+      {r.wanted && (
+        <>
+          <h3>Customer’s changed list</h3>
+          <ItemsList items={r.wanted.items} />
+        </>
+      )}
+      {r.status === 'confirmed' && r.listAsk && (
+        <div className="notice">
+          <b>Customer wants to change the agreed list. The rider must answer.</b>
+          <ItemsList items={r.listAsk.items} />
+        </div>
+      )}
       {priced && (
         <>
           <h3>{r.purchase ? 'Bought' : r.proposal ? 'Final list, not agreed yet' : 'Agreed list'}</h3>
-          <PricedList
-            list={priced}
-            original={r.request.items}
-            foodLabel={r.purchase ? 'Food paid' : 'Food, up to'}
-          />
+          <PricedList list={priced} request={r} foodLabel={r.purchase ? 'Food paid' : 'Food, up to'} />
         </>
       )}
       {priced && !r.failure ? (

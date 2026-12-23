@@ -55,6 +55,7 @@ export function createRequest({ quote, settings, user, requestText, items, instr
     riderPay: quote.fee - platform,
     food: null,
     total: null,
+    foodLimit: settings.limits?.food ?? null,
     request: {
       // Verbatim customer input. It is never replaced by the parsed rows.
       text: requestText,
@@ -72,13 +73,16 @@ export function createRequest({ quote, settings, user, requestText, items, instr
 }
 
 const text = max => z.string().trim().min(1).max(max);
+const listItem = z.object({
+  name: text(requestLimits.name), qty: z.int().min(1).max(requestLimits.qty),
+  note: z.string().trim().max(requestLimits.note).default(''),
+  // Position in the customer's original list; null when the line was added later.
+  from: z.int().min(0).nullable().default(null),
+});
+const listOf = item => z.array(item).min(1).max(requestLimits.items);
+const sameName = (a, b) => a.name.toLowerCase() === b.name.toLowerCase();
 const proposalInput = z.object({
-  items: z.array(z.object({
-    name: text(requestLimits.name), qty: z.int().min(1).max(requestLimits.qty), price: price.min(1),
-    note: z.string().trim().max(requestLimits.note).default(''),
-    // Position in the customer's original list; null when the rider added the line.
-    from: z.int().min(0).nullable().default(null),
-  })).min(1).max(requestLimits.items),
+  items: listOf(listItem.extend({ price: price.min(1) })),
   volume: z.boolean().default(false),
   shops: z.int().min(1).max(10).default(1),
   note: z.string().trim().max(500).default(''),
@@ -108,7 +112,22 @@ export function transitionRequest(request, action, body, user, { quoted, setting
     const { reason } = kind === 'reject' ? { reason: '' } : reasonInput.parse(body);
     request.rejections.push({ ...by, kind, reason });
   };
+  // The customer's own changed list. `listAsk` waits for the rider while the agreed list still counts.
+  const takeChange = () => {
+    const { id, at, items } = request.listAsk;
+    request.wanted = { id, at, items };
+    closeListAsk('taken');
+  };
+  const closeListAsk = decision => {
+    (request.listAsks ??= []).push({ ...request.listAsk, decision, decidedAt: now });
+    request.listAsk = null;
+  };
+  const checkOriginal = items => requireCondition(items.every(i => i.from === null || i.from < request.request.items.length),
+    'Unknown original item.', 400);
+  const noListAsk = () => requireCondition(!request.listAsk,
+    'The customer wants to change the list. Do not buy yet. Answer that first.', 409);
   const reopen = () => {
+    if (request.listAsk) takeChange();
     Object.assign(request, {
       status: 'open', riderId: null, riderName: null, claimedAt: null, proposal: null, agreed: null,
     });
@@ -163,9 +182,12 @@ export function transitionRequest(request, action, body, user, { quoted, setting
     case 'propose': {
       requireCondition(assigned);
       during('claimed', 'approval', 'confirmed');
+      noListAsk();
       const input = proposalInput.parse(body);
-      const original = request.request.items;
-      requireCondition(input.items.every(i => i.from === null || i.from < original.length), 'Unknown original item.', 400);
+      requireCondition(!request.wanted || body.wantedId === request.wanted.id,
+        'The customer changed the list. Check the new list, then send it again.', 409);
+      checkOriginal(input.items);
+      const asked = request.wanted?.items ?? request.request.items.map(({ name }, from) => ({ name, from }));
       const kept = new Set(input.items.map(i => i.from));
       // Reuse the tariff engine for the new charges only; the quoted fee stays locked.
       const added = quote({
@@ -180,7 +202,8 @@ export function transitionRequest(request, action, body, user, { quoted, setting
         ' per booking. Agree on a shorter list with the customer.', 409);
       request.proposal = {
         id: randomUUID(), at: now, note: input.note, items: input.items,
-        missing: original.filter((_, i) => !kept.has(i)).map(i => i.name),
+        missing: asked.filter(i => i.from === null ? !input.items.some(x => sameName(x, i)) : !kept.has(i.from))
+          .map(i => i.name),
         food, extras, fee, total: food + fee,
       };
       request.agreed = null;
@@ -202,9 +225,51 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       request.status = 'confirmed';
       break;
     }
+    // The customer edits a copy of the list, for example after seeing a photo of the menu.
+    case 'change-list': {
+      requireCondition(owner);
+      during('claimed', 'approval', 'confirmed');
+      const { items, listId } = z.object({ items: listOf(listItem), listId: z.string().nullable() }).parse(body);
+      checkOriginal(items);
+      requireCondition(listId === (request.proposal ?? request.agreed)?.id || (!listId && status === 'claimed'),
+        'The rider sent a newer list. Go back and check it first.', 409);
+      const change = { id: randomUUID(), at: now, items };
+      if (status === 'confirmed') {
+        // The rider may be paying right now, so the agreed list stays until they answer.
+        const last = request.listAsks?.at(-1);
+        requireCondition(last?.decision !== 'paid' || last.agreedId !== listId,
+          'Your rider already paid for the food, so the list can no longer change.', 409);
+        request.listAsk = { ...change, agreedId: listId };
+        break;
+      }
+      if (request.proposal) {
+        request.approvals.push({ decision: 'return', at: now, by: user.id, reason: 'Changed the list', proposal: request.proposal });
+        request.proposal = null;
+      }
+      request.wanted = change;
+      request.status = 'claimed';
+      break;
+    }
+    case 'take-change':
+      requireCondition(assigned);
+      during('confirmed');
+      requireCondition(request.listAsk && body?.changeId === request.listAsk.id,
+        'The customer sent a newer change. Please check it.', 409);
+      requireCondition(body.notPaid === true, 'Confirm that you have not paid for the food.', 400);
+      takeChange();
+      request.agreed = null;
+      request.status = 'claimed';
+      break;
+    case 'keep-list':
+      requireCondition(assigned);
+      during('confirmed');
+      requireCondition(request.listAsk, 'There is no change to answer.', 409);
+      closeListAsk('paid');
+      break;
     case 'purchase': {
       requireCondition(assigned);
       during('confirmed');
+      noListAsk();
       const { items } = request.agreed;
       const { prices, receipt } = z.object({
         prices: z.array(price).length(items.length), receipt: text(150),
@@ -288,7 +353,8 @@ export function detailsOver(booking, now) {
   return !!booking.erasedAt || (ended != null && now - ended >= detailsTime);
 }
 
-const customerDetails = ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId', 'approvals', 'cancelAsk', 'cancelAsks'];
+const customerDetails = ['pin', 'address', 'phone', 'notes', 'customerName', 'customerId', 'approvals', 'cancelAsk', 'cancelAsks',
+  'listAsk', 'listAsks'];
 export function hideCustomer(booking) {
   for (const key of customerDetails) delete booking[key];
 }

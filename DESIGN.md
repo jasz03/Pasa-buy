@@ -1,6 +1,6 @@
 # PASA-BUY design
 
-A working app used on phones in Trento, often outdoors, so it is light, plain and high contrast. The look is clean white, approved on 23 December 2026 (`docs/DASHBOARD-DESIGN.md`, Redesign). Customers, riders and admins share it: white pages, with lines instead of cards. Do not copy the logos, pictures or wording of Grab, foodpanda or Maxim. Never add a menu, catalog, cart or prices.
+A working app used on phones in Trento, often outdoors, so it is light, plain and high contrast. The look is clean white, approved on 23 December 2026 (`docs/DASHBOARD-DESIGN.md`, Redesign). Customers, riders and admins share it: white pages, with lines instead of cards. Do not copy the logos, pictures or wording of Grab, foodpanda or Maxim. Never add a menu, catalog, cart or prices. A photo of the store's menu in one booking is the only exception.
 
 ## Colour
 
@@ -42,6 +42,8 @@ Red is the brand, so errors are amber and never red. The rider's live position i
 - Admin screens (`src/Operations.jsx`): five menu items. `.stats` is the row of numbers between two lines, two by two on phones. `.tag` is a small status at the end of a row. `.choices` is the row of buttons for filters and tools; the chosen one is black.
 - Bookings are rows (`BookingRow`), and one booking opens at a time: beside the list on computers, as its own screen below 1000px. The decision comes first. `.warningActions` holds the buttons that solve a warning, inside the warning. Warning words are in `shared/attention.js`; write waiting times with `waitText`.
 - Money (`.remitters`) lists the riders and shows one rider's remittance beside them, or below them on phones.
+- `.photoStrip` shows menu photos as small squares; a tap opens one on the whole screen with zoom buttons. A photo that is not sent is an amber row with Retry and Remove. `.pair` is two equal buttons that go below each other when there is no room.
+- "Do not buy yet" is the first thing on the rider's screen while the customer's change waits, and the purchase form is hidden.
 - When the connection is lost, admins see the time of the numbers on the screen.
 - On Home only the first needs-action button is red. Amber means "needs action" and nothing else.
 - Controls are at least 44px tall for touch. Nothing may scroll sideways at 320px.
