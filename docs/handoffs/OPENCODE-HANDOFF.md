@@ -1,7 +1,7 @@
 # PASA-BUY — Agent handoff
 
 **Last updated:** 23 December 2026
-**Branch:** `main` (no Git remote configured)
+**Branch:** `main` (remote `origin` on GitHub; push only when the owner asks)
 **Latest code commit:** `feat(rider): show one step on each screen`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
