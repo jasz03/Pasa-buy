@@ -205,7 +205,8 @@ export function Receipt({ request: r }) {
       <small>
         Receipt {r.purchase.receipt} · {stamp(r.purchase.at)}
       </small>
-      {!r.erasedAt && (
+      {r.purchase.photo === false && <small>No photo of the receipt.</small>}
+      {!r.erasedAt && r.purchase.photo !== false && (
         <a href={'/api/requests/' + r.id + '/receipt'} target="_blank" rel="noreferrer">
           <img
             className="receiptPhoto"

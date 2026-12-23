@@ -124,6 +124,11 @@ export function transitionRequest(request, action, body, user, { quoted, setting
   };
   const checkOriginal = items => requireCondition(items.every(i => i.from === null || i.from < request.request.items.length),
     'Unknown original item.', 400);
+  // An admin records a step when the rider cannot, for example when the rider's phone is dead.
+  const riderStep = () => {
+    requireCondition(assigned || admin);
+    if (admin) (request.recorded ??= {})[action] = { ...by, reason: reasonInput.parse(body).reason };
+  };
   const noListAsk = () => requireCondition(!request.listAsk,
     'The customer wants to change the list. Do not buy yet. Answer that first.', 409);
   const reopen = () => {
@@ -164,7 +169,7 @@ export function transitionRequest(request, action, body, user, { quoted, setting
           'Confirm that the new rider paid the first rider for the food.', 400);
       } else if (mayHavePaid(request)) {
         requireCondition(body.notPaid === true, 'Call the first rider and confirm that they have not paid for the food. ' +
-          'If they paid, they record the purchase before you move the booking.', 409);
+          'If they paid, the purchase must be recorded before you move the booking.', 409);
       }
       (request.handovers ??= []).push({
         ...by, reason, notPaid: status !== 'purchased' && mayHavePaid(request), from: { id: request.riderId, name: request.riderName }, to: rider ?? null,
@@ -267,8 +272,10 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       closeListAsk('paid');
       break;
     case 'purchase': {
-      requireCondition(assigned);
+      riderStep();
       during('confirmed');
+      // The rider already paid, so the agreed list stays.
+      if (admin && request.listAsk) closeListAsk('paid');
       noListAsk();
       const { items } = request.agreed;
       const { prices, receipt } = z.object({
@@ -285,7 +292,7 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       break;
     }
     case 'deliver': {
-      requireCondition(assigned);
+      riderStep();
       during('purchased');
       request.cash = z.int().min(request.total).max(2_000_000_000).parse(body?.cash);
       request.change = request.cash - request.total;
@@ -327,7 +334,7 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       if (status !== 'open') request.cancelReason = reasonInput.parse(body).reason;
       if (mayHavePaid(request)) {
         requireCondition(body.notPaid === true, 'Call the rider first and confirm that they have not paid for the food. ' +
-          'If they paid, do not cancel: the rider records the purchase.', 409);
+          'If they paid, do not cancel: the purchase must be recorded.', 409);
         request.notPaid = true;
       }
       if (request.cancelAsk) closeCancelAsk('approved', '');
@@ -365,6 +372,7 @@ export function viewRequest(request, user, now) {
   if (user.role === 'admin') return view;
   delete view.rejections;
   delete view.handovers;
+  delete view.recorded;
   // The rider's note is about the customer, for the admin only.
   if (user.role === 'customer' && view.failure) view.failure = { reason: view.failure.reason, at: view.failure.at };
   if (user.role === 'rider' && (view.status === 'open' || view.chatClosed)) hideCustomer(view);

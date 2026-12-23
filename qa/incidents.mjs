@@ -237,6 +237,52 @@ try {
   await shown(admin, 'All completed bookings are remitted.')
   await click(admin, 'Revenue')
   await shown(admin, 'Food repaid to riders for failed deliveries')
+  // The rider's phone is dead after buying: the admin records the purchase and the delivery.
+  const last = await send()
+  const go = (page, action, data = {}) => post(page, 'requests/' + last.id + '/' + action, data)
+  await go(rider, 'accept')
+  const { proposal: list } = await go(rider, 'propose', {
+    items: [{ name: 'Burgers', qty: 2, price: 21000, from: 0 }],
+  })
+  await go(buyer, 'approve', { proposalId: list.id })
+  await admin.reload()
+  await click(admin, 'Bookings')
+  await click(admin, 'In progress 1')
+  await admin.locator('.bookingRow').first().click()
+  const record = async (step) => {
+    await admin.getByText('Record the ' + step + ' for Pilot Rider').click()
+    await admin.getByLabel('Why can the rider not record it?').fill('Phone is dead')
+  }
+  await record('purchase')
+  const paid = admin.getByLabel(/Paid for each Burgers/)
+  await admin.getByLabel('Receipt number').fill('no receipt')
+  await paid.fill('211')
+  await admin.getByLabel(/told me that they bought/).check()
+  await click(admin, 'Save purchase')
+  assert(!(await paid.evaluate((x) => x.validity.valid)), 'Accepted a price above the agreed one')
+  await paid.fill('200')
+  await shot(admin, 'admin-record-purchase')
+  await admin.setViewportSize({ width: 320, height: 800 })
+  await fits(admin)
+  await shot(admin, 'admin-record-purchase-320')
+  await click(admin, 'Save purchase')
+  await record('delivery')
+  await fits(admin)
+  await admin.setViewportSize({ width: 1300, height: 900 })
+  await admin.getByLabel(/Cash from customer/).fill('500')
+  // Nothing is sent without the tick.
+  await click(admin, 'Save delivery')
+  await admin.getByLabel(/customer has the food and paid/).check()
+  await shot(admin, 'admin-record-delivery')
+  await click(admin, 'Save delivery')
+  await admin
+    .getByText(/recorded that Pilot Rider delivered and collected ₱445: Phone is dead/)
+    .waitFor()
+  await click(admin, 'List and money')
+  await shown(admin, 'No photo of the receipt.')
+  await shot(admin, 'admin-recorded')
+  await rider.reload()
+  await shown(rider, 'You are online')
   await admin.setViewportSize({ width: 320, height: 800 })
   for (const tab of [
     'Home',
@@ -251,7 +297,9 @@ try {
     await fits(admin)
   }
   assert.deepEqual(errors, [])
-  console.log('Incidents passed: no rider, cancel request, rider change, failed delivery and repayment')
+  console.log(
+    'Incidents passed: no rider, cancel request, rider change, failed delivery, repayment and a dead phone'
+  )
 } finally {
   await browser?.close()
   await app.close()

@@ -39,6 +39,7 @@ Account rules:
 The customer can change a copy of the list from acceptance until the purchase is recorded (`change-list`). Before the agreement, the rider checks the changed list and sends it for approval again. After the agreement, the agreed list stays and the rider sees "Do not buy yet" until they answer: not paid (the new list needs a new agreement) or already paid (the agreed list stays, and it cannot be changed again by the customer).
 
 An admin can move an accepted booking to another free rider. Before purchase it can also open again for everyone, and an agreed list stays agreed. After the customer agreed, the admin must confirm that the first rider has not paid; if they paid, they record the purchase first. After purchase the new rider first pays the old rider the receipt amount in cash, and earns the rider share on delivery.
+When a rider cannot use their phone, an admin can record the purchase (only after the customer agreed) or the delivery for them, with a reason. The photo is optional then, and the money still belongs to the rider.
 Admins see a warning when no rider accepts (10 min), when a step takes too long (30 min) or when every rider passed. Both times can be changed under Fees.
 
 ## Money
@@ -87,7 +88,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `src/MenuPhotos.jsx`, `src/MenuSender.jsx` | Menu photos with zoom and the customer's changed list; the rider's photo buttons and Retry |
 | `src/RequestParts.jsx` | Lists, fees, receipt and chat shared by all roles |
 | `src/Operations.jsx`, `src/ServiceSwitch.jsx` | Admin menu, revenue; open or paused in the header |
-| `src/Incidents.jsx` | Which bookings need action, cancellation requests, failed deliveries, rider changes |
+| `src/Incidents.jsx` | Which bookings need action, cancellation requests, failed deliveries, rider changes, recording a step for the rider |
 | `src/People.jsx` | Rider and customer accounts, suspend or block, password reset codes |
 | `src/Alerts.jsx`, `public/sw.js` | Alert message, sound, on/off switch, app installation; alerts while the app is closed |
 | `src/Support.jsx`, `src/Reports.jsx` | Support contact and customer reports; one report for the admin |
@@ -107,7 +108,7 @@ node qa/requests.mjs # full booking in Chrome; run the build first
 node qa/pins.mjs     # delivery pin and fee display
 node qa/navigation.mjs # rider navigation and live location
 node qa/ops.mjs
-node qa/incidents.mjs # no rider, cancel request, rider change, failed delivery
+node qa/incidents.mjs # no rider, cancel request, rider change, failed delivery, dead phone
 node qa/people.mjs   # riders, customers, calling, password reset
 node qa/menu.mjs     # menu photos, changed list, paid or not paid
 node qa/signal.mjs   # lost replies, kept draft, no duplicates

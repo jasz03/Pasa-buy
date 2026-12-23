@@ -229,6 +229,7 @@ Open **History** to see your past bookings. Customer details are hidden 24 hours
 | No voice | Tap **Tap for voice** or **Voice off** to turn it on, and raise the volume. |
 | "That request is no longer available." | Another rider accepted it, or it was cancelled. |
 | You cannot continue the trip | Call the admin. The admin can move the booking to another rider. |
+| Your phone is dead | Use another phone to call the admin. Say what you paid for each item, or how much cash you collected. The admin records it for you. |
 | You forgot your password | Ask the admin for a code. It works in the same way as for customers. |
 
 # Part 3: Admin
@@ -268,10 +269,19 @@ Choose a group such as **In progress**, or search by reference, customer, rider 
 **Change the rider:**
 
 1. Call the new rider first.
-2. Tap **Change rider** and choose the new rider. Before the food is bought, you can also choose **Any rider (open it again)**. If the customer already agreed to the list, call the first rider and tick that they have not paid. If they paid, they must record the purchase before you move the booking.
+2. Tap **Change rider** and choose the new rider. Before the food is bought, you can also choose **Any rider (open it again)**. If the customer already agreed to the list, call the first rider and tick that they have not paid. If they paid, the purchase must be recorded before you move the booking.
 3. Type the reason and tap **Move booking**.
 
 If the food is already bought, the new rider must first take the food and pay the old rider the receipt amount in cash. Tick the box only after that happened.
+
+**The rider's phone is dead:** you can record the purchase or the delivery for the rider.
+
+1. Speak with the rider first. Ask for the exact amounts.
+2. Open the booking and tap **Record the purchase for** or **Record the delivery for**, followed by the rider's name.
+3. Type the amounts and why the rider cannot record it. The receipt photo is optional.
+4. Tick the box, then tap **Save purchase** or **Save delivery**.
+
+You cannot undo this. The purchase is possible only after the customer agreed to the list. The timeline shows that you recorded it, and the money stays on the rider's account as usual.
 
 **Failed delivery:** tap **I have the food** only when you really have it. The repayment then appears under **Money**, **Remittance**.
 

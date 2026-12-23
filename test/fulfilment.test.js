@@ -1397,3 +1397,45 @@ test('a change of an agreed list waits until the rider says if the food is paid'
     assert.ok(events.some(e => e.text.endsWith(text)), text);
   }
 });
+
+test('an admin records the purchase and delivery when the rider cannot, always with a reason', async t => {
+  const box = await setup(t);
+  const { admin, rider, rider2, buyer, send, act } = box;
+  const bought = { prices: [9000, 5000], receipt: 'OR-9', reason: 'Phone is dead' };
+  const r = await send(buyer);
+  await act(rider, r, 'accept');
+  const { proposal } = await act(rider, r, 'propose', list);
+  // Never before the customer agreed, never above the agreed price, and never without a reason.
+  await act(admin, r, 'purchase', bought, 409);
+  const { agreed } = await act(buyer, r, 'approve', { proposalId: proposal.id });
+  await act(admin, r, 'purchase', { ...bought, prices: [9001, 5000] }, 409);
+  await act(admin, r, 'purchase', { ...bought, reason: ' ' }, 400);
+  for (const call of [buyer, rider2]) await act(call, r, 'purchase', { ...bought, photo }, 403);
+  // Only the admin may leave out the photo. A waiting change or cancellation is answered by the purchase.
+  await act(rider, r, 'purchase', bought, 400);
+  await act(buyer, r, 'change-list', { items: [{ name: 'Pizza', qty: 1 }], listId: agreed.id });
+  await act(buyer, r, 'ask-cancel', { reason: 'Too slow' });
+  let now = await act(admin, r, 'purchase', bought);
+  assert.deepEqual([now.status, now.food, now.total, now.riderId], ['purchased', 23000, 27500, rider.user.id]);
+  assert.deepEqual([now.listAsk, now.listAsks[0].decision, now.cancelAsk, now.purchase.photo], [null, 'paid', null, false]);
+  await admin('/requests/' + r.id + '/receipt', undefined, 404);
+  await act(rider, r, 'purchase', { ...bought, photo }, 409);
+
+  await act(admin, r, 'deliver', { cash: 30000 }, 400);
+  await act(admin, r, 'deliver', { cash: 27499, reason: 'Phone is dead' }, 400);
+  for (const call of [buyer, rider2]) await act(call, r, 'deliver', { cash: 30000, reason: 'x' }, 403);
+  now = await act(admin, r, 'deliver', { cash: 30000, reason: 'Came to the office' });
+  assert.deepEqual([now.status, now.change, now.platform], ['completed', 2500, 1125]);
+  // The money belongs to the rider as usual, and both people are free again.
+  assert.equal((await rider('/remittances')).bookings.find(b => b.id === r.id).due, 1125);
+  assert.deepEqual((await admin('/requests/' + r.id + '/timeline')).events.slice(0, 2).map(e => e.text), [
+    'Administrator recorded that Pilot Rider delivered and collected ₱275: Came to the office',
+    'Administrator recorded that Pilot Rider bought the food for ₱230: Phone is dead',
+  ]);
+  for (const call of [buyer, rider]) assert.ok(!JSON.stringify((await call('/state')).requests).includes('Phone is dead'));
+  assert.match((await rider('/alerts', {})).alerts.map(a => a.text).join(), /an admin recorded the delivery/);
+  const second = await buy(box);
+  // A rider's own delivery after that is written as the rider's.
+  await act(rider, second, 'deliver', { cash: 28500 });
+  assert.match((await admin('/requests/' + second.id + '/timeline')).events[0].text, /^Pilot Rider delivered and collected/);
+});

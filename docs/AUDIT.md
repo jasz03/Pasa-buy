@@ -202,7 +202,7 @@ Measured on your computer, with the test program on the same computer.
 
 ### Medium
 
-**M1. The admin cannot finish a booking when the rider's phone is dead.**
+**M1. The admin cannot finish a booking when the rider's phone is dead.** *Fixed on 23 December 2026.*
 - *Reproduce:* the rider buys, then the admin tries to record the purchase or delivery. Both were refused. The customer also cannot send a new request.
 - *Fix:* let the admin record it for the rider, with a reason and the rider's name in the timeline.
 

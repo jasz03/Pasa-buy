@@ -49,7 +49,7 @@ export function CancelAsk({ request: r, admin, act, busy }) {
           : maybePaid
             ? 'The customer agreed to a list, so ' +
               r.riderName +
-              ' may already have paid. Call them first. If they paid, do not cancel: they record the purchase and deliver. If the customer refuses the food, the rider uses “Could not deliver”.'
+              ' may already have paid. Call them first. If they paid, do not cancel: they record the purchase and deliver. If they cannot use their phone, record it for them below. If the customer refuses the food, the rider uses “Could not deliver”.'
             : 'Nothing is bought yet, so there is no charge. Call ' +
               r.riderName +
               ' before you approve.'}
@@ -197,6 +197,98 @@ export function Failure({ request: r, admin, act, busy }) {
   )
 }
 
+// The admin records the purchase or the delivery when the rider's phone does not work.
+export function RecordForRider({ request: r, act, busy, fail, toJpeg }) {
+  const buying = r.status === 'confirmed'
+  const cents = (value) => Math.round(Number(value) * 100)
+  async function submit(e) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const reason = form.get('reason')
+    if (!buying) return act('deliver', { cash: cents(form.get('cash')), reason })
+    try {
+      const file = form.get('photo')
+      const photo = file.size ? await toJpeg(file) : undefined
+      await act('purchase', {
+        prices: form.getAll('price').map(cents),
+        receipt: form.get('receipt'),
+        photo,
+        reason,
+      })
+    } catch (e) {
+      fail(e.message)
+    }
+  }
+  return (
+    <details>
+      <summary>
+        Record the {buying ? 'purchase' : 'delivery'} for {r.riderName}
+      </summary>
+      <form className="stack" onSubmit={submit}>
+        <p>
+          Use this only when the rider cannot do it, for example when their phone is dead. Ask{' '}
+          {r.riderName} for the exact amounts first. You cannot undo it.
+        </p>
+        {buying ? (
+          <>
+            {r.listAsk && (
+              <p>The customer’s new change will not be used, because the food is already paid.</p>
+            )}
+            {r.agreed.items.map((item, i) => (
+              <label key={i}>
+                Paid for each {item.name} ({item.qty} ×, agreed up to {money(item.price)})
+                <span className="peso">
+                  <input
+                    name="price"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    max={item.price / 100}
+                    step="0.01"
+                    required
+                  />
+                </span>
+              </label>
+            ))}
+            <label>
+              Receipt number
+              <input name="receipt" required maxLength={150} placeholder="Or “no receipt”" />
+            </label>
+            <PhotoField label="Photo of the receipt (optional)" />
+          </>
+        ) : (
+          <label>
+            Cash from customer ({money(r.total)} to collect)
+            <span className="peso">
+              <input
+                name="cash"
+                type="number"
+                inputMode="decimal"
+                min={r.total / 100}
+                step="0.01"
+                required
+              />
+            </span>
+          </label>
+        )}
+        <label>
+          Why can the rider not record it?
+          <input name="reason" required maxLength={300} />
+        </label>
+        <label className="ops-check">
+          <input type="checkbox" required />
+          {buying
+            ? r.riderName + ' told me that they bought and paid for this food.'
+            : r.riderName + ' told me that the customer has the food and paid.'}
+        </label>
+        <button className="soft" disabled={busy}>
+          Save {buying ? 'purchase' : 'delivery'}
+        </button>
+      </form>
+    </details>
+  )
+}
+
 export function Reassign({ request: r, riders, act, busy }) {
   const bought = r.status === 'purchased'
   const maybePaid = !bought && mayHavePaid(r)
@@ -244,8 +336,8 @@ export function Reassign({ request: r, riders, act, busy }) {
         {maybePaid && (
           <>
             <p>
-              If {r.riderName} already paid, do not move it yet. They record the purchase first. Then the
-              new rider pays them in cash and takes the food.
+              If {r.riderName} already paid, do not move it yet. They record the purchase first, or you
+              record it for them. Then the new rider pays them in cash and takes the food.
             </p>
             <label className="ops-check">
               <input type="checkbox" name="notPaid" required />

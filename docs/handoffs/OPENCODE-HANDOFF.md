@@ -2,11 +2,18 @@
 
 **Last updated:** 23 December 2026
 **Branch:** `main` (remote `origin` on GitHub; push only when the owner asks)
-**Latest code commit:** `feat(requests): add menu photos and let the customer change the list`
+**Latest code commit:** `fix(requests): let the admin record a step when the rider's phone is dead`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: menu photos and the customer's changed list
+## Latest change: an admin finishes a booking for a rider with a dead phone
+
+- Audit problem M1. `purchase` and `deliver` now also accept an admin, who must give a `reason`. It is saved in `recorded` with the admin's name, shown in the timeline, and never sent to the customer or rider.
+- All other rules stay: the customer must have agreed, no price above the agreed one, and the money belongs to the rider. The receipt photo is optional for an admin; without one `purchase.photo` is `false`.
+- A purchase recorded by an admin also answers a waiting list change as "already paid". No migration.
+- `qa/requests.mjs` fails on a fast computer: the app refreshes before the check clicks. A short wait before it hides the request makes it pass. Not changed yet. `qa/accounts.mjs` needs a test database without an active trip.
+
+## Before that: menu photos and the customer's changed list
 
 - The rider sends photos of the store's menu in the chat, from acceptance until the purchase. Each is a chat message with a row in `message_photos` (migration 12, runs at the next server start). At most 10 per rider in a booking and 400,000 base64 letters each (about 300 KB); the phone makes them smaller first. They are photos only and are never turned into items or prices.
 - `GET /api/requests/:id/photos/:message` follows the rules of the chat: that booking's customer, rider and admins. A replacement rider does not get the earlier rider's photos, and a rider gets none 24 hours after the end.

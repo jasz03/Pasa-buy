@@ -1,7 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Bike, Check, ChevronRight, Moon, Navigation, Phone, UserRound } from 'lucide-react'
 import { api, money, Skeleton, stamp } from './ui'
-import { CancelAsk, Failure, FailForm, isSearch, needsAction, notPaidText, Reassign } from './Incidents'
+import {
+  CancelAsk,
+  Failure,
+  FailForm,
+  isSearch,
+  needsAction,
+  notPaidText,
+  Reassign,
+  RecordForRider,
+} from './Incidents'
 import { closed, ReasonButton, receiptJpeg, useAction } from './OpsRequests'
 import { Report } from './Reports'
 import { Chat, FeeLines, ItemsList, PricedList, Receipt, Steps } from './RequestParts'
@@ -311,6 +320,9 @@ function Booking({ request: r, reasons = [], state, refresh, back }) {
       {!closed(r) && (
         <div className="lines">
           {trackable(r) && !stuck && <Reassign {...props} riders={riders} />}
+          {['confirmed', 'purchased'].includes(r.status) && (
+            <RecordForRider key={r.status} {...props} fail={fail} toJpeg={receiptJpeg} />
+          )}
           {r.status === 'purchased' && <FailForm {...{ act, busy, fail }} admin toJpeg={receiptJpeg} />}
           {r.status !== 'purchased' && !r.cancelAsk && (
             <ReasonButton

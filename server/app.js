@@ -586,7 +586,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       case 'change-list': rider('the customer ' + (r.listAsk ? 'wants to change' : 'changed') + ' the list. Do not buy yet.'); break;
       case 'take-change': customer('Your rider is checking your changed list.'); break;
       case 'keep-list': customer('Your rider already paid for the food, so your list was not changed.'); break;
-      case 'purchase': customer('Your order is bought. Please prepare ' + pesos(r.total) + ' in cash.'); break;
+      case 'purchase': customer('Your order is bought. Please prepare ' + pesos(r.total) + ' in cash.');
+        rider('an admin recorded the purchase for you: ' + pesos(r.food) + ' for food.');
+        break;
+      case 'deliver': rider('an admin recorded the delivery for you: ' + pesos(r.total) + ' collected.'); break;
       case 'fail': customer('Your delivery could not be finished.'); rider('an admin closed this delivery as failed.'); break;
       case 'settle': rider('the admin has the food. ' + pesos(r.food) + ' is repaid to you.'); break;
       case 'ask-cancel': rider('the customer asked to cancel. Do not buy yet.'); break;
@@ -621,10 +624,12 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       check(onlineUntil(user.id), 'Go online first to accept requests.', 409);
       checkFree(user);
     }
+    // An admin may leave out a photo, for example when the rider's phone is dead.
     if (params.action === 'purchase') {
-      db.prepare('INSERT INTO request_receipts VALUES (?, ?)').run(request.id, receiptPhoto.parse(body.photo));
+      if (user.role === 'rider' || body.photo) {
+        db.prepare('INSERT INTO request_receipts VALUES (?, ?)').run(request.id, receiptPhoto.parse(body.photo));
+      } else request.purchase.photo = false;
     }
-    // An admin may close it without a photo, for example when the rider's phone is dead.
     if (params.action === 'fail' && (user.role === 'rider' || body.photo)) {
       db.prepare('INSERT INTO request_failure_photos VALUES (?, ?)').run(request.id, receiptPhoto.parse(body.photo));
       request.failure.photo = true;

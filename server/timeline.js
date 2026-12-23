@@ -2,6 +2,11 @@ import { problems } from '../shared/service.js';
 
 const pesos = amount => '₱' + (amount / 100).toLocaleString('en-PH');
 const unpaid = yes => yes ? ' (confirmed that the rider had not paid)' : '';
+// A step of the rider that an admin recorded.
+const byRider = (r, action, text) => {
+  const recorded = r.recorded?.[action];
+  return recorded ? 'recorded that ' + r.riderName + ' ' + text + because(recorded.reason) : text;
+};
 const because = reason => reason ? ': ' + reason : '';
 
 // What each saved action means, read from the booking as it was right after that action.
@@ -20,8 +25,8 @@ const texts = {
   'request.change-list': r => r.listAsk ? 'asked to change the agreed list' : 'changed the list',
   'request.take-change': () => 'had not paid yet and took the changed list',
   'request.keep-list': () => 'had already paid, so the agreed list stays',
-  'request.purchase': r => 'bought the food for ' + pesos(r.food),
-  'request.deliver': r => 'delivered and collected ' + pesos(r.total),
+  'request.purchase': r => byRider(r, 'purchase', 'bought the food for ' + pesos(r.food)),
+  'request.deliver': r => byRider(r, 'deliver', 'delivered and collected ' + pesos(r.total)),
   'request.fail': r => 'closed the delivery as failed' + because(r.failure.note),
   'request.settle': r => 'confirmed having the food, ' + pesos(r.food) + ' to repay',
   'request.ask-cancel': r => 'asked to cancel' + because(r.cancelAsk.reason),
