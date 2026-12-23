@@ -1,4 +1,71 @@
-# Admin dashboard and rider screens: design plan
+# Screen design: customer, rider and admin
+
+**Redesign approved on 23 December 2026: one clean white look for all three roles.** Build order: customer, rider, admin, with a review after each. The plan of the earlier dashboard work follows under "Admin dashboard and rider screens". Where the two differ, the redesign wins.
+
+## Redesign
+
+### Goal
+
+A first-time customer in Trento should find PASA-BUY as clear and trustworthy as the big delivery apps. Booking rules, money, privacy and the database do not change.
+
+### Decisions
+
+| Question | Decision | Not chosen |
+|---|---|---|
+| How a customer makes a request | One short page. Store, address and list each open their own screen; the fee and the main button stay visible | Guided steps: easier the first time, but more taps on every request |
+| Look | B, clean white. Red marks the main action, the current place and the delivery pin | A, red header (too close to the old look); C, map first (uses data on every visit, empty on weak signal) |
+| Large map | Only where it helps: rider navigation, customer tracking, pinning | On the customer Home |
+
+### Rules for every role
+
+- White page. Rows are divided by thin lines, not put in boxes. Amber boxes mean "needs attention" and nothing else.
+- White header with a red name. One red main action on a screen; every other button is white with a border.
+- Corners: 12 for buttons, 10 for fields. Text 28 for titles, 19, 16, 15 and 13; 42 for a rider's main amount.
+- Phone tasks open as full screens with a back arrow. Dialogs are for computers and short questions.
+- Every screen has a loading, empty, error and weak signal state.
+
+### Customer
+
+![Customer on a phone](redesign-mockups/1-customer-phone.png)
+
+![Customer states](redesign-mockups/2-customer-states.png)
+
+![Customer on a computer](redesign-mockups/3-customer-pc.png)
+
+- The main button names the next missing step: Choose the store, Set your address, Write your list, then Send request.
+- The typed list stays the source. The items read from it appear below with − and + buttons. Details of an item open with a tap.
+- My requests is a page. A booking in progress opens first, and earlier requests are rows.
+- The contact number is on the address screen.
+- Both pins with their names are one tap away, so Home needs no map.
+
+### Rider
+
+![Rider on a phone](redesign-mockups/4-rider-phone.png)
+
+![Rider states](redesign-mockups/5-rider-states.png)
+
+- Steps and wording stay. The main button stays dark red, 62px high, at the bottom.
+- While driving, the map fills the top and the next turn is white on black.
+- Item notes, number of shops and the big volume charge sit behind a tap or lower on the page.
+- On a computer, the rider sees the phone layout in the middle.
+
+### Admin
+
+![Admin on a computer](redesign-mockups/6-admin-pc.png)
+
+![Admin on a phone](redesign-mockups/7-admin-phone.png)
+
+- The five menu items stay. Cards become rows.
+- A warning has its actions inside it, such as Call rider and Change rider.
+- Money shows the riders at the left and the chosen rider's remittance at the right.
+
+### What was seen
+
+Public App Store pictures of [Grab](https://apps.apple.com/ph/app/id647268330), [foodpanda](https://apps.apple.com/ph/app/id758103884) and [Maxim](https://apps.apple.com/ph/app/id579985456). Not seen: screens after signing in, their error and weak signal screens, staff tools. The pictures are advertising and may be old. No confirmed 2025 or 2026 redesign of Grab or foodpanda was found. Nothing of their branding, pictures or wording is used.
+
+---
+
+# Admin dashboard and rider screens: earlier design plan
 
 23 December 2026. **Status: approved on 23 December 2026. Part 1 (rider) and part 2 (admin) are built.** Improvements 9 to 12 are not approved.
 
