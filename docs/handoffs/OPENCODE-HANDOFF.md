@@ -9,6 +9,7 @@ Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describe
 ## Latest change: Stage 7 preparation
 
 - R1, R4, A14 and R19 are **not finished**: they wait for the owner's address, phone tests and trial. Everything left is in [GO-LIVE.md](../GO-LIVE.md). Do not set up an address, account or scheduled task without the owner's word.
+- Checked through a Cloudflare Quick Tunnel to the test server: sign-in, secure cookies, the real Geoapify key and one real push. No phone was used.
 - `GET /api/health` reads the database and is public. `scripts/autostart.ps1` adds a scheduled task; its `run` part was tested, the task itself was not registered.
 - **Stage 8 and later are not approved.** No migration.
 
@@ -32,7 +33,7 @@ Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describe
 - A phone's alerts and a rider's online time belong to the login session. Logout, suspension or a new password ends both.
 - An open app shows the newest `alert` from `/api/state` with a sound. Admins are told once per problem and step; a timer checks every minute.
 - "Rider is near" needs the rider's live location, so it is sent only while the rider's navigation is open.
-- Push needs HTTPS (or `localhost`), and on iPhone the installed app. The wake-up was tested with a simulated push in Chrome, not through a real push service or on a phone.
+- Push needs HTTPS (or `localhost`), and on iPhone the installed app. A real push through Google reached desktop Chrome over an HTTPS test link on 23 December 2026. Not yet tested on a phone or through Apple.
 - Migration 9 runs at the next server start. Riders must tap Go online after it.
 
 ## Before that: Stage 4 of the feature roadmap
