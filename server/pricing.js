@@ -21,8 +21,9 @@ const labels = {
 
 export const defaults = {
   rates, dayStart: '06:00', nightStart: '18:00', rain: false, remote: [], share: 25,
-  // Highest food cost per booking in centavos; minutes before a booking is reported as unclaimed or stuck.
-  limits: { food: 100000, unclaimed: 10, stuck: 30 },
+  // Highest food cost per booking in centavos; minutes before a booking is reported as unclaimed or stuck;
+  // how far the store may be from Trento Poblacion.
+  limits: { food: 100000, unclaimed: 10, stuck: 30, storeKm: 10 },
   charges: {
     rain: { enabled: true, amount: 1500 }, store: { enabled: true, amount: 1500 },
     volume: { enabled: true, amount: 2000 }, wait: { enabled: true, amount: 1500 },
@@ -78,6 +79,9 @@ export function validateLimits(limits) {
   }
   if (![limits.unclaimed, limits.stuck].every(n => Number.isInteger(n) && n >= 1 && n <= 1440)) {
     throw new Error('Enter warning times from 1 to 1440 minutes.');
+  }
+  if (!Number.isInteger(limits.storeKm) || limits.storeKm < 1 || limits.storeKm > 100) {
+    throw new Error('Enter a store distance from 1 to 100 whole kilometers.');
   }
 }
 

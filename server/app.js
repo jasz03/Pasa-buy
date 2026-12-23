@@ -19,7 +19,7 @@ import { createErrorLog } from './errors.js';
 import { checkEndpoint, createAlerts } from './alerts.js';
 import { attention, reasonText, stepSince } from '../shared/attention.js';
 import { closedText, problems } from '../shared/service.js';
-import { progress } from '../shared/route.js';
+import { progress, storeTooFar } from '../shared/route.js';
 import { timeline } from './timeline.js';
 import boundaries from './areas.json' with { type: 'json' };
 
@@ -427,6 +427,8 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     const input = requestQuote.parse(body);
     check(candidates(input.pin, config('zones')).includes(input.area), 'Confirm a supported destination.', 400);
     const settings = config('settings');
+    const far = storeTooFar(input.store.pin, settings.limits.storeKm);
+    check(!far, far, 400);
     const amounts = quote({ area: input.area, food: 0 }, settings, now());
     const q = { ...input, ...amounts, id: randomUUID(), kind: 'request-quote' };
     db.prepare('INSERT INTO quotes VALUES (?, ?, ?, ?)').run(q.id, user.id, JSON.stringify(q), JSON.stringify(settings));

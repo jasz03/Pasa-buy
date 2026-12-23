@@ -532,7 +532,7 @@ export default function Storefront({ state, refresh, open, sheet, loc, setLoc, s
       {sheet === 'store' && (
         <Modal title="Buy from" size="map screen" close={close}>
           <Location
-            store
+            storeKm={state.settings.limits.storeKm}
             current={shop}
             save={(x) => {
               setShop(x)

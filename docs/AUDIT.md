@@ -180,7 +180,7 @@ Measured on your computer, with the test program on the same computer.
 - *Reproduce:* send 10 wrong passwords for `admin@pasabuy.local`. This address is the default, and it is in the public repository. The correct password was then refused for 15 minutes. This can be repeated forever. An admin who is already signed in is not affected.
 - *Fix:* count failed tries by email and network address together, slow down instead of blocking, and let the admin email be changed. Add a way to reset the admin password from the computer.
 
-**H2. A store at any distance costs the same.**
+**H2. A store at any distance costs the same.** *Fixed on 23 December 2026 with a limit of 10 km. The fee still ignores the distance inside that limit.*
 - *Reproduce:* pin the store in Manila or Davao City and deliver to Trento. The fee was ₱45 both times.
 - *Fix:* refuse a store pin farther than a set distance. **You must choose the distance.** Later, use the fee by road distance.
 

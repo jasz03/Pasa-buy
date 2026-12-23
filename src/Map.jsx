@@ -4,8 +4,8 @@ import 'leaflet/dist/leaflet.css'
 import { LocateFixed, MapPin, Navigation, Maximize2, Minimize2, Undo2 } from 'lucide-react'
 import { api, money } from './ui'
 import { FeeLines } from './RequestParts'
+import { base as center, storeTooFar } from '../shared/route'
 
-const center = { lat: 8.0445, lng: 126.063 }
 const marker = L.divIcon({
   className: 'pinIcon',
   html: '<i></i>',
@@ -255,7 +255,9 @@ export function ZoneEditor({ settings }) {
 
 // Picks the delivery location, or with `store` the shop to buy from.
 // `phone` is the customer's contact number for this request.
-export default function Location({ current, previous, save, phone, store = false }) {
+export default function Location({ current, previous, save, phone, storeKm }) {
+  // Only a store has a distance limit.
+  const store = !!storeKm
   const [pin, setPin] = useState(current?.pin || null),
     [choice, choose] = useState(current?.area || '')
   const [result, setResult] = useState(null),
@@ -335,6 +337,7 @@ export default function Location({ current, previous, save, phone, store = false
     )
   }
   const estimate = result?.estimate
+  const far = store && pin && storeTooFar(pin, storeKm)
   const locate = (
     <button className="soft" type="button" onClick={gps} disabled={busy}>
       <LocateFixed size={16} />
@@ -349,7 +352,7 @@ export default function Location({ current, previous, save, phone, store = false
         const text = address.text.trim()
         if (store) {
           if (!name.text.trim()) return setErr('Add the store name.')
-          if (pin)
+          if (pin && !far)
             save({
               pin,
               name: name.text.trim(),
@@ -382,7 +385,7 @@ export default function Location({ current, previous, save, phone, store = false
             </div>
             {locate}
           </div>
-          {err && <p className="warning">{err}</p>}
+          {(err || far) && <p className="warning">{err || far}</p>}
         </MapView>
         <div className="row mapRow">
           <p>{store ? 'Tap the map where the store is.' : 'Tap the map or drag your pin.'}</p>
@@ -537,8 +540,8 @@ export default function Location({ current, previous, save, phone, store = false
           </label>
         )}
         <div className="stickyBar stack">
-          {err && <p className="warning">{err}</p>}
-          <button className="primary" disabled={(store ? !pin : !estimate) || busy}>
+          {(err || far) && <p className="warning">{err || far}</p>}
+          <button className="primary" disabled={(store ? !pin || far : !estimate) || busy}>
             {store ? 'Use this store' : 'Use this address'}
           </button>
         </div>

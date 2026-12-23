@@ -203,6 +203,11 @@ export const migrations = [
         ('service', '{"paused":false,"message":"","opens":null,"closes":null,"phone":"","messenger":""}');
     `,
   },
+  {
+    id: 11,
+    name: 'store distance limit',
+    sql: `UPDATE config SET value=json_set(value, '$.limits.storeKm', 10) WHERE key='settings';`,
+  },
 ];
 
 function fingerprint(migration) {

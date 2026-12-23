@@ -18,6 +18,16 @@ export function progress(line, p) {
   return { off, passed, left: total - passed, total, along };
 }
 
+// The middle of Trento Poblacion, where stores must be near.
+export const base = { lat: 8.0445, lng: 126.063 };
+
+// Why a store pin is too far from the base in a straight line, or ''.
+export function storeTooFar(pin, km) {
+  const away = progress([base, base], pin).off / 1000;
+  return away <= km ? '' : 'The store must be within ' + km + ' km of Trento Poblacion. This pin is ' +
+    (Math.ceil(away * 10) / 10).toLocaleString('en-PH') + ' km away.';
+}
+
 export const arriveWithin = 40;
 const isArrival = step => step.type.startsWith('DestinationReached');
 const lower = text => text[0].toLowerCase() + text.slice(1);

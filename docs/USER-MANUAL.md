@@ -38,6 +38,7 @@ Example: food costs ₱420 and the delivery fee is ₱45.
 
 - The delivery fee depends on the delivery area and the time. The day rate starts at 6:00 AM and the night rate at 6:00 PM. Extra charges can apply, and they are shown.
 - Food can cost up to ₱1,000 per booking. The admin can change this limit.
+- The store must be within 10 km of Trento Poblacion. The admin can change this distance.
 - The fee of a booking does not change when the admin changes the rates later.
 
 # Part 1: Customer
@@ -300,7 +301,7 @@ For daily opening hours, open **Settings**, **Service** and tick **Use daily ope
 
 ## Fees, zones and alerts
 
-- **Fees:** the area rates, extra charges, the platform share, the food limit and the warning times. Tap **Save fees**. New rates apply only to new bookings. Tick "It's raining now" only while the rain charge should apply, and remove the tick afterwards.
+- **Fees:** the area rates, extra charges, the platform share, the food limit, how far the store may be and the warning times. Tap **Save fees**. New rates apply only to new bookings. Tick "It's raining now" only while the rain charge should apply, and remove the tick afterwards.
 - **Zones:** the borders of the delivery areas. A wrong border gives a wrong fee, so draw one only when you are sure of it.
 - **Alerts:** turn on alerts for this device.
 - **Old orders** and **Old menu** belong to the earlier version. You do not need them for new bookings.

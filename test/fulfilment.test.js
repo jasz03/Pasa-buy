@@ -11,6 +11,7 @@ import { parseRequestText } from '../shared/requests.js';
 import { attention, reasonText, waitText } from '../shared/attention.js';
 import { migrations, runMigrations } from '../server/migrations.js';
 import { defaults } from '../server/pricing.js';
+import boundaries from '../server/areas.json' with { type: 'json' };
 
 const delivery = {
   store: { name: 'Minute Burger', pin: { lat: 8.0461, lng: 126.0622 }, address: 'National Highway' },
@@ -436,12 +437,13 @@ test('a customer asks to cancel until purchase and the admin answers', async t =
 test('food above the limit cannot be proposed, and a new limit is for new bookings only', async t => {
   const { admin, rider, buyer, send, act } = await setup(t);
   const { settings } = await admin('/state');
-  assert.deepEqual(settings.limits, { food: 100000, unclaimed: 10, stuck: 30 });
+  assert.deepEqual(settings.limits, { food: 100000, unclaimed: 10, stuck: 30, storeKm: 10 });
   const cost = price => ({ items: [{ name: 'Burger', qty: 2, price, from: 0 }] });
   const first = await send(buyer);
   await act(rider, first, 'accept');
   assert.match((await act(rider, first, 'propose', cost(50001), 409)).error, /₱1,000 per booking/);
-  for (const limits of [undefined, { ...settings.limits, food: 0 }, { ...settings.limits, stuck: 0 }]) {
+  for (const limits of [undefined, { ...settings.limits, food: 0 }, { ...settings.limits, stuck: 0 },
+    ...[0, 101, 2.5, '10', undefined].map(storeKm => ({ ...settings.limits, storeKm }))]) {
     await admin('/settings', { ...settings, limits }, 400, 'PUT');
   }
   await admin('/settings', { ...settings, limits: { ...settings.limits, food: 50000 } }, 200, 'PUT');
@@ -451,6 +453,40 @@ test('food above the limit cannot be proposed, and a new limit is for new bookin
   await act(rider, next, 'accept');
   await act(rider, next, 'propose', cost(25001), 409);
   await act(rider, next, 'propose', cost(25000));
+});
+
+test('the store must be near Trento Poblacion, and the admin can change how near', async t => {
+  const { admin, buyer } = await setup(t);
+  const quote = (km, status, change = {}) => {
+    const lat = 8.0445 + km / 111.32;
+    return buyer('/request-quotes', { ...delivery, store: { ...delivery.store, pin: { lat, lng: 126.063 } }, ...change }, status);
+  };
+  await quote(9.99, 200);
+  assert.equal((await quote(10.01, 400)).error,
+    'The store must be within 10 km of Trento Poblacion. This pin is 10.1 km away.');
+  // The two stores of the audit: Davao City and Manila.
+  for (const pin of [{ lat: 7.0731, lng: 125.6128 }, { lat: 14.5995, lng: 120.9842 }]) {
+    await buyer('/request-quotes', { ...delivery, store: { ...delivery.store, pin } }, 400);
+  }
+  // The delivery area has no such limit: Sampaguita is farther than 10 km.
+  const far = boundaries.features.find(f => f.properties.areas.includes('Sampaguita')).geometry.coordinates.flat(1);
+  const middle = i => far.reduce((sum, p) => sum + p[i], 0) / far.length;
+  await quote(0, 200, { pin: { lat: middle(1), lng: middle(0) }, area: 'Sampaguita' });
+  const { settings } = await admin('/state');
+  await admin('/settings', { ...settings, limits: { ...settings.limits, storeKm: 5 } }, 200, 'PUT');
+  assert.match((await quote(9.99, 400)).error, /within 5 km/);
+  await quote(4.99, 200);
+});
+
+test('migration 11 adds the store distance and keeps every other setting', () => {
+  const db = new DatabaseSync(':memory:');
+  runMigrations(db, { definitions: migrations.slice(0, 10) });
+  const { storeKm, ...limits } = { ...defaults.limits, food: 50000 };
+  db.prepare("INSERT INTO config VALUES ('settings', ?)").run(JSON.stringify({ ...defaults, share: 30, limits }));
+  assert.deepEqual(runMigrations(db, { definitions: migrations.slice(0, 11) }).applied, [11]);
+  const settings = JSON.parse(db.prepare("SELECT value FROM config WHERE key='settings'").get().value);
+  assert.deepEqual(settings, { ...defaults, share: 30, limits: { ...limits, storeKm: 10 } });
+  db.close();
 });
 
 test('the admin is warned about unclaimed, refused, stuck, failed and cancelling bookings', () => {
@@ -487,8 +523,9 @@ test('migration 6 keeps bookings, remittances and settings, and still limits act
   add('2', 'claimed');
   db.exec("INSERT INTO remittances VALUES ('m', 'u', 'u', 1, 1125, 1125, 'n')");
   assert.deepEqual(runMigrations(db, { definitions: migrations.slice(0, 6) }).applied, [6]);
+  const { storeKm, ...firstLimits } = limits;
   const settings = JSON.parse(db.prepare("SELECT value FROM config WHERE key='settings'").get().value);
-  assert.deepEqual(settings, { ...old, limits });
+  assert.deepEqual(settings, { ...old, limits: firstLimits });
   assert.deepEqual({ ...db.prepare('SELECT due, received, paid, note FROM remittances').get() }, { due: 1125, received: 1125, paid: 0, note: 'n' });
   assert.throws(() => add('3', 'open'), /UNIQUE/);
   db.exec(`UPDATE requests SET snapshot=json_set(snapshot, '$.status', 'failed') WHERE id='2'`);

@@ -47,6 +47,7 @@ Admins see a warning when no rider accepts (10 min), when a step takes too long 
 - Food repays the rider and is never platform revenue. The rider remits only `platform`.
 - Example: ₱420 food + ₱45 fee at a 25% share. The rider collects ₱465, keeps ₱420 + ₱33.75 and remits ₱11.25.
 - The server finds the area from the pin. If the pin is outside every boundary, or boundaries overlap, no fee is shown and the request is blocked. Never guess an area or invent a boundary.
+- The store must be within 10 km of Trento Poblacion in a straight line (can be changed under Fees). This never limits the delivery address.
 - Food is limited per booking (₱1,000, can be changed under Fees). A booking keeps the limit it was quoted with.
 - Failed delivery: nobody earns the fee. PASA-BUY repays the rider's food cost after an admin confirms having the food. It counts as a negative amount in the remittance, and the admin can pay it in cash.
 - Money given back for a problem report is a record only: the admin pays it outside the app and PASA-BUY bears it. It never changes rider earnings, remittance or Revenue, and cannot exceed what the customer paid.
@@ -69,7 +70,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `server/geoapify.js` | Address of a pin and road routes from the Geoapify free plan; daily cap and cache |
 | `shared/attention.js` | When a booking needs the admin |
 | `shared/service.js` | Problem types; why the service is closed |
-| `shared/route.js` | Distance off a route and distance left; next turn and when to speak it |
+| `shared/route.js` | Store distance limit; distance off a route and distance left; next turn and when to speak it |
 | `src/net.js` | All calls to the server: time limit, safe repeats, polling, unsent draft |
 | `src/Tracking.jsx` | Rider navigation with turns and voice; live rider location for the customer and admin |
 | `shared/requests.js` | Turns typed text into item rows, keeps manual edits; limits |
@@ -120,7 +121,7 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 2. Never change `request.request`, the customer's original list.
 3. Riders must not receive customer name, phone, address, notes or pin before accepting. They lose these details and the chat 24 hours after the booking ends. The customer sees the rider's number from acceptance until the same time.
 4. Money is whole centavos. Prices, fees and permissions are decided on the server.
-5. Never edit or reorder migrations 1–10. Add a new one, and back up the live database before upgrading it.
+5. Never edit or reorder migrations 1–11. Add a new one, and back up the live database before upgrading it.
 6. Never use `data/pasa-buy.sqlite` for tests. Never commit or share `data/`, `backups/` or `.superpowers/`; `data/accounts.txt` holds staff passwords and `data/backup-key.txt` opens the encrypted backups.
 7. Do not expand the legacy menu and order code, but keep its tests passing.
 8. Use only free services that need no credit card. Keep `GEOAPIFY_KEY` in `.env`, never in the client or Git. If a limit is reached or a service is down, never charge or guess.

@@ -59,6 +59,7 @@ export function Fees({ settings, refresh }) {
         food: cents(f.get('foodLimit')),
         unclaimed: Number(f.get('unclaimed')),
         stuck: Number(f.get('stuck')),
+        storeKm: Number(f.get('storeKm')),
       },
     }
     setBusy(true)
@@ -130,6 +131,17 @@ export function Fees({ settings, refresh }) {
               Highest food cost per booking (₱)
               <input {...pesos} min="1" name="foodLimit" defaultValue={original.limits.food / 100} />
             </label>
+            <label>
+              Farthest store from Trento Poblacion (km)
+              <input
+                name="storeKm"
+                type="number"
+                required
+                min="1"
+                max="100"
+                defaultValue={original.limits.storeKm}
+              />
+            </label>
             <div className="ops-pair">
               <label>
                 Warn when no rider after (min)
@@ -154,7 +166,10 @@ export function Fees({ settings, refresh }) {
                 />
               </label>
             </div>
-            <small>A new food limit applies to new bookings. Warning times apply at once.</small>
+            <small>
+              New food and store limits apply to new bookings. The store distance is a straight line and
+              does not limit the delivery address. Warning times apply at once.
+            </small>
           </section>
           <section className="panel stack">
             <h3>Extra charges</h3>

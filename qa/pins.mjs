@@ -75,6 +75,17 @@ try {
   await click('Set store location')
   const shop = page.getByRole('dialog', { name: 'Buy from' })
   await shop.locator('summary').click()
+  // A store in Davao City is refused before anything is sent.
+  await shop.getByLabel('Coordinates').fill('7.0731, 125.6128')
+  await shop.getByRole('button', { name: 'Locate', exact: true }).click()
+  await shop
+    .getByText(/The store must be within 10 km of Trento Poblacion/)
+    .filter({ visible: true })
+    .first()
+    .waitFor()
+  assert(await shop.getByRole('button', { name: 'Use this store' }).isDisabled(), 'Far store accepted')
+  if (process.env.QA_SHOTS)
+    await page.screenshot({ path: join(process.env.QA_SHOTS, 'store-too-far.png') })
   await shop.getByLabel('Coordinates').fill('8.0461, 126.0622')
   await shop.getByRole('button', { name: 'Locate', exact: true }).click()
   const filled = async (scope, label, expected) => {
