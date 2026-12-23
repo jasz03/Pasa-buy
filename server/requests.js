@@ -143,9 +143,12 @@ export function transitionRequest(request, action, body, user, { quoted, setting
         requireCondition(rider, 'The food is already bought. Choose the rider who takes it.', 400);
         requireCondition(body.repaid === true,
           'Confirm that the new rider paid the first rider for the food.', 400);
+      } else if (mayHavePaid(request)) {
+        requireCondition(body.notPaid === true, 'Call the first rider and confirm that they have not paid for the food. ' +
+          'If they paid, they record the purchase before you move the booking.', 409);
       }
       (request.handovers ??= []).push({
-        ...by, reason, from: { id: request.riderId, name: request.riderName }, to: rider ?? null,
+        ...by, reason, notPaid: status !== 'purchased' && mayHavePaid(request), from: { id: request.riderId, name: request.riderName }, to: rider ?? null,
         repaid: status === 'purchased' ? request.food : 0,
       });
       if (!rider) {

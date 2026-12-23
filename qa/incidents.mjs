@@ -165,9 +165,19 @@ try {
   await click(admin, 'Rider already paid')
   await admin.getByText('The customer asked to cancel').waitFor({ state: 'detached' })
   await click(admin, 'Cancel request')
-  const unpaid = admin.getByLabel(/I called Pilot Rider. They have not paid for the food/)
+  const unpaid = admin
+    .getByLabel(/I called Pilot Rider. They have not paid for the food/)
+    .filter({ visible: true })
   assert(!(await unpaid.isChecked()), 'Confirmed without the admin')
   await click(admin, 'Back')
+  // Moving the booking asks the same, and does nothing without the tick.
+  await admin.getByText('Change rider').click()
+  await admin.getByRole('combobox', { name: 'New rider' }).selectOption({ label: 'Second Rider' })
+  await admin.getByLabel('Reason', { exact: true }).fill('Flat tire')
+  await shown(admin, /If Pilot Rider already paid, do not move it yet/)
+  await shot(admin, 'admin-change-agreed')
+  await click(admin, 'Move booking')
+  assert(!(await unpaid.isChecked()), 'Confirmed without the admin')
   await review()
   await shown(buyer, 'Your booking was not cancelled: The rider already paid for the food.')
   await step(rider, 'purchase', {

@@ -1,6 +1,7 @@
 import { problems } from '../shared/service.js';
 
 const pesos = amount => '₱' + (amount / 100).toLocaleString('en-PH');
+const unpaid = yes => yes ? ' (confirmed that the rider had not paid)' : '';
 const because = reason => reason ? ': ' + reason : '';
 
 // What each saved action means, read from the booking as it was right after that action.
@@ -10,8 +11,8 @@ const texts = {
   'request.reject': () => 'rejected the request',
   'request.release': r => 'gave the booking back' + because(r.rejections.at(-1)?.reason),
   'request.reassign': r => {
-    const { from, to, reason } = r.handovers.at(-1);
-    return 'moved the booking from ' + from.name + ' to ' + (to?.name ?? 'any rider') + because(reason);
+    const { from, to, reason, notPaid } = r.handovers.at(-1);
+    return 'moved the booking from ' + from.name + ' to ' + (to?.name ?? 'any rider') + because(reason) + unpaid(notPaid);
   },
   'request.propose': r => 'sent the final list, up to ' + pesos(r.proposal.food) + ' for food',
   'request.approve': r => 'agreed to the list, up to ' + pesos(r.agreed.food) + ' for food',
@@ -22,8 +23,7 @@ const texts = {
   'request.settle': r => 'confirmed having the food, ' + pesos(r.food) + ' to repay',
   'request.ask-cancel': r => 'asked to cancel' + because(r.cancelAsk.reason),
   'request.decline-cancel': r => 'declined the cancellation' + because(r.cancelAsks.at(-1).reply),
-  'request.cancel': r => 'cancelled the booking' + because(r.cancelReason) +
-    (r.notPaid ? ' (confirmed that the rider had not paid)' : ''),
+  'request.cancel': r => 'cancelled the booking' + because(r.cancelReason) + unpaid(r.notPaid),
   'report.create': x => 'reported a problem: ' + problems[x.kind],
   'report.close': x => 'answered the report' + (x.refund ? ' and gave back ' + pesos(x.refund) : ''),
   remittance: () => 'recorded the remittance',

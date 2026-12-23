@@ -36,7 +36,7 @@ Account rules:
 | `cancelled` | By the customer or admin while `open`. After acceptance the customer can ask until the food is bought and an admin decides; no charge. After the customer agreed to the list, the admin must confirm that the rider has not paid. If the rider paid, the booking is not cancelled: the rider records the purchase and uses `failed` if the food is refused. By nobody after purchase. |
 | `failed` | After purchase, the customer refused, could not pay or was not found. The rider reports it with a photo (an admin can without one). |
 
-An admin can move an accepted booking to another free rider. Before purchase it can also open again for everyone, and an agreed list stays agreed. After purchase the new rider first pays the old rider the receipt amount in cash, and earns the rider share on delivery.
+An admin can move an accepted booking to another free rider. Before purchase it can also open again for everyone, and an agreed list stays agreed. After the customer agreed, the admin must confirm that the first rider has not paid; if they paid, they record the purchase first. After purchase the new rider first pays the old rider the receipt amount in cash, and earns the rider share on delivery.
 Admins see a warning when no rider accepts (10 min), when a step takes too long (30 min) or when every rider passed. Both times can be changed under Fees.
 
 ## Money

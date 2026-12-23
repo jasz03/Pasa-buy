@@ -252,7 +252,7 @@ Choose a group such as **In progress**, or search by reference, customer, rider 
 **Change the rider:**
 
 1. Call the new rider first.
-2. Tap **Change rider** and choose the new rider. Before the food is bought, you can also choose **Any rider (open it again)**.
+2. Tap **Change rider** and choose the new rider. Before the food is bought, you can also choose **Any rider (open it again)**. If the customer already agreed to the list, call the first rider and tick that they have not paid. If they paid, they must record the purchase before you move the booking.
 3. Type the reason and tap **Move booking**.
 
 If the food is already bought, the new rider must first take the food and pay the old rider the receipt amount in cash. Tick the box only after that happened.

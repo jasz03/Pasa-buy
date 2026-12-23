@@ -365,7 +365,10 @@ test('an admin moves a booking to another rider before or after purchase', async
   await rider('/requests/' + r.id + '/location', { ...delivery.pin, accuracy: 5 });
   const { proposal } = await act(rider, r, 'propose', list);
   await act(buyer, r, 'approve', { proposalId: proposal.id });
-  let moved = await move(r, { riderId: second.id });
+  // The first rider may have paid already, so the admin must rule that out.
+  for (const riderId of [second.id, undefined]) assert.match((await move(r, { riderId }, 409)).error, /not paid for the food/);
+  let moved = await move(r, { riderId: second.id, notPaid: true });
+  assert.match((await admin('/requests/' + r.id + '/timeline')).events[0].text, /Flat tire \(confirmed that the rider had not paid\)/);
   assert.equal(moved.status, 'confirmed');
   assert.equal(moved.agreed.id, proposal.id);
   // The first rider loses all access, and the new one does not read the old chat or location.

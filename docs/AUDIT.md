@@ -188,7 +188,7 @@ Measured on your computer, with the test program on the same computer.
 - *Reproduce:* block a customer, then register with another email and the **same** phone number. The new account got a quote. Four accounts were made with one number.
 - *Fix:* refuse a number that belongs to a blocked account, and warn the admin about repeated numbers. This does not stop somebody who uses another number; call new customers during the trial.
 
-**H4. A rider can lose the food money.** *Fixed on 23 December 2026 for cancellations. Moving an agreed booking to another rider still does not ask.*
+**H4. A rider can lose the food money.** *Fixed on 23 December 2026 for cancellations and for moving a booking to another rider.*
 - *Reproduce:* the customer agrees, the rider pays in the store, and the admin approves a cancellation before the rider records the purchase. Recording is then refused, and the app has no record that the rider is owed.
 - *Fix:* before a cancellation after agreement, ask the rider "Did you already pay?" and wait for the answer, or make the admin confirm that they called the rider. **You must decide who pays if the food was bought.** Until then, the admin must always call the rider first.
 

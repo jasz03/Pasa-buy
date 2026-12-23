@@ -199,6 +199,7 @@ export function Failure({ request: r, admin, act, busy }) {
 
 export function Reassign({ request: r, riders, act, busy }) {
   const bought = r.status === 'purchased'
+  const maybePaid = !bought && mayHavePaid(r)
   const others = riders.filter((x) => x.id !== r.riderId)
   return (
     <details>
@@ -212,6 +213,7 @@ export function Reassign({ request: r, riders, act, busy }) {
             riderId: form.get('rider') || undefined,
             reason: form.get('reason'),
             repaid: form.has('repaid'),
+            notPaid: form.has('notPaid'),
           })
         }}
       >
@@ -238,6 +240,18 @@ export function Reassign({ request: r, riders, act, busy }) {
             <input type="checkbox" name="repaid" required />
             The new rider has the food and paid {r.riderName} {money(r.food)} in cash
           </label>
+        )}
+        {maybePaid && (
+          <>
+            <p>
+              If {r.riderName} already paid, do not move it yet. They record the purchase first. Then the
+              new rider pays them in cash and takes the food.
+            </p>
+            <label className="ops-check">
+              <input type="checkbox" name="notPaid" required />
+              {notPaidText(r)}
+            </label>
+          </>
         )}
         <button className="soft" disabled={busy}>
           Move booking
