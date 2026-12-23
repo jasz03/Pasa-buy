@@ -290,6 +290,8 @@ Check the amount before you record it. Each booking can be remitted once.
 
 Never give a code to someone who calls you from another number. Admin passwords cannot be reset in this way.
 
+**Forgot your admin password:** on the server computer, open PowerShell in the PASA-BUY folder and run `npm.cmd run admin -- password`. It shows a new password once. To change the admin email, run `npm.cmd run admin -- email` followed by the new address.
+
 ## Pause the service
 
 Tap **Pause** at the top of any screen, type a message if you want, then tap **Pause new requests**. Bookings in progress continue. Tap **Open again** when you are ready.

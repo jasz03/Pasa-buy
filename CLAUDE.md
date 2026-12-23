@@ -14,7 +14,8 @@ Account rules:
 
 - A customer is blocked automatically after 2 failed deliveries that were their fault (reason "Other" does not count). A blocked customer can finish a current booking but cannot send new requests. After an unblock, the next such failure blocks again.
 - A suspended rider is logged out and cannot log in. A rider with an active booking cannot be suspended.
-- Forgotten password: the admin calls the registered number, then gives a one-time code that works for 30 minutes. There is no reset for admins.
+- Forgotten password: the admin calls the registered number, then gives a one-time code that works for 30 minutes. An admin's email and password are changed only on the server computer (`npm.cmd run admin`).
+- 10 wrong passwords or codes pause that account for 15 minutes, only for the network address that sent them.
 - A rider goes online to see, accept and get alerts for new requests. Going offline is automatic 12 hours after going online and at logout. A trip in progress continues offline. Customers can send a request when nobody is online and see a notice.
 - A customer can report a problem from acceptance until 24 hours after a booking ends, one open report at a time. Only the customer and admins see it, never the rider. The admin answers and closes it.
 - An admin can pause the service or set daily opening hours. This stops new requests only; bookings in progress continue.
@@ -63,6 +64,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `server/migrations.js` | Database schema, append-only |
 | `server/orders.js` | Old menu-based orders (legacy) |
 | `server/backup.js`, `server/errors.js` | Daily backups with an encrypted second copy; error log without personal details |
+| `server/admin-cli.js` | Changes the admin's email or password on the computer |
 | `server/alerts.js` | Saved alerts and push messages to phones |
 | `server/geoapify.js` | Address of a pin and road routes from the Geoapify free plan; daily cap and cache |
 | `shared/attention.js` | When a booking needs the admin |
@@ -106,6 +108,8 @@ node qa/reports.mjs  # problem reports, pause, support contact, offline page
 node qa/system.mjs   # backup warning, error list, security headers
 powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 status # install, remove: start by itself (off)
 npm.cmd run backup   # back up the live database now
+npm.cmd run admin -- email you@example.com # change the admin's sign-in email
+npm.cmd run admin -- password # make a new admin password, shown once
 ```
 
 Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs` and `qa/accounts.mjs`. If 3100 is in use, set `PORT` for the server and `URL` for the scripts.

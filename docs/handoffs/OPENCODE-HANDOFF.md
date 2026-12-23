@@ -6,7 +6,13 @@
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: clean white redesign, admin part
+## Latest change: fixes from the audit
+
+The owner approved H1 to H5 of [AUDIT.md](../AUDIT.md), one commit each.
+
+- **H1:** wrong passwords and reset codes are counted for each email and network address together (`tryKey` in `server/app.js`), so nobody can lock the admin out from another place. Someone with many addresses gets 10 tries from each. `server/admin-cli.js` changes the admin's email or password on the computer. The live admin email was not changed.
+
+## Before that: clean white redesign, admin part
 
 - All three roles now have the clean white look. The owner approved the admin part on 23 December 2026, so the redesign is complete.
 - Client only: no change in the server, database, money or privacy. Differences from the mockups are in [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md) under Admin.

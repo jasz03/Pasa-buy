@@ -10,6 +10,7 @@
     "build": "vite build",
     "backup": "node --env-file-if-exists=.env server/backup-cli.js",
     "backup:open": "node --env-file-if-exists=.env server/backup-cli.js open",
+    "admin": "node server/admin-cli.js",
     "dev": "npm run build && npm start",
     "test": "node --test test/*.test.js"
   },

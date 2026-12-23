@@ -89,6 +89,9 @@ const pageHeaders = {
   'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=()',
 };
 const loginLimit = { tries: 10, window: 15 * 60000 };
+// One home or phone owns a whole IPv6 /64, so its first four groups count as one address.
+const network = ip => ip.includes(':') && !ip.includes('.')
+  ? [...ip.split('::')[0].split(':'), 0, 0, 0, 0].slice(0, 4).join(':') : ip;
 // How long a sign-in lasts without use, in seconds. Admins control money, so theirs is shorter.
 const signInTime = role => (role === 'admin' ? 1 : 30) * 86400;
 // Failed deliveries caused by the customer before the account is blocked.
@@ -270,8 +273,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     check(result.changes, 'This email is already registered.' + (role === 'customer' ? ' Try logging in.' : ''), 409);
     return user;
   }
-  // Failed sign-ins and reset codes per email, whether or not the account exists. Kept in memory only.
+  // Failed sign-ins and reset codes per email and network address, whether or not the account exists, so that
+  // wrong guesses from one place cannot lock the owner out elsewhere. Kept in memory only.
   const loginTries = new Map();
+  const tryKey = (kind, email, ip) => kind + ' ' + network(ip) + ' ' + email;
   function countTry(key) {
     const at = now();
     if (loginTries.size > 1000) for (const [old, { until }] of loginTries) if (until <= at) loginTries.delete(old);
@@ -283,20 +288,24 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     entry.count++;
     loginTries.set(key, entry);
   }
-  const clearTries = email => ['', 'reset '].forEach(kind => loginTries.delete(kind + email));
+  // After a new code from the admin, tries from every address start again.
+  const clearTries = email => {
+    for (const key of loginTries.keys()) if (key.endsWith(' ' + email)) loginTries.delete(key);
+  };
   const signOutEverywhere = id => db.prepare('DELETE FROM sessions WHERE userId=?').run(id);
   const isBlocked = id => !!db.prepare('SELECT 1 FROM user_blocks WHERE userId=?').get(id);
   app.post('/api/register', sensitive, async (req, reply) =>
     signIn(req, reply, await createUser(req.body, 'customer')));
   app.post('/api/login', sensitive, async (req, reply) => {
     const { email, password, role } = credentials.extend({ role: string(30) }).parse(req.body);
-    countTry(email);
+    const key = tryKey('login', email, req.ip);
+    countTry(key);
     const row = db.prepare('SELECT * FROM users WHERE email=?').get(email);
     const hash = await passwordHash(password, row?.hash.split(':')[0]);
     check(row && timingSafeEqual(Buffer.from(row.hash), Buffer.from(hash)) && row.role === role,
       'Check your role, email and password.', 401);
     check(row.role !== 'rider' || !isBlocked(row.id), 'This rider account is suspended. Please contact the admin.');
-    clearTries(email);
+    loginTries.delete(key);
     const { hash: hidden, ...user } = row;
     return signIn(req, reply, user);
   });
@@ -313,7 +322,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   // Uses a one-time code the admin gave by phone. One message for every mistake, so emails cannot be checked here.
   app.post('/api/reset-password', sensitive, async req => {
     const { email, code, password } = credentials.extend({ code: string(20) }).parse(req.body);
-    countTry('reset ' + email);
+    countTry(tryKey('reset', email, req.ip));
     const hash = await passwordHash(password);
     transaction(db, () => {
       const row = db.prepare(`DELETE FROM password_resets WHERE hash=? AND expires>?

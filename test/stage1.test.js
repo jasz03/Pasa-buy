@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { buildApp } from '../server/app.js';
+import { changeAdmin } from '../server/admin-cli.js';
 import { createBackups, decrypt, readKey } from '../server/backup.js';
 import { createErrorLog } from '../server/errors.js';
 
@@ -26,9 +27,8 @@ async function setup(t, options = {}) {
   const [email, password] = readFileSync(join(dir, 'accounts.txt'), 'utf8').split('\n')
     .find(line => line.startsWith('admin')).split(' ');
   let ip = 0;
-  // A new address for each try, so that only the limit per account can stop it.
-  const login = (secret = password, who = email) => app.inject({ method: 'POST', url: '/api/login',
-    remoteAddress: '10.0.0.' + ++ip, payload: { role: 'admin', email: who, password: secret } });
+  const login = (secret = password, who = email, from = '10.0.0.' + ++ip) => app.inject({ method: 'POST', url: '/api/login',
+    remoteAddress: from, payload: { role: 'admin', email: who, password: secret } });
   return { app, dir, login, advance: ms => { time += ms; } };
 }
 
@@ -153,19 +153,46 @@ test('every reply carries the browser security headers', async t => {
   assert.ok(secure.headers['strict-transport-security']);
 });
 
-test('ten failed sign-ins pause one account for 15 minutes, known or not', async t => {
+test('ten failed sign-ins pause one account for one address only, known or not', async t => {
   const { login, advance } = await setup(t);
-  for (const who of [undefined, 'nobody@example.test']) {
-    const tries = await Promise.all(Array.from({ length: 12 }, () => login('wrong-password', who)));
+  const guesser = '10.9.9.9';
+  for (const [who, from] of [[undefined, guesser], ['nobody@example.test', '10.9.9.8']]) {
+    const tries = await Promise.all(Array.from({ length: 12 }, () => login('wrong-password', who, from)));
     assert.deepEqual(tries.map(r => r.statusCode).sort(), [...Array(10).fill(401), 429, 429]);
   }
-  const blocked = json(await login());
+  // The audit's attack: the owner still signs in elsewhere, and that does not free the guesser.
+  assert.equal((await login()).statusCode, 200);
+  const blocked = json(await login(undefined, undefined, guesser));
   assert.equal(blocked.status, 429);
   assert.match(blocked.error, /15 minutes/);
   advance(15 * 60000);
-  for (let i = 0; i < 9; i++) await login('wrong-password');
+  assert.equal((await login(undefined, undefined, guesser)).statusCode, 200);
+});
+
+test('one IPv6 network cannot get more tries by changing its address', async t => {
+  const { login } = await setup(t);
+  for (let i = 1; i <= 10; i++) assert.equal((await login('wrong-password', undefined, '2001:db8:1:2::' + i)).statusCode, 401);
+  assert.equal((await login(undefined, undefined, '2001:db8:1:2:aaaa::1')).statusCode, 429);
+  assert.equal((await login(undefined, undefined, '2001:db8:1:3::1')).statusCode, 200);
+});
+
+test('the admin email and password can be changed on the computer, and old sign-ins end', async t => {
+  const { app, dir, login } = await setup(t);
+  const { session } = Object.fromEntries((await login()).cookies.map(c => [c.name, c.value]));
+  const db = new DatabaseSync(join(dir, 'db.sqlite'));
+  t.after(() => db.close());
+  for (const bad of [['email', 'nope'], ['email', 'rider@pasabuy.local'], ['email'], [], ['delete']]) {
+    await assert.rejects(changeAdmin(db, ...bad));
+  }
   assert.equal((await login()).statusCode, 200);
-  assert.equal((await login('wrong-password')).statusCode, 401);
+  assert.deepEqual(await changeAdmin(db, 'email', ' Owner@Example.test '), { email: 'owner@example.test' });
+  assert.equal((await app.inject({ url: '/api/staff', cookies: { session } })).statusCode, 401);
+  assert.equal((await login()).statusCode, 401);
+  assert.equal((await login(undefined, 'owner@example.test')).statusCode, 200);
+  const { password } = await changeAdmin(db, 'password');
+  assert.equal((await login(undefined, 'owner@example.test')).statusCode, 401);
+  assert.equal((await login(password, 'owner@example.test')).statusCode, 200);
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM events').all()).includes(password));
 });
 
 test('the health check answers without sign-in, also to HEAD, and fails when the database is gone', async t => {

@@ -49,13 +49,14 @@ Use `status` in place of `install` to check it, and `remove` to undo it. After a
 
 Ask your internet provider: "Does my line have its own public IP address, or is it shared (CGNAT)?" Only an own address makes DuckDNS possible. Turn off Cloudflare WARP on this computer before checking it yourself, because it hides the real address.
 
-With a domain, follow [Cloudflare's tunnel guide](https://developers.cloudflare.com/tunnel/) and point the public name to `http://localhost:3000`. `TRUST_PROXY=127.0.0.1` must stay in `.env`, or sign-in fails. People who installed the app or turned on alerts under another address must do it again.
+With a domain, follow [Cloudflare's tunnel guide](https://developers.cloudflare.com/tunnel/) and point the public name to `http://localhost:3000`. `TRUST_PROXY=127.0.0.1` must stay in `.env`, or sign-in fails and everyone shares one limit for wrong passwords. People who installed the app or turned on alerts under another address must do it again.
 
 **"Is it down?" monitor:** after the address works, make a free [UptimeRobot](https://uptimerobot.com/free-uptime-monitoring/) account with an HTTP monitor for `https://<your address>/api/health`. It checks every 5 minutes and sends an email. `/api/health` answers 200 only when the server and its database work, and shows no other information. Sources disagree on whether the free plan allows business use; UptimeRobot's own [help page](https://help.uptimerobot.com/en/articles/11604710-who-should-use-uptimerobot-s-free-plan) says it does. Read it when you sign up.
 
 ## 4. Before the trial
 
 - ☐ Section 1 passed on both phones
+- ☐ The admin email is no longer `admin@pasabuy.local`, which is public: run `npm.cmd run admin -- email` with your own address
 - ☐ Permanent HTTPS address works, and the monitor sends a test email
 - ☐ Start by itself is on; PASA-BUY came back after a computer restart
 - ☐ `npm.cmd run backup` works, and `data/backup-key.txt` is also kept away from this computer

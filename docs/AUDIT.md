@@ -176,7 +176,7 @@ Measured on your computer, with the test program on the same computer.
 
 ### High
 
-**H1. Anyone can lock the admin out.**
+**H1. Anyone can lock the admin out.** *Fixed on 23 December 2026.*
 - *Reproduce:* send 10 wrong passwords for `admin@pasabuy.local`. This address is the default, and it is in the public repository. The correct password was then refused for 15 minutes. This can be repeated forever. An admin who is already signed in is not affected.
 - *Fix:* count failed tries by email and network address together, slow down instead of blocking, and let the admin email be changed. Add a way to reset the admin password from the computer.
 
