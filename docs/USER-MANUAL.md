@@ -117,6 +117,8 @@ If **Install PasaBuy on this phone** appears under **Account**, you can use it t
 | "This pin is where two delivery areas overlap" | Move the pin to your exact address. |
 | "Closed for new requests" | You can prepare your list and send it when the service opens. |
 | "Your account cannot send new requests" | Contact PASA-BUY. |
+| "The store must be within 10 km of Trento Poblacion" | Choose a store that is nearer. |
+| "This phone number cannot be used for a new account" | An account with this number is blocked. Contact PASA-BUY. |
 | You forgot your password | See below. |
 
 **Forgot password:** ask PASA-BUY for a code. The admin calls the mobile number on your account and reads the code to you. Tap **Log in**, then **Forgot password?**. Type your email address, the code and a new password, then tap **Change password**. The code works for 30 minutes. Never give it to anyone else.

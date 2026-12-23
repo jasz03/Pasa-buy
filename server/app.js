@@ -28,6 +28,8 @@ const string = max => z.string().trim().min(1).max(max);
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const credentials = z.object({ email, password: z.string().min(8).max(256) });
 const phone = string(24).regex(/^\+?[\d ()-]{7,24}$/).refine(s => s.replace(/\D/g, '').length >= 7);
+// The same number typed as 0917 123 4567 or +63 917 123 4567.
+const phoneKey = text => text.replace(/\D/g, '').slice(-10);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
 const service = z.object({
   paused: z.boolean(), message: z.string().trim().max(200),
@@ -266,6 +268,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   async function createUser(body, role) {
     const schema = credentials.extend({ name: string(80), phone });
     const { password, ...input } = schema.parse(body);
+    // An admin may still make a rider account with such a number.
+    check(role !== 'customer' || !db.prepare('SELECT phone FROM users JOIN user_blocks ON userId=id').all()
+      .some(u => phoneKey(u.phone) === phoneKey(input.phone)),
+    'This phone number cannot be used for a new account. Please contact PASA-BUY.');
     const user = { id: randomUUID(), role, ...input };
     const hash = await passwordHash(password);
     const result = db.prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')

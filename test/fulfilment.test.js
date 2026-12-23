@@ -605,6 +605,27 @@ test('two failed deliveries caused by the customer block new requests until an a
   await buyer('/requests/' + active.id + '/messages', { body: 'Hello' });
 });
 
+test('the phone number of a blocked account cannot register again until it is unblocked', async t => {
+  const { admin, client, password } = await setup(t);
+  let count = 0;
+  const register = (phone, status = 200) => client()('/register',
+    { name: 'Ben', email: 'ben' + ++count + '@test.test', password, phone }, status);
+  const { user } = await register('0917 555 0001');
+  // A family may share a number, as long as nobody with it is blocked.
+  await register('09175550001');
+  await admin('/users/' + user.id + '/block', { reason: 'Fake orders' });
+  for (const phone of ['09175550001', '0917-555-0001', '+63 917 555 0001', '639175550001']) {
+    assert.match((await register(phone, 403)).error, /phone number cannot be used/);
+  }
+  await register('09175550002');
+  const { riders } = await admin('/staff');
+  const suspended = riders.find(r => r.phone === '09170000002');
+  await admin('/users/' + suspended.id + '/block', { reason: 'Left' });
+  await register('09170000002', 403);
+  await admin('/users/' + user.id + '/unblock', {});
+  await register('09175550001');
+});
+
 test('a suspended rider is logged out, cannot return and gets no bookings', async t => {
   const { admin, rider, rider2, buyer, send, act, client, password } = await setup(t);
   const second = (await admin('/state')).riders.find(x => x.name === 'Second Rider');

@@ -184,7 +184,7 @@ Measured on your computer, with the test program on the same computer.
 - *Reproduce:* pin the store in Manila or Davao City and deliver to Trento. The fee was ₱45 both times.
 - *Fix:* refuse a store pin farther than a set distance. **You must choose the distance.** Later, use the fee by road distance.
 
-**H3. A blocked customer can return at once.**
+**H3. A blocked customer can return at once.** *Fixed on 23 December 2026 for the same number. A different number still works.*
 - *Reproduce:* block a customer, then register with another email and the **same** phone number. The new account got a quote. Four accounts were made with one number.
 - *Fix:* refuse a number that belongs to a blocked account, and warn the admin about repeated numbers. This does not stop somebody who uses another number; call new customers during the trial.
 

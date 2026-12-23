@@ -12,7 +12,7 @@ It is not a restaurant marketplace. The customer pins the actual store to buy fr
 
 Account rules:
 
-- A customer is blocked automatically after 2 failed deliveries that were their fault (reason "Other" does not count). A blocked customer can finish a current booking but cannot send new requests. After an unblock, the next such failure blocks again.
+- A customer is blocked automatically after 2 failed deliveries that were their fault (reason "Other" does not count). A blocked customer can finish a current booking but cannot send new requests. After an unblock, the next such failure blocks again. The phone number of a blocked or suspended account cannot register.
 - A suspended rider is logged out and cannot log in. A rider with an active booking cannot be suspended.
 - Forgotten password: the admin calls the registered number, then gives a one-time code that works for 30 minutes. An admin's email and password are changed only on the server computer (`npm.cmd run admin`).
 - 10 wrong passwords or codes pause that account for 15 minutes, only for the network address that sent them.
