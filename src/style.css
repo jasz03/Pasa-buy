@@ -10,6 +10,7 @@
   --muted: #5f6068;
   --line: #e3e3e7;
   --field: #c9c9d0;
+  --nav: 0px;
   --page: #f5f5f6;
   --soft: #f1f1f3;
   --ok: #14693f;
@@ -159,7 +160,7 @@ svg {
 .soft {
   min-height: 46px;
   padding: 10px 18px;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .primary {
   background: var(--red);
@@ -222,7 +223,7 @@ select {
   font-weight: 500;
   background: white;
   border: 1px solid var(--field);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 input::placeholder,
 textarea::placeholder {
@@ -261,7 +262,7 @@ summary:hover {
 .notice,
 .warning {
   padding: 13px 15px;
-  border-radius: 8px;
+  border-radius: 12px;
   overflow-wrap: anywhere;
 }
 .notice {
@@ -278,18 +279,17 @@ summary:hover {
 
 /* Header */
 .top {
-  background: var(--red);
-  color: white;
+  background: white;
+  border-bottom: 1px solid var(--line);
 }
 .top .wrap {
   display: flex;
   align-items: center;
   gap: 28px;
-  min-height: 68px;
+  min-height: 58px;
 }
-.top :focus-visible,
-.band :focus-visible {
-  outline-color: white;
+.top[data-shop='true'] .wrap {
+  width: calc(100% - 52px);
 }
 .top:not([data-shop='true']) {
   margin-bottom: 24px;
@@ -298,45 +298,16 @@ summary:hover {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: white;
+  min-height: 44px;
+  color: var(--red);
   font-size: 21px;
   font-weight: 800;
   letter-spacing: -0.03em;
   text-decoration: none;
 }
 .brand img {
-  width: 36px;
-  height: 36px;
-  padding: 5px;
-  background: white;
-  border-radius: 8px;
-}
-.where {
-  min-width: 0;
-  min-height: 48px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  text-align: left;
-}
-.where:hover,
-.ordersbtn:hover {
-  background: var(--red-dark);
-}
-.where span {
-  display: grid;
-  min-width: 0;
-}
-.where small {
-  color: #ffe3e7;
-  line-height: 1.25;
-  font-weight: 500;
-}
-.where b {
-  max-width: 300px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.3;
+  width: 32px;
+  height: 32px;
 }
 .right {
   margin-left: auto;
@@ -345,10 +316,16 @@ summary:hover {
   gap: 14px;
   flex-shrink: 0;
 }
-.ordersbtn {
+.topLink {
   min-height: 44px;
-  padding: 0 12px;
-  border-radius: 8px;
+  padding: 0 4px;
+  color: var(--muted);
+}
+.topLink:hover {
+  color: var(--ink);
+}
+.topLink[aria-current] {
+  color: var(--red);
 }
 .username {
   display: flex;
@@ -375,17 +352,6 @@ summary:hover {
   color: var(--red);
   font-weight: 600;
 }
-.top .primary,
-.top .soft {
-  min-height: 42px;
-  background: white;
-  border-color: white;
-  color: var(--red);
-}
-.top .primary:hover:not(:disabled),
-.top .soft:hover:not(:disabled) {
-  background: var(--red-tint);
-}
 .bottomNav {
   position: fixed;
   inset: auto 0 0;
@@ -406,43 +372,130 @@ summary:hover {
 .bottomNav [aria-current] {
   color: var(--red);
 }
+.login {
+  min-height: 44px;
+}
 @media (min-width: 736px) {
   .bottomNav:not(.riderNav) {
     display: none;
   }
 }
 
-/* Booking page */
-.loading {
-  padding-block: 40px;
+/* Customer pages: white, with rows divided by lines */
+:root:has(.top[data-shop='true']) {
+  background: white;
 }
-.band {
-  background: var(--red);
-  color: white;
-  padding: 22px 0 76px;
+.shop h1 {
+  font-size: 28px;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
 }
-.band p {
-  color: #ffe9ec;
-  max-width: 66ch;
-  margin-top: 6px;
+.shop .primary {
+  min-height: 54px;
+  font-size: 17px;
 }
-.shopBody {
-  margin-top: -48px;
+.shop .soft {
+  min-height: 50px;
+}
+.home {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+}
+.homeMain {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 59px - var(--nav));
+}
+.homeBody {
+  flex: 1;
+  align-content: start;
+  gap: 18px;
+  width: min(640px, 100%);
+  margin-inline: auto;
+  padding: 22px 16px;
+}
+.lines {
+  border-block: 1px solid var(--line);
+}
+.lines > * + * {
+  border-top: 1px solid var(--line);
+}
+.lineRow {
+  display: flex;
+  justify-content: flex-start;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  min-height: 68px;
+  padding: 13px 0;
+  font-weight: 500;
+  text-align: left;
+}
+button.lineRow:hover b:not(.unread) {
+  color: var(--red);
+}
+.lineRow > span {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.lineRow b:not(.unread) {
+  font-size: 16px;
+  font-weight: 700;
+}
+.lineRow > b:not(.unread) {
+  font-size: 15px;
+}
+.lineRow .todo {
+  color: var(--muted);
+}
+.lineRow small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.lineRow > svg:last-child {
+  color: var(--muted);
+}
+.lineRow .soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 50px;
+  padding: 0 14px;
+  color: var(--ink);
+}
+.toPin {
+  color: var(--red);
+}
+.home .link,
+.backLink {
+  justify-self: start;
+}
+.fact {
+  display: flex;
+  gap: 10px;
+  font-size: 14px;
+}
+.fact svg {
+  color: var(--ok);
+}
+.late,
+.fact.late svg {
+  color: var(--warn);
 }
 .live {
-  background: white;
-  border: 1px solid var(--line);
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--field);
   border-radius: 12px;
-  box-shadow: var(--shadow);
-  padding: 16px 20px;
-  gap: 16px;
   text-align: left;
 }
 .live:hover {
-  border-color: #9c9ca5;
+  border-color: var(--ink);
 }
 .live > svg:first-child {
   color: var(--red);
@@ -451,7 +504,10 @@ summary:hover {
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 10px;
+  gap: 4px;
+}
+.live b {
+  font-size: 16px;
 }
 .steps {
   display: grid;
@@ -474,126 +530,239 @@ summary:hover {
   border-color: var(--red);
   color: var(--ink);
 }
-.trip {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 6px;
-  box-shadow: var(--shadow);
+.stickyBar {
+  position: sticky;
+  bottom: var(--nav);
+  z-index: 5;
+  padding: 12px 16px;
+  background: white;
+  border-top: 1px solid var(--line);
 }
-.tripRow {
-  justify-content: flex-start;
-  gap: 14px;
-  padding: 14px;
-  border-radius: 8px;
-  text-align: left;
+.stickyBar .primary {
+  width: 100%;
 }
-.tripRow:hover {
-  background: var(--soft);
+.stickyBar > .warning {
+  margin-bottom: 12px;
 }
-.tripRow > span:nth-child(2) {
+.kept {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-weight: 650;
+}
+.sendBar {
+  width: min(608px, 100%);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.sendBar .primary {
   flex: 1;
-  min-width: 0;
-  display: grid;
-  font-weight: 500;
 }
-.tripRow b {
-  font-size: 16px;
+.feeNow {
+  display: grid;
+  min-width: 78px;
+  line-height: 1.25;
+}
+.feeNow b {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.listForm {
+  gap: 20px;
+}
+.items {
+  margin-top: 6px;
+}
+.itemRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  padding: 12px 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+.itemRow details {
+  grid-column: 1 / -1;
+}
+.itemRow summary {
+  padding-block: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+/* Reads as text until it is empty, hovered or in use. */
+.itemName:not(:placeholder-shown, :hover, :focus) {
+  border-color: transparent;
+}
+.itemName:not(:placeholder-shown) {
+  margin-left: -14px;
+  width: calc(100% + 14px);
+  max-width: none;
   font-weight: 700;
 }
-.tripRow :is(b, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tripRow > svg {
-  color: var(--muted);
-}
-.tripIcon {
+.itemDetails {
   display: grid;
-  place-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 8px;
-  background: var(--soft);
-}
-.tripIcon.to {
-  background: var(--red-tint);
-  color: var(--red);
-}
-.requestLayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 372px;
-  gap: 16px;
-  align-items: start;
-}
-.requestForm {
-  gap: 18px;
-}
-.requestInput {
-  min-height: 170px;
-  resize: vertical;
-}
-.requestListHead {
-  min-height: 44px;
-}
-.requestHint {
-  background: var(--soft);
-  border-radius: 8px;
-  padding: 14px;
-}
-.requestItems {
-  display: grid;
-}
-.requestItem {
-  border-top: 1px solid var(--line);
-  padding-block: 14px;
-  gap: 4px;
-}
-.requestItemTop {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr) 44px;
-  gap: 10px;
-  align-items: end;
-}
-.itemOptions summary {
-  font-size: 13px;
-  color: var(--muted);
-}
-.requestOptionsGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
-  padding-top: 6px;
+  padding: 4px 0 14px;
 }
-.addItem {
-  justify-self: start;
-}
-.requestSide {
-  gap: 16px;
-}
-.submitRequest {
-  min-height: 52px;
-  font-size: 16px;
-}
-.requestAssurance {
+.stepper {
   display: flex;
-  gap: 8px;
+  border: 1px solid var(--field);
+  border-radius: 10px;
 }
-.requestAssurance svg {
-  margin-top: 2px;
-  color: var(--ok);
+.stepper button {
+  width: 44px;
+  min-height: 44px;
+  border-radius: 9px;
 }
-.howPanel ol {
-  margin: 0;
-  padding-left: 20px;
-  display: grid;
+.stepper button:hover:not(:disabled) {
+  background: var(--soft);
+}
+.stepper button:disabled {
+  color: #9c9ca5;
+}
+.stepper input {
+  width: 34px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  text-align: center;
+  font-weight: 700;
+  appearance: textfield;
+}
+.stepper input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.booking {
+  position: relative;
+}
+.bookingBody {
+  gap: 18px;
+  width: min(640px, 100%);
+  margin-inline: auto;
+  padding: 22px 16px 32px;
+}
+.booking small {
+  display: block;
+}
+.booking .breakdown small {
+  display: inline;
+}
+.bookingMap .mapBox:not(.expanded),
+.bookingMap .mapBox:not(.expanded) .mapFrame {
+  height: 100%;
+}
+.bookingMap .mapBox:not(.expanded) .mapview {
+  height: 100%;
+  border-radius: 0;
+}
+/* A sticky parent would keep the large map below the menu. */
+.bookingMap:has(.expanded) {
+  position: static;
+}
+.payNow b {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+.booking .stickyBar {
   gap: 10px;
+  margin-inline: -16px;
+}
+/* A short screen hides the end of the list, so the amount stays beside the buttons. */
+.shortTotal {
+  display: none;
+}
+@media (max-height: 720px) {
+  .shortTotal {
+    display: flex;
+  }
+}
+.requestList {
+  max-width: 640px;
+  gap: 18px;
+  padding-block: 22px;
+}
+.emptyState {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding-block: 72px;
+  text-align: center;
+}
+.emptyState > svg {
   color: var(--muted);
+}
+.skeleton {
+  display: grid;
+  gap: 20px;
+  max-width: 640px;
+  margin-inline: auto;
+  padding-block: 26px;
+}
+.skeleton i {
+  height: 48px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.skeleton i:first-child {
+  width: 70%;
+  height: 34px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton i {
+    animation: wait 1.2s ease-in-out infinite alternate;
+  }
+  @keyframes wait {
+    to {
+      opacity: 0.45;
+    }
+  }
 }
 footer {
   font-size: 13px;
   color: var(--muted);
-  padding: 24px 0 40px;
+}
+@media (min-width: 961px) {
+  .home,
+  .booking[data-map='true'] {
+    grid-template-columns: 480px minmax(0, 1fr);
+  }
+  .booking[data-map='true'] {
+    display: grid;
+  }
+  .homeMain,
+  .booking[data-map='true'] .bookingBody {
+    border-right: 1px solid var(--line);
+  }
+  .homeMain {
+    position: sticky;
+    top: 0;
+    align-self: start;
+  }
+  .homeBody,
+  .booking[data-map='true'] .bookingBody {
+    padding: 28px 26px;
+    align-content: start;
+  }
+  .homeMain .stickyBar {
+    padding-inline: 26px;
+  }
+  .homeList {
+    padding: 28px 40px;
+  }
+  .listForm {
+    max-width: 760px;
+  }
+  .bookingMap {
+    order: 1;
+    position: sticky;
+    top: 0;
+    height: calc(100dvh - 59px);
+  }
 }
 
 /* Lists, fees, receipts and chat */
@@ -628,23 +797,6 @@ footer {
 .requestLine strong {
   font-size: 15px;
   font-weight: 600;
-}
-.requestRecord summary {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0;
-}
-.requestRecord summary > span {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.requestRecord summary > b {
-  flex-shrink: 0;
-}
-.requestRecord[open] > summary {
-  margin-bottom: 14px;
 }
 .requestStatus,
 .ops-status {
@@ -713,6 +865,16 @@ footer {
 }
 
 /* Dialogs */
+.modalhead .lucide-arrow-left {
+  display: none;
+}
+dialog .primary {
+  min-height: 50px;
+}
+.listForm + .stickyBar {
+  margin-top: 16px;
+}
+
 dialog {
   width: min(460px, 100vw - 32px);
   max-width: none;
@@ -895,11 +1057,15 @@ body:has(dialog[open], .mapBox.expanded) {
   text-decoration: none;
 }
 
-@media (max-width: 960px) {
-  .requestLayout {
-    grid-template-columns: minmax(0, 1fr);
+@media (min-width: 736px) {
+  dialog .stickyBar {
+    position: static;
+    padding: 0;
+    border: 0;
   }
-  .username span {
+}
+@media (max-width: 960px) {
+  .top:not([data-shop='true']) .username span {
     display: none;
   }
 }
@@ -907,75 +1073,81 @@ body:has(dialog[open], .mapBox.expanded) {
   .wrap {
     width: calc(100% - 32px);
   }
-  .top .wrap {
+  .booking {
+    --map: max(44dvh, 260px);
+  }
+  body:has(.bottomNav) {
+    --nav: calc(61px + env(safe-area-inset-bottom));
+  }
+  .top .wrap,
+  .top[data-shop='true'] .wrap {
+    width: calc(100% - 32px);
     gap: 8px;
-    min-height: 60px;
   }
-  .where {
-    flex: 1;
-    justify-content: flex-start;
-    padding: 4px 6px;
+  .shop {
+    padding-bottom: var(--nav);
   }
-  .where span {
-    flex: 0 1 auto;
-  }
-  .where b {
-    max-width: 100%;
-  }
-  [data-shop='true'] .brand {
-    font-size: 0;
-    gap: 0;
-  }
-  [data-shop='true'] .right {
+  /* A booking is its own screen: the way back takes the place of the header. */
+  body:has(.booking) .top {
     display: none;
   }
-  .top .soft span {
+  .backLink {
+    width: calc(100% + 32px);
+    min-height: 58px;
+    margin: -22px -16px 0;
+    padding: 0 16px;
+    justify-content: flex-start;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    font-size: 17px;
+  }
+  .bookingMap {
+    height: var(--map);
+  }
+  /* Two fingers zoom; the buttons would sit under the way back. */
+  .bookingMap .mapBox:not(.expanded) .leaflet-control-zoom {
+    display: none;
+  }
+  .bookingMap .leaflet-bottom {
+    bottom: 22px;
+  }
+  .booking[data-map='true'] .bookingBody {
+    position: relative;
+    margin-top: -22px;
+    border-radius: 22px 22px 0 0;
+    background: white;
+  }
+  .booking[data-map='true'] .backLink {
+    position: absolute;
+    top: calc(36px - var(--map));
+    left: 14px;
+    width: 46px;
+    height: 46px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    border: 0;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 6px #1d1d2040;
+    font-size: 0;
+  }
+  body:has(.booking .stickyBar) {
+    --nav: 0px;
+  }
+  body:has(.booking .stickyBar) .bottomNav {
+    display: none;
+  }
+  [data-shop='true'] .right {
     display: none;
   }
   h1 {
     font-size: 22px;
   }
-  .band {
-    padding: 14px 0 68px;
-  }
-  .band p {
-    font-size: 14px;
-  }
-  .trip {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .tripRow {
-    padding: 11px 10px;
-  }
-  .tripRow + .tripRow::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 66px;
-    right: 10px;
-    border-top: 1px solid var(--line);
-  }
-  .tripRow {
-    position: relative;
-  }
   .panel {
     padding: 16px;
-  }
-  .trip.panel {
-    padding: 5px;
-  }
-  .live {
-    padding: 14px 16px;
-    gap: 12px;
-  }
-  .live > svg {
-    display: none;
-  }
-  .requestOptionsGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  footer {
-    padding-bottom: 96px;
   }
   /* Dialogs rise from the bottom edge on phones. */
   dialog,
@@ -984,7 +1156,7 @@ body:has(dialog[open], .mapBox.expanded) {
     width: 100vw;
     max-height: 94dvh;
     margin: auto 0 0;
-    border-radius: 14px 14px 0 0;
+    border-radius: 22px 22px 0 0;
   }
   .dialog-content {
     padding: 0 16px max(16px, env(safe-area-inset-bottom));
@@ -1000,6 +1172,104 @@ body:has(dialog[open], .mapBox.expanded) {
   .locationForm .mapview {
     height: 38dvh;
     min-height: 230px;
+  }
+  /* These fill the phone, with a way back at the top left. */
+  dialog.screen {
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  .screen .dialog-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+  .screen .dialog-content:has(.stickyBar) {
+    padding-bottom: 0;
+  }
+  .screen .modalhead {
+    justify-content: flex-start;
+    padding: 6px 8px;
+  }
+  .screen .modalhead .icon {
+    order: -1;
+    color: var(--ink);
+  }
+  .screen .modalhead .lucide-arrow-left {
+    display: block;
+  }
+  .screen .modalhead .lucide-x {
+    display: none;
+  }
+  .screen .stickyBar {
+    bottom: 0;
+    margin: auto -16px 0;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .map.screen .modalhead {
+    margin-bottom: 0;
+  }
+  .map.screen .mapBox:not(.expanded) {
+    margin-inline: -16px;
+  }
+  .map.screen .mapBox:not(.expanded) .mapview {
+    border-radius: 0;
+  }
+  .screen .locationForm {
+    flex: 1;
+    grid-template-rows: auto 1fr;
+  }
+  .screen .locationForm > :last-child {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .screen .locationForm .leaflet-bottom {
+    bottom: 22px;
+  }
+  .screen .mapRow {
+    position: relative;
+    margin: -36px -16px 0;
+    padding: 14px 16px 0;
+    border-radius: 22px 22px 0 0;
+    background: white;
+  }
+  .screen .mapBox:not(.expanded) > p {
+    padding: 8px 16px 28px;
+  }
+  .screen > .dialog-content > .mapBox:not(.expanded) .mapview {
+    height: calc(100dvh - 57px);
+  }
+  .screen .dialog-content:has(> .mapBox) {
+    padding-bottom: 0;
+  }
+  /* The messages scroll, so the reply box never leaves the screen. */
+  .screen .dialog-content:has(> .chat) {
+    height: 100dvh;
+  }
+  .screen .chat {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    border: 0;
+  }
+  .screen .chat h3 {
+    display: none;
+  }
+  .screen .chatLog {
+    flex: 1;
+    max-height: none;
+    align-content: end;
+  }
+  :is(.screen, .bookingMap) .mapBox:not(.expanded) .mapExpand {
+    width: 46px;
+    height: 46px;
+    gap: 0;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 0;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1060,8 +1330,8 @@ body:has(dialog[open], .mapBox.expanded) {
   min-width: 20px;
   padding: 1px 6px;
   border-radius: 10px;
-  background: var(--warn-tint);
-  color: var(--warn);
+  background: var(--ink);
+  color: white;
   font-size: 13px;
   text-align: center;
 }
@@ -1102,7 +1372,7 @@ body:has(dialog[open], .mapBox.expanded) {
 .serviceButton {
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid #ffffff99;
+  border: 1px solid var(--field);
   border-radius: 8px;
   color: inherit;
 }

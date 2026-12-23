@@ -1,6 +1,6 @@
 # PASA-BUY design
 
-A working app used on phones in Trento, often outdoors, so it is light, plain and high contrast. The layout follows Grab and foodpanda (coloured header with the address, white cards over it, bottom navigation, sheets that rise from the bottom). Do not copy their logos, pictures or wording. Never add a menu, catalog, cart or prices.
+A working app used on phones in Trento, often outdoors, so it is light, plain and high contrast. The look is clean white, approved on 23 December 2026 (`docs/DASHBOARD-DESIGN.md`, Redesign). **Built for customers; the rider and admin screens still use grey pages with cards until their turn.** Do not copy the logos, pictures or wording of Grab, foodpanda or Maxim. Never add a menu, catalog, cart or prices.
 
 ## Colour
 
@@ -8,10 +8,10 @@ Tokens are at the top of `src/style.css`. Use them; do not write new hex values 
 
 | Token | Use |
 |---|---|
-| `--red` `#c8102e` | Header, main button, links, current selection, delivery pin, route |
+| `--red` `#c8102e` | Name in the header, main button, links, current selection, delivery pin, route |
 | `--red-dark`, `--red-tint` | Hover; selected background |
 | `--ink`, `--muted` | Text, secondary text, store pin (`--ink`) |
-| `--page`, `--soft`, `--line`, `--field` | Page, quiet panels, dividers, control borders |
+| `--page`, `--soft`, `--line`, `--field` | Staff page (customer pages are white), quiet panels, dividers, control borders |
 | `--ok`, `--ok-tint` | Agreed, bought, delivered |
 | `--warn`, `--warn-tint` | Errors and anything needing attention |
 
@@ -19,15 +19,19 @@ Red is the brand, so errors are amber and never red. The rider's live position i
 
 ## Type and shape
 
-- Plus Jakarta Sans only. Fixed sizes: 26 (22 on phones), 19, 16, 15 body, 13 small, and 42 for a rider's main amount. Inputs are 16px so phones do not zoom.
-- Radius: 8 for controls, 12 for cards, 14 for dialogs.
-- Shadows only on the cards that overlap the header, dialogs and map buttons.
+- Plus Jakarta Sans only. Fixed sizes: 28 for customer titles (staff 26, 22 on phones), 19, 16, 15 body, 13 small, and 42 for a rider's main amount. Inputs are 16px so phones do not zoom.
+- Radius: 12 for buttons and boxes, 10 for fields, 14 for dialogs, 22 for sheets on phones.
+- Shadows only on dialogs, alerts and map buttons.
 
 ## Parts
 
 - `.primary`: one main action per card. `.soft`: every other button. `.link`: small text actions.
-- `.trip`: the store and delivery rows. `Steps`: the four stages of a request.
-- `.bottomNav`: customer navigation at 735px and below, and the rider's at every width. The admin menu is a side list from 1000px and a scrolling row below that.
+- `.lines` with `.lineRow`: rows divided by lines, in place of cards. `Steps`: the four stages of a request.
+- `.stickyBar`: the main action, always visible at the bottom. On the customer Home it names the next missing step. `--nav` is the height of the menu below it.
+- `Modal` with size `screen` fills a phone and has a back arrow; on wider screens it stays a dialog. `useWide()` is true from 961px, where the list sits beside the pins.
+- An open booking (`src/Requests.jsx`) is its own screen on phones and hides the header. With a rider position, the map is on top on phones and at the right on computers.
+- Every screen has a loading (`.skeleton`), empty (`.emptyState`), error and weak signal state.
+- `.bottomNav`: customer menu at 735px and below; above that the links are in the header, and the rider's at every width. The admin menu is a side list from 1000px and a scrolling row below that.
 - `.alertToast`: one new alert at the top, also above dialogs. `.unread`: count of unread messages.
 - `MapView` has Expand map on every map. The large map closes with Close map, Done, or Escape, and keeps the pin. Map attribution must stay visible. For riders it follows their position until they drag it; Follow me starts it again.
 - `.attention`: the admin's warnings, grouped by problem. Each group says what is wrong and what to do; each booking has Open, which goes straight to it. Three show at first. Wording is in `shared/attention.js`; write waiting times with `waitText`.

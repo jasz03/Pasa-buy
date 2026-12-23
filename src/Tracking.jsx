@@ -327,13 +327,29 @@ export function RiderNavigation({ request: r, hidden, next }) {
   )
 }
 
-// What the customer and admins see during a trip.
-export function RiderLocation({ request: r }) {
+export const tripPins = (r) => [
+  ...(r.store ? [{ pin: r.store.pin, label: 'Store: ' + r.store.name, store: true }] : []),
+  { pin: r.pin, label: 'Deliver: ' + r.address },
+]
+
+export const locationText = ({ position, failed }) =>
+  position
+    ? failed
+      ? 'Cannot update right now. This is the last known position.'
+      : position.seconds > 60
+        ? 'Last seen ' + minutes(position.seconds) + ' ago. The rider may have a weak signal.'
+        : 'Location updated just now.'
+    : failed
+      ? 'The rider’s location is unavailable right now.'
+      : 'The rider is not sharing a location yet.'
+
+export function useRiderLocation(id, on = true) {
   const [state, setState] = useState(null)
   useEffect(() => {
+    if (!on) return
     let active = true
     const load = () => {
-      return api('requests/' + r.id + '/location').then(
+      return api('requests/' + id + '/location').then(
         (x) => active && setState(x),
         () => active && setState((old) => ({ position: old?.position ?? null, failed: true }))
       )
@@ -343,36 +359,19 @@ export function RiderLocation({ request: r }) {
       active = false
       stop()
     }
-  }, [r.id])
-  const position = state?.position
+  }, [id, on])
+  return state
+}
+
+// What admins see during a trip.
+export function RiderLocation({ request: r }) {
+  const state = useRiderLocation(r.id)
   if (!state) return null
   return (
     <section className="stack rule" aria-label="Rider location">
       <h3>Where your rider is</h3>
-      {position ? (
-        <>
-          <MapView
-            pins={[
-              ...(r.store ? [{ pin: r.store.pin, label: 'Store: ' + r.store.name, store: true }] : []),
-              { pin: r.pin, label: 'Deliver: ' + r.address },
-            ]}
-            live={position}
-          />
-          <small role="status">
-            {state.failed
-              ? 'Cannot update right now. This is the last known position.'
-              : position.seconds > 60
-                ? 'Last seen ' + minutes(position.seconds) + ' ago. The rider may have a weak signal.'
-                : 'Updated just now.'}
-          </small>
-        </>
-      ) : (
-        <small role="status">
-          {state.failed
-            ? 'The rider’s location is unavailable right now.'
-            : 'The rider is not sharing a location yet.'}
-        </small>
-      )}
+      {state.position && <MapView pins={tripPins(r)} live={state.position} />}
+      <small role="status">{locationText(state)}</small>
     </section>
   )
 }

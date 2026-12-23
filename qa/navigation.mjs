@@ -203,7 +203,7 @@ try {
     .getByRole('button', { name: /^My requests/ })
     .filter({ visible: true })
     .click()
-  await buyer.getByText('Updated just now.').waitFor()
+  await buyer.getByText('Location updated just now.').waitFor()
   assert.equal(await buyer.locator('path.leaflet-interactive').count(), 1)
   await buyer.getByRole('region', { name: 'Rider location' }).scrollIntoViewIfNeeded()
   await buyer.waitForTimeout(1200)

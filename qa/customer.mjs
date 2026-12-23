@@ -16,8 +16,8 @@ async function pinStore() {
   await click('Set store location')
   await page.locator('dialog .leaflet-container').click({ position: { x: 120, y: 90 } })
   await page.getByLabel('Store name').fill('Bun & Co.')
-  await click('Confirm store')
-  await page.locator('.storePanel').getByText('Bun & Co.', { exact: true }).waitFor()
+  await click('Use this store')
+  await page.locator('.lineRow').getByText('Bun & Co.', { exact: true }).waitFor()
 }
 try {
   await page.goto('/')
@@ -36,29 +36,43 @@ try {
     .waitFor()
   await click('Close')
 
+  // The main button names the next missing step.
+  const main = page.locator('.sendBar button')
+  assert.equal(await main.innerText(), 'Choose the store')
+  await click('Write your list')
   await page.getByLabel('Your shopping request').fill(sample)
   assert.equal(await page.getByLabel('Item 1 name').inputValue(), 'Chicken Burgers')
   assert.equal(await page.getByLabel('Item 1 quantity').inputValue(), '2')
   assert.equal(await page.getByLabel('Item 2 name').inputValue(), 'Iced Coffees')
   assert.equal(await page.getByLabel('Item 2 quantity').inputValue(), '3')
-  await page.locator('.requestItem details summary').first().click()
+  await page.locator('.itemRow summary').first().click()
   await page.getByLabel('Item 1 preferred store').fill('Bun & Co.')
   await page.getByLabel('Item 1 alternative').fill('Chicken sandwich')
   await page.getByLabel('Item 1 size').fill('Regular')
   assert.match(await page.getByLabel('Other instructions (optional)').inputValue(), /less sugar/)
-  assert.equal(await page.getByLabel('Contact number').inputValue(), '09123456789')
+  // The buttons change the amount in the list, never the typed text.
+  await click('More of item 1')
+  assert.equal(await page.getByLabel('Item 1 quantity').inputValue(), '3')
+  await click('Fewer of item 1')
+  await click('Done')
+  await page.getByText('2 Chicken Burgers, 3 Iced Coffees').waitFor()
 
   await pinStore()
+  assert.equal(await main.innerText(), 'Set your address')
   await click('Set delivery location')
   const map = page.locator('.leaflet-container')
   await map.click({ position: { x: 148, y: 133 } })
   await page.getByLabel('Street address or landmark').fill('Test address near the market')
-  await click('Confirm location')
-  await page.locator('.locationSummary').waitFor()
-  assert.match(await page.locator('.locationSummary').innerText(), /Trento/)
+  assert.equal(await page.getByLabel('Contact number').inputValue(), '09123456789')
+  await click('Use this address')
+  await page.locator('.lineRow').getByText('Test address near the market').waitFor()
+  for (const width of [320, 768, 1300, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'At ' + width)
+  }
 
-  await click('Send Shopping Request')
-  await page.getByRole('dialog', { name: 'My requests' }).waitFor()
+  await click('Send request')
+  await page.getByRole('heading', { name: 'Finding a rider' }).waitFor()
   const state = await (await page.request.get('/api/state')).json()
   assert.equal(state.requests.length, 1)
   const [request] = state.requests
@@ -82,23 +96,22 @@ try {
   assert.equal(request.purchase, null)
   assert.equal(request.fee, request.base + request.extras.reduce((sum, x) => sum + x.amount, 0))
   assert.ok([4500, 6000].includes(request.fee), 'Trento delivery fee should be day or night rate')
-  await page.getByText(request.reference, { exact: true }).first().waitFor()
+  await page.getByRole('article', { name: 'Request ' + request.reference }).waitFor()
   await page.screenshot({ path: '.superpowers/sdd/pilot/requests.png' })
 
   await click('Cancel request')
-  await page
-    .getByText(/· Cancelled/)
-    .first()
-    .waitFor()
+  await page.getByRole('heading', { name: 'Cancelled' }).waitFor()
   const cancelled = (await (await page.request.get('/api/state')).json()).requests[0]
   assert.equal(cancelled.status, 'cancelled')
 
-  await click('Close')
+  await click('Home')
   await pinStore()
+  await click('Write your list')
   await page.getByLabel('Your shopping request').fill('1 Large Fries')
   assert.equal(await page.getByLabel('Item 1 name').inputValue(), 'Large Fries')
-  await click('Send Shopping Request')
-  await page.getByRole('dialog', { name: 'My requests' }).waitFor()
+  await click('Done')
+  await click('Send request')
+  await page.getByRole('heading', { name: 'Finding a rider' }).waitFor()
   const after = (await (await page.request.get('/api/state')).json()).requests
   assert.equal(after.length, 2)
   assert.equal(after[0].status, 'open')

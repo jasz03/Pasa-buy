@@ -71,7 +71,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `src/net.js` | All calls to the server: time limit, safe repeats, polling, unsent draft |
 | `src/Tracking.jsx` | Rider navigation with turns and voice; live rider location for the customer and admin |
 | `shared/requests.js` | Turns typed text into item rows, keeps manual edits; limits |
-| `src/Storefront.jsx` | Customer screens |
+| `src/Storefront.jsx`, `src/Requests.jsx` | Customer Home with the pins and the list; My requests and one open booking |
 | `src/Rider.jsx`, `shared/earnings.js` | Rider home, new request, trip steps, money, history; earnings and balance |
 | `src/AdminHome.jsx`, `src/Bookings.jsx` | Admin Home; booking list, filters, search and one open booking |
 | `src/OpsRequests.jsx`, `src/Remittance.jsx` | Forms used in a trip, a rider's past bookings; remittance |

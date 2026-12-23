@@ -136,7 +136,7 @@ try {
   await person.getByText('Blocked', { exact: true }).waitFor()
   await buyer.reload()
   await shown(buyer, 'Your account cannot send new requests.')
-  assert(await buyer.getByRole('button', { name: 'Send Shopping Request' }).isDisabled())
+  assert(await buyer.getByRole('button', { name: 'Send request' }).isDisabled())
   await person.getByRole('button', { name: 'Unblock' }).click()
   await person.getByText('Blocked', { exact: true }).waitFor({ state: 'detached' })
   await person.getByRole('button', { name: 'Reset password' }).click()

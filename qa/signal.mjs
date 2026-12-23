@@ -59,31 +59,35 @@ try {
     shop: { name: 'Minute Burger', pin: { lat: 8.0461, lng: 126.0622 }, address: 'Highway' },
     loc: { pin, area: 'Trento', address: 'Purok 3 blue gate', notes: '', estimate },
   }
-  await buyer.getByRole('heading', { name: 'Summary' }).waitFor()
+  await buyer.getByRole('heading', { name: 'What should we buy for you?' }).waitFor()
   await buyer.evaluate((place) => {
     const draft = JSON.parse(localStorage.getItem('pasabuy-draft'))
     localStorage.setItem('pasabuy-draft', JSON.stringify({ ...draft, ...place }))
   }, place)
   await buyer.reload()
-  const text = buyer.locator('#request-form textarea').first()
+  const text = buyer.getByLabel('Your shopping request')
+  await click(buyer, 'Write your list')
   await text.fill('2 Chicken Burger\n1 Fries')
   await buyer.getByLabel('Item 1 name').fill('Chicken Burger spicy')
   await buyer.reload()
+  await click(buyer, 'Change your list')
   assert.equal(await text.inputValue(), '2 Chicken Burger\n1 Fries')
   assert.equal(await buyer.getByLabel('Item 1 name').inputValue(), 'Chicken Burger spicy')
+  await click(buyer, 'Done')
   await shown(buyer, 'Purok 3 blue gate')
   await shown(buyer, 'Minute Burger')
 
   // One lost reply: sent again by itself, one booking, and an empty form.
   const first = await loseReplies(buyer, 'requests', 1)
-  await click(buyer, 'Send Shopping Request')
+  await click(buyer, 'Send request')
   await shown(buyer, 'Weak signal. Sending again…')
   await shot(buyer, 'weak-signal')
-  await buyer.getByRole('dialog', { name: 'My requests' }).waitFor()
+  await buyer.getByRole('heading', { name: 'Finding a rider' }).waitFor()
   assert.equal(first.sent, 2)
   const [booking] = (await state(buyer)).requests
   assert.equal((await state(buyer)).requests.length, 1)
-  assert.equal(await text.inputValue(), '')
+  await click(buyer, 'Home')
+  await buyer.getByRole('button', { name: 'Write your list' }).waitFor()
   await buyer.unroute('**/api/requests')
 
   // A chat message without any reply stays in the box. Tapping again does not save it twice.
@@ -147,7 +151,6 @@ try {
   assert.equal(asks, 2)
 
   // Logging out removes the saved address from a shared phone.
-  await buyer.keyboard.press('Escape')
   await click(buyer, 'Account')
   await click(buyer, 'Log out')
   await buyer.getByRole('button', { name: 'Log in', exact: true }).first().waitFor()

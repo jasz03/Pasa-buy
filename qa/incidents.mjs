@@ -85,15 +85,16 @@ try {
   }
 
   // Nobody accepts: the customer and the admin are both told.
+  await click(buyer, 'Write your list')
   await shown(buyer, 'Food can cost up to ₱1,000 per booking.')
   const first = await send()
   minutes(11)
   await review()
-  await shown(buyer, 'No rider yet.')
+  await shown(buyer, 'No rider yet')
   await shot(buyer, 'customer-no-rider')
   await fits(buyer)
   await click(buyer, 'Keep waiting')
-  await buyer.getByText('No rider yet.').waitFor({ state: 'detached' })
+  await buyer.getByText('No rider yet').waitFor({ state: 'detached' })
   await admin.reload()
   await shown(admin, 'No rider has accepted yet')
   await shown(admin, /Waiting 11 minutes/)
@@ -182,7 +183,7 @@ try {
   await click(rider2, 'Money')
   await rider2.getByText(/₱420 is repaid after the admin has the food/).waitFor()
   await review()
-  await buyer.locator('summary', { hasText: next.reference }).click()
+  await buyer.locator('.lineRow', { hasText: next.reference }).click()
   await shown(buyer, 'You were not charged.')
   await admin.reload()
   await shown(admin, 'Delivery failed')

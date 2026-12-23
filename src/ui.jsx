@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useSyncExternalStore } from 'react'
-import { X } from 'lucide-react'
+import { ArrowLeft, X } from 'lucide-react'
 import { isRetrying, onRetrying } from './net'
 export const money = (n) =>
   (n < 0 ? '−₱' : '₱') +
@@ -17,6 +17,14 @@ export const stamp = (t) =>
   })
 export { api } from './net'
 
+// Room for two columns. Below this, the list and the maps open as screens of their own.
+const wide = matchMedia('(min-width: 961px)')
+const onWide = (changed) => {
+  wide.addEventListener('change', changed)
+  return () => wide.removeEventListener('change', changed)
+}
+export const useWide = () => useSyncExternalStore(onWide, () => wide.matches)
+
 export function Unread({ count }) {
   return count ? (
     <b className="unread" role="img" aria-label={'Unread messages: ' + count}>
@@ -32,6 +40,7 @@ export function WeakSignal() {
     </p>
   ) : null
 }
+// With size `screen` it fills a phone and closes with a back arrow.
 export function Modal({ title, close, children, size = '' }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -58,6 +67,7 @@ export function Modal({ title, close, children, size = '' }) {
           <h2>{title}</h2>
           <button type="button" className="icon" aria-label="Close" onClick={close}>
             <X size={20} />
+            <ArrowLeft size={22} />
           </button>
         </div>
         {children}

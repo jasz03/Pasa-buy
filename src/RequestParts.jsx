@@ -139,20 +139,6 @@ const quickReplies = {
 
 const finished = (r) => ['completed', 'cancelled', 'failed'].includes(r.status)
 
-// Brings the chat of this booking on screen. A finished booking has its chat folded, with the mark on that line.
-export function UnreadMessages({ request: r }) {
-  if (!r.unread || finished(r)) return null
-  return (
-    <button
-      type="button"
-      className="soft unreadLink"
-      onClick={() => document.getElementById('chat-' + r.id)?.scrollIntoView({ block: 'center' })}
-    >
-      New messages: {r.unread}
-    </button>
-  )
-}
-
 export function Chat({ request: r, user }) {
   const [messages, setMessages] = useState([]),
     [body, setBody] = useState(''),
@@ -170,6 +156,9 @@ export function Chat({ request: r, user }) {
   }, [r.id, closed])
   const log = useRef(null)
   const newest = messages.at(-1)?.id
+  useEffect(() => {
+    log.current.scrollTop = log.current.scrollHeight
+  }, [newest])
   // Read only when the messages are really on screen, not when the page merely loaded them.
   useEffect(() => {
     if (!r.unread || !newest) return

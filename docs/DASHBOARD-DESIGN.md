@@ -38,6 +38,13 @@ A first-time customer in Trento should find PASA-BUY as clear and trustworthy as
 - The contact number is on the address screen.
 - Both pins with their names are one tap away, so Home needs no map.
 
+Built on 23 December 2026. Differences from the mockups:
+
+- On a computer, the store and the address open in a dialog, not in the right column, so the list being written stays in place.
+- "Use my location" is a button with words under the map, not only an icon on it.
+- The amount of the items changes with buttons; at 1, the minus button becomes a remove button.
+- A deleted or changed item never changes the typed text.
+
 ### Rider
 
 ![Rider on a phone](redesign-mockups/4-rider-phone.png)

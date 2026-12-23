@@ -12,6 +12,8 @@ const marker = L.divIcon({
   iconSize: [34, 40],
   iconAnchor: [17, 40],
 })
+// Free space around the pins for their names.
+const room = { paddingTopLeft: [55, 75], paddingBottomRight: [55, 60] }
 const point = (p) => ({ lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) })
 
 const storeMarker = L.divIcon({ ...marker.options, className: 'pinIcon storePin' })
@@ -106,7 +108,7 @@ export function MapView({
       if (line) L.polyline(line, { color: '#c8102e', weight: 5, opacity: 0.8 }).addTo(layer)
       if (!follow || !live)
         map.current.fitBounds(L.latLngBounds([...pins.map((x) => x.pin), ...(line ?? [])]), {
-          padding: [55, 55],
+          ...room,
           maxZoom: 16,
           // Leaflet throws if a map is closed during its zoom animation.
           animate: false,
@@ -129,7 +131,13 @@ export function MapView({
     if (follow && following) {
       map.current.setView(live, centred.current ? map.current.getZoom() : 17, { animate: false })
       centred.current = true
-    } else if (!follow && !map.current.getBounds().contains(live)) map.current.panTo(live)
+    } else if (!follow && !map.current.getBounds().contains(live))
+      // Keeps the store and the destination in view with the rider.
+      map.current.fitBounds(L.latLngBounds([...pins.map((x) => x.pin), live]), {
+        ...room,
+        maxZoom: 16,
+        animate: false,
+      })
     return () => dot.remove()
   }, [live?.lat, live?.lng, following])
   return (
@@ -243,7 +251,8 @@ export function ZoneEditor({ settings }) {
 }
 
 // Picks the delivery location, or with `store` the shop to buy from.
-export default function Location({ current, previous, save, store = false }) {
+// `phone` is the customer's contact number for this request.
+export default function Location({ current, previous, save, phone, store = false }) {
   const [pin, setPin] = useState(current?.pin || null),
     [choice, choose] = useState(current?.area || '')
   const [result, setResult] = useState(null),
@@ -372,7 +381,7 @@ export default function Location({ current, previous, save, store = false }) {
           </div>
           {err && <p className="warning">{err}</p>}
         </MapView>
-        <div className="row">
+        <div className="row mapRow">
           <p>{store ? 'Tap the map where the store is.' : 'Tap the map or drag your pin.'}</p>
           {locate}
         </div>
@@ -512,10 +521,24 @@ export default function Location({ current, previous, save, store = false }) {
             />
           </label>
         )}
-        {err && <p className="warning">{err}</p>}
-        <button className="primary" disabled={(store ? !pin : !estimate) || busy}>
-          {store ? 'Confirm store' : 'Confirm location'}
-        </button>
+        {phone && (
+          <label>
+            Contact number
+            <input
+              type="tel"
+              autoComplete="tel"
+              value={phone.value}
+              onChange={(e) => phone.set(e.target.value)}
+              placeholder="09XX XXX XXXX"
+            />
+          </label>
+        )}
+        <div className="stickyBar stack">
+          {err && <p className="warning">{err}</p>}
+          <button className="primary" disabled={(store ? !pin : !estimate) || busy}>
+            {store ? 'Use this store' : 'Use this address'}
+          </button>
+        </div>
       </div>
     </form>
   )

@@ -77,7 +77,7 @@ export function ReportProblem({ request: r, act, busy }) {
             onSubmit={(e) => {
               e.preventDefault()
               const form = new FormData(e.currentTarget)
-              act(r, 'report', { kind: form.get('kind'), text: form.get('text') })
+              act('report', { kind: form.get('kind'), text: form.get('text') })
             }}
           >
             <label>

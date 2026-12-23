@@ -2,11 +2,19 @@
 
 **Last updated:** 23 December 2026
 **Branch:** `main` (remote `origin` on GitHub; push only when the owner asks)
-**Latest code commit:** `feat(admin): add Home, booking list and timeline`
+**Latest code commit:** `feat(customer): add the clean white screens`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: admin screens
+## Latest change: clean white redesign, customer part
+
+- Design: [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md), section Redesign. Plan: [2026-12-23-redesign.md](../superpowers/plans/2026-12-23-redesign.md). Order: customer (built), rider, admin. **Stop for the owner's review after each.**
+- Client only: no change in the server, database, money or privacy.
+- `src/Storefront.jsx` is Home and the list; `src/Requests.jsx` is My requests and one booking. `sheet` in `src/main.jsx` still says which screen is open.
+- The header is white for every role. Rider and admin pages keep grey pages and cards until their part.
+- Not tested on a real phone.
+
+## Before that: admin screens
 
 - Part 2 of [DASHBOARD-DESIGN.md](../DASHBOARD-DESIGN.md) (improvements 2, 4, 5 and 8). Improvements 9 to 12 are not approved.
 - Menu: Home, Bookings, Money, People, Settings. Reports are inside their booking. Old orders and the old menu are under Settings.

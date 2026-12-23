@@ -1,19 +1,11 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/plus-jakarta-sans'
-import {
-  MapPin,
-  ChevronDown,
-  UserRound,
-  ClipboardList,
-  LogOut,
-  Bike,
-  House,
-  ShieldCheck,
-} from 'lucide-react'
+import { UserRound, ClipboardList, LogOut, Bike, House, ShieldCheck } from 'lucide-react'
 import { Modal, Unread, WeakSignal, api } from './ui'
 import { loadState, poll, readDraft, saveDraft } from './net'
-import Storefront, { isActive } from './Storefront'
+import Storefront from './Storefront'
+import { isActive } from './Requests'
 import { AlertCenter, AlertSettings, InstallApp } from './Alerts'
 import { saveSupport, Support } from './Support'
 import ServiceSwitch from './ServiceSwitch'
@@ -194,6 +186,7 @@ function App() {
   }
   const user = state?.user,
     shop = !user || user.role === 'customer'
+  const showRequests = () => (user ? open('requests') : setAuth(true))
   // A shopper with nothing in progress needs fewer updates.
   const unread = state?.requests.reduce((sum, r) => sum + (r.unread ?? 0), 0)
   const idle = state && shop && !state.requests.some(isActive)
@@ -220,43 +213,33 @@ function App() {
             <img src="/mark.svg" alt="" />
             PasaBuy
           </a>
-          {shop && (
-            <button className="where" onClick={() => open('location')} aria-label="Set delivery pin">
-              <MapPin size={20} />
-              <span>
-                <small>Deliver to</small>
-                <b>{loc?.address || 'Set your address'}</b>
-              </span>
-              <ChevronDown size={15} />
-            </button>
-          )}
           <div className="right">
-            {shop && (
-              <button
-                className="ordersbtn"
-                onClick={() => (user ? open('requests') : setAuth(true))}
-                aria-label="My requests"
-              >
-                <ClipboardList size={19} />
-                <span>My requests</span>
-                <Unread count={unread} />
-              </button>
+            {shop && state && (
+              <>
+                <button
+                  className="topLink"
+                  aria-current={sheet !== 'requests' ? 'page' : undefined}
+                  onClick={() => open('')}
+                >
+                  New request
+                </button>
+                <button
+                  className="topLink"
+                  aria-current={sheet === 'requests' ? 'page' : undefined}
+                  onClick={showRequests}
+                >
+                  My requests
+                  <Unread count={unread} />
+                </button>
+              </>
             )}
             {user?.role === 'rider' ? null : user ? (
               <>
                 {!shop && <ServiceSwitch service={state.service} refresh={refresh} />}
                 <button className="username" aria-label="Account" onClick={() => open('account')}>
                   <UserRound size={18} />
-                  <span>
-                    {user.name} · {user.role}
-                  </span>
+                  <span>{shop ? user.name : user.name + ' · ' + user.role}</span>
                 </button>
-                {shop && (
-                  <button className="soft" aria-label="Log out" onClick={() => logout()}>
-                    <LogOut size={17} />
-                    <span>Log out</span>
-                  </button>
-                )}
               </>
             ) : (
               <button className="primary login" onClick={() => setAuth(true)}>
@@ -275,7 +258,12 @@ function App() {
       )}
       <main className={state && shop ? 'shop' : 'wrap'}>
         {!state ? (
-          <p className="loading">Loading PasaBuy…</p>
+          <div className="skeleton" role="status" aria-label="Loading PasaBuy">
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
         ) : shop ? (
           <Storefront {...{ state, refresh, open, sheet, loc, setLoc, setAuth }} />
         ) : (
@@ -286,13 +274,13 @@ function App() {
       </main>
       {state && shop && (
         <nav className="bottomNav" aria-label="Main">
-          <button aria-current={sheet === '' ? 'page' : undefined} onClick={() => open('')}>
+          <button
+            aria-current={!['requests', 'account'].includes(sheet) ? 'page' : undefined}
+            onClick={() => open('')}
+          >
             <House size={21} /> Home
           </button>
-          <button
-            aria-current={sheet === 'requests' ? 'page' : undefined}
-            onClick={() => (user ? open('requests') : setAuth(true))}
-          >
+          <button aria-current={sheet === 'requests' ? 'page' : undefined} onClick={showRequests}>
             <ClipboardList size={21} /> My requests
             <Unread count={unread} />
           </button>

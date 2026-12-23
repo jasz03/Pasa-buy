@@ -44,8 +44,8 @@ try {
   })
   await page.goto(url)
   const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
-  const dialog = page.getByRole('dialog', { name: 'Set delivery location' })
-  const confirm = dialog.getByRole('button', { name: 'Confirm location' })
+  const dialog = page.getByRole('dialog', { name: 'Deliver to' })
+  const confirm = dialog.getByRole('button', { name: 'Use this address' })
   const place = async (coordinates) => {
     await dialog.getByLabel('Coordinates').fill(coordinates)
     await dialog.getByRole('button', { name: 'Locate', exact: true }).click()
@@ -53,6 +53,7 @@ try {
   const breakdown = (scope, text) => scope.locator('.breakdown').getByText(text).first().waitFor()
 
   // Reported bug: text, then an edit and a blank row, then a second line.
+  await click('Write your list')
   const text = page.getByLabel('Your shopping request')
   await text.pressSequentially('Minute burger black perper 2pcs')
   const value = (label) => page.getByLabel(label).inputValue()
@@ -68,10 +69,11 @@ try {
     [await value('Item 1 quantity'), await value('Item 2 quantity'), await value('Item 2 name')],
     ['3', '1', 'drink']
   )
-  assert.equal(await page.locator('.requestItem').count(), 2)
+  assert.equal(await page.locator('.itemRow').count(), 2)
+  await click('Done')
 
   await click('Set store location')
-  const shop = page.getByRole('dialog', { name: 'Set store location' })
+  const shop = page.getByRole('dialog', { name: 'Buy from' })
   await shop.locator('summary').click()
   await shop.getByLabel('Coordinates').fill('8.0461, 126.0622')
   await shop.getByRole('button', { name: 'Locate', exact: true }).click()
@@ -103,7 +105,7 @@ try {
   await big.waitFor({ state: 'detached' })
   await shop.getByLabel('Coordinates').fill('8.0461, 126.0622')
   await shop.getByRole('button', { name: 'Locate', exact: true }).click()
-  await shop.getByRole('button', { name: 'Confirm store' }).click()
+  await shop.getByRole('button', { name: 'Use this store' }).click()
 
   await click('Set delivery location')
   await dialog.locator('summary').click()
@@ -140,27 +142,28 @@ try {
   await dialog.getByLabel(address).fill('Near the market')
   if (process.env.QA_SHOTS) await page.screenshot({ path: join(process.env.QA_SHOTS, 'pin.png') })
   await confirm.click()
-  const summary = page.locator('.locationSummary')
-  await breakdown(summary, 'Trento delivery · Day')
-  await breakdown(summary, '₱45')
+  const fee = page.locator('.feeNow')
+  await fee.getByText('Day rate').waitFor()
+  await fee.getByText('₱45').waitFor()
 
+  await click('See both pins on the map')
   await page
     .locator('.leaflet-tooltip')
     .getByText('Store: Minute Burger <b>Highway</b>', { exact: true })
     .waitFor()
   await page.locator('.leaflet-tooltip').getByText('Deliver: Near the market', { exact: true }).waitFor()
-  if (process.env.QA_SHOTS)
-    await page.screenshot({ path: join(process.env.QA_SHOTS, 'both-pins.png'), fullPage: true })
+  if (process.env.QA_SHOTS) await page.screenshot({ path: join(process.env.QA_SHOTS, 'both-pins.png') })
+  await click('Close')
 
   // The night rate starts while the page still shows the day rate.
   time += 60000
-  await click('Send Shopping Request')
+  await click('Send request')
   await page.getByText('The delivery fee is now ₱60 (Night rate). Check it, then send again.').waitFor()
-  await breakdown(summary, 'Trento delivery · Night')
+  await fee.getByText('Night rate').waitFor()
   const requests = async () => (await (await page.request.get(url + '/api/state')).json()).requests
   assert.equal((await requests()).length, 0, 'Sent without showing the new fee')
-  await click('Send Shopping Request')
-  await page.getByRole('dialog', { name: 'My requests' }).waitFor()
+  await click('Send request')
+  await page.getByRole('heading', { name: 'Finding a rider' }).waitFor()
   const [sent] = await requests()
   assert.deepEqual([sent.fee, sent.platform, sent.riderPay], [6000, 1500, 4500])
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Page overflows')
