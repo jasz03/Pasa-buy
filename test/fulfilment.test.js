@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
 import { buildApp } from '../server/app.js';
 import { parseRequestText } from '../shared/requests.js';
-import { attention } from '../shared/attention.js';
+import { attention, reasonText, waitText } from '../shared/attention.js';
 import { migrations, runMigrations } from '../server/migrations.js';
 import { defaults } from '../server/pricing.js';
 
@@ -455,19 +455,21 @@ test('food above the limit cannot be proposed, and a new limit is for new bookin
 
 test('the admin is warned about unclaimed, refused, stuck, failed and cancelling bookings', () => {
   const limits = { food: 1, unclaimed: 10, stuck: 30 }, riders = [{ id: 'a' }, { id: 'b' }];
-  const warn = (r, minutes) => attention(r, { limits, riders, now: minutes * 60000 });
+  const warn = (r, minutes) => attention(r, { limits, riders, now: minutes * 60000 }).map(reasonText);
   const open = { status: 'open', createdAt: 0, rejections: [] };
   assert.deepEqual(warn(open, 9.9), []);
-  assert.deepEqual(warn(open, 10), ['No rider for 10 min.']);
+  assert.deepEqual(warn(open, 10), ['No rider has accepted yet.']);
   assert.deepEqual(warn({ ...open, rejections: [{ id: 'a' }] }, 1), []);
-  assert.deepEqual(warn({ ...open, rejections: [{ id: 'a' }, { id: 'b' }] }, 1), ['Every online rider passed on this request.']);
+  assert.deepEqual(warn({ ...open, rejections: [{ id: 'a' }, { id: 'b' }] }, 1), ['All online riders rejected this.']);
   assert.deepEqual(warn({ status: 'confirmed', createdAt: 0, movedAt: 5 * 60000 }, 34), []);
-  assert.deepEqual(warn({ status: 'confirmed', createdAt: 0, movedAt: 5 * 60000 }, 35), ['No progress for 30 min.']);
-  assert.deepEqual(warn({ status: 'purchased', createdAt: 0, purchase: { at: 0 } }, 40), ['No progress for 40 min.']);
-  assert.deepEqual(warn({ status: 'claimed', createdAt: 0, cancelAsk: { reason: 'Late' } }, 1), ['Customer asked to cancel: Late']);
+  assert.deepEqual(warn({ status: 'confirmed', createdAt: 0, movedAt: 5 * 60000 }, 35), ['Booking is not moving.']);
+  assert.deepEqual(warn({ status: 'purchased', createdAt: 0, purchase: { at: 0 } }, 40), ['Booking is not moving.']);
+  assert.deepEqual(warn({ status: 'claimed', createdAt: 0, cancelAsk: { reason: 'Late' } }, 1), ['Customer asked to cancel: Late.']);
   assert.equal(warn({ status: 'failed', failure: { settledAt: null } }, 1).length, 1);
   assert.deepEqual(warn({ status: 'failed', failure: { settledAt: 1 } }, 99), []);
   for (const status of ['completed', 'cancelled']) assert.deepEqual(warn({ status, createdAt: 0 }, 999), []);
+  assert.deepEqual([0, 1, 59, 60, 119, 1198, 2879, 2880].map(waitText),
+    ['0 minutes', '1 minute', '59 minutes', '1 hour', '1 hour', '19 hours', '47 hours', '2 days']);
 });
 
 test('migration 6 keeps bookings, remittances and settings, and still limits active trips', () => {
@@ -871,7 +873,7 @@ test('a problem report is seen by the customer and admin only, and is answered o
   assert.ok(!alert.includes('fries'));
   const [report] = (await seen(admin)).reports;
   assert.deepEqual([report.kind, report.text, report.closedAt], ['missing', problem.text, null]);
-  assert.match(attention(await seen(admin), { limits: defaults.limits, now: Date.now() })[0], /Missing item/);
+  assert.match(attention(await seen(admin), { limits: defaults.limits, now: Date.now() })[0].detail, /Missing item/);
   assert.ok(!JSON.stringify(await rider('/state')).includes('fries were not'));
 
   const close = '/reports/' + report.id + '/close', notes = '/reports/' + report.id + '/notes';

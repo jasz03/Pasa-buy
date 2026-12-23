@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   Bike,
   ChartNoAxesCombined,
@@ -252,7 +252,15 @@ const tabs = [
 ]
 
 export default function Operations({ state, refresh }) {
-  const [tab, setTab] = useState('Requests')
+  const [tab, setTab] = useState('Requests'),
+    [target, setTarget] = useState(null)
+  // From a warning straight to that booking.
+  useEffect(() => {
+    if (!target) return
+    const card = document.getElementById(target.id)
+    card?.scrollIntoView({ block: 'start' })
+    card?.focus({ preventScroll: true })
+  }, [target])
   const { user, orders, requests, serverTime: now } = state
   const admin = user.role === 'admin'
   const active = orders.filter((o) => !closed(o))
@@ -278,8 +286,10 @@ export default function Operations({ state, refresh }) {
           <div className="ops-content">
             <Attention
               state={state}
-              open={() => setTab('Requests')}
-              openReports={() => setTab('Reports')}
+              open={(id, name) => {
+                setTab(name)
+                setTarget({ id: name + '-' + id })
+              }}
             />
             <SystemStatus />
             <AlertSettings compact />

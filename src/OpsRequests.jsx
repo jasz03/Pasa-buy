@@ -346,7 +346,12 @@ export function RequestTicket({ request: r, user, refresh, riders }) {
   const links = admin || !trackable(r)
   const listOpen = r.status === 'claimed' || (r.status === 'confirmed' && revising)
   return (
-    <article className="panel stack" aria-label={'Request ' + r.reference}>
+    <article
+      id={'Requests-' + r.id}
+      tabIndex={-1}
+      className="panel stack"
+      aria-label={'Request ' + r.reference}
+    >
       <div className="row">
         <small>
           {r.reference} · {stamp(r.createdAt)}

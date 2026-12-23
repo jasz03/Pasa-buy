@@ -2,11 +2,16 @@
 
 **Last updated:** 23 December 2026
 **Branch:** `main` (no Git remote configured)
-**Latest code commit:** `feat(navigation): add turn-by-turn directions with voice`
+**Latest code commit:** `feat(admin): make booking warnings clearer`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: rider directions and voice
+## Latest change: clearer admin warnings
+
+- `attention()` now returns `{ kind, detail }`; titles and advice are in `attentionKinds`. `reasonText()` has no waiting time in it, because the server sends one alert for each text.
+- Open on a warning selects the Requests or Reports tab, then scrolls to that booking.
+
+## Before that: rider directions and voice
 
 - The owner chose to improve the web app instead of an Android app: riders keep the screen on, and a short tracking pause is acceptable. See the [design](../superpowers/specs/2026-12-23-rider-navigation-design.md).
 - `readRoute()` returns `steps`; if one step is broken it returns none, and the route line still works. `nextTurn()` and `cue()` in `shared/route.js` decide the turn and the speech. `useVoice()` in `src/Tracking.jsx` speaks.

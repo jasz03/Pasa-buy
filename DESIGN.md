@@ -30,6 +30,7 @@ Red is the brand, so errors are amber and never red. The rider's live position i
 - `.bottomNav`: customer navigation at 735px and below. The admin menu is a side list from 1000px and a scrolling row below that.
 - `.alertToast`: one new alert at the top, also above dialogs. `.unread`: count of unread messages.
 - `MapView` has Expand map on every map. The large map closes with Close map, Done, or Escape, and keeps the pin. Map attribution must stay visible. For riders it follows their position until they drag it; Follow me starts it again.
+- `.attention`: the admin's warnings, grouped by problem. Each group says what is wrong and what to do; each booking has Open, which goes straight to it. Three show at first. Wording is in `shared/attention.js`; write waiting times with `waitText`.
 - `.turn`: the next turn above the rider's map, white on `--ink` so it reads outdoors.
 - Controls are at least 44px tall for touch. Nothing may scroll sideways at 320px.
 - Motion: dialogs slide in, and only when reduced motion is not requested.

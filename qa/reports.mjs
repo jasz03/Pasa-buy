@@ -122,8 +122,9 @@ try {
   await fits(buyer)
 
   await admin.reload()
-  await shown(admin, 'Customer reported a problem: Missing item.')
-  await click(admin, 'Open problem reports')
+  await shown(admin, 'Customer reported a problem')
+  await admin.getByRole('button', { name: /^Open PB-/ }).click()
+  await admin.locator('article:focus').getByText('Missing item').first().waitFor()
   await shown(admin, 'Only one <b>burger</b> in the bag')
   await admin.getByLabel('Private notes').fill('Store confirmed it')
   await click(admin, 'Save notes')

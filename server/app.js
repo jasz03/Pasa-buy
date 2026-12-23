@@ -17,7 +17,7 @@ import { createMaps } from './geoapify.js';
 import { createBackups } from './backup.js';
 import { createErrorLog } from './errors.js';
 import { checkEndpoint, createAlerts } from './alerts.js';
-import { attention, stepSince } from '../shared/attention.js';
+import { attention, reasonText, stepSince } from '../shared/attention.js';
 import { closedText, problems } from '../shared/service.js';
 import { progress } from '../shared/route.js';
 import boundaries from './areas.json' with { type: 'json' };
@@ -488,9 +488,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   }
   function warnAdmins(r, riders = activeRiders()) {
     for (const reason of attention(r, { limits: config('settings').limits, riders, now: now() })) {
-      // Once for each problem and step: the minutes in the text keep changing.
-      const once = [r.id, stepSince(r), reason.replace(/\d+/g, '')].join(':');
-      for (const { id } of accounts('admin')) alerts.add(id, 'admin:' + r.id, r.reference + ': ' + reason, once);
+      // Once for each problem and step.
+      const text = reasonText(reason);
+      const once = [r.id, stepSince(r), text].join(':');
+      for (const { id } of accounts('admin')) alerts.add(id, 'admin:' + r.id, r.reference + ': ' + text, once);
     }
   }
   const watch = setInterval(() => {

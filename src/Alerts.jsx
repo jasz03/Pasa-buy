@@ -150,8 +150,8 @@ export function AlertSettings({ compact = false }) {
     })
   if (compact && (on || (can && on === null) || (!can && !apple))) return null
   return (
-    <section className="notice stack" aria-label="Alerts on this phone">
-      <b>{on ? 'Alerts are on for this phone' : 'Get alerts on this phone'}</b>
+    <section className="notice stack" aria-label="Alerts on this device">
+      <b>{on ? 'Alerts are on for this device' : 'Get alerts on this device'}</b>
       {!can &&
         (apple && !installed() ? (
           <p>
@@ -168,7 +168,7 @@ export function AlertSettings({ compact = false }) {
       {blocked && <p>Alerts are blocked. Allow notifications for this site in your browser settings.</p>}
       {can && !blocked && !on && (
         <>
-          <p>You hear about your booking even when the app is closed.</p>
+          <p>Get booking news even when the app is closed.</p>
           <button type="button" className="soft" disabled={busy || on === null} onClick={start}>
             <Bell size={17} /> Turn on alerts
           </button>

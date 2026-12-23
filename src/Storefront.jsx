@@ -16,7 +16,7 @@ import {
 import { AlertSettings } from './Alerts'
 import { ReportProblem, Support } from './Support'
 import { blankItem, mergeItems, parseRequestText } from '../shared/requests'
-import { minutesInStep } from '../shared/attention'
+import { minutesInStep, waitText } from '../shared/attention'
 import { notSent, poll, readDraft, saveDraft, send } from './net'
 
 export const isActive = (r) => !['completed', 'cancelled', 'failed'].includes(r.status)
@@ -98,7 +98,7 @@ function NoRider({ request: r, now, limit, act, busy }) {
   return (
     <div className="warning stack" role="status">
       <p>
-        <b>No rider yet.</b> We have been looking for {waited} minutes. You can keep waiting, or cancel
+        <b>No rider yet.</b> We have been looking for {waitText(waited)}. You can keep waiting, or cancel
         for free.
       </p>
       <div className="row">

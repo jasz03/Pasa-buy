@@ -27,7 +27,12 @@ function Report({ report: x, request: r, ...props }) {
     }
   }
   return (
-    <article className="panel stack">
+    <article
+      id={x.closedAt ? undefined : 'Reports-' + r.id}
+      tabIndex={-1}
+      className="panel stack"
+      aria-label={'Report for ' + r.reference}
+    >
       <div className="row">
         <div>
           <h3>{problems[x.kind]}</h3>
