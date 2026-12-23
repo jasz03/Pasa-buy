@@ -11,7 +11,7 @@ Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describe
 - Audit problem M1. `purchase` and `deliver` now also accept an admin, who must give a `reason`. It is saved in `recorded` with the admin's name, shown in the timeline, and never sent to the customer or rider.
 - All other rules stay: the customer must have agreed, no price above the agreed one, and the money belongs to the rider. The receipt photo is optional for an admin; without one `purchase.photo` is `false`.
 - A purchase recorded by an admin also answers a waiting list change as "already paid". No migration.
-- `qa/requests.mjs` fails on a fast computer: the app refreshes before the check clicks. A short wait before it hides the request makes it pass. Not changed yet. `qa/accounts.mjs` needs a test database without an active trip.
+- `qa/accounts.mjs` needs a test database without an active trip.
 
 ## Before that: menu photos and the customer's changed list
 

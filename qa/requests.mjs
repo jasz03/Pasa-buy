@@ -96,12 +96,15 @@ try {
   await rider.reload()
   await shot(rider, 'rider-home-request')
   await fits(rider)
+  let taken = false
   await rider.route('**/api/state', async (route) => {
+    if (!taken) return route.continue()
     const { 'if-none-match': _, ...headers } = route.request().headers()
     const state = await (await route.fetch({ headers })).json()
     await route.fulfill({ json: { ...state, requests: state.requests.filter((r) => r.id !== id) } })
   })
   await click(rider, 'See request')
+  taken = true
   await rider.getByText('That request is no longer available.').waitFor({ timeout: 12000 })
   await rider.unroute('**/api/state')
   await rider.reload()
