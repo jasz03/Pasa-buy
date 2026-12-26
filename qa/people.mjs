@@ -130,6 +130,13 @@ try {
   await admin.getByLabel('Search name').fill('0912 345')
   const person = admin.getByRole('article', { name: 'Ana Buyer' })
   await person.getByText('Bookings: 1').waitFor()
+  const twin = await open(390)
+  await post(twin, 'register', {
+    name: 'Same Number',
+    email: 'same@example.test',
+    phone: '0912-345-6789',
+    password: randomUUID(),
+  })
   await person.getByRole('button', { name: 'Block', exact: true }).click()
   await person.getByLabel('Reason, for admins only').fill('Fake orders')
   await person.getByRole('button', { name: 'Block Ana Buyer' }).click()
@@ -137,6 +144,14 @@ try {
   await buyer.reload()
   await shown(buyer, 'Your account cannot send new requests.')
   assert(await buyer.getByRole('button', { name: 'Send request' }).isDisabled())
+  // Another account with the same number is stopped too, and the admin sees why.
+  await admin
+    .getByRole('article', { name: 'Same Number' })
+    .getByText(/a blocked account has the same number/)
+    .waitFor()
+  await twin.reload()
+  await shown(twin, 'Your account cannot send new requests.')
+  await shot(admin, 'admin-same-number')
   await person.getByRole('button', { name: 'Unblock' }).click()
   await person.getByText('Blocked', { exact: true }).waitFor({ state: 'detached' })
   await person.getByRole('button', { name: 'Reset password' }).click()

@@ -81,6 +81,9 @@ function Account({ account: a, words, load, children }) {
       </div>
       <p>{a.email}</p>
       <Call phone={a.phone} />
+      {a.sameNumber && (
+        <p className="warning">Cannot send requests: a blocked account has the same number.</p>
+      )}
       {a.blockedAt && (
         <p>
           {stamp(a.blockedAt)} · {a.blockReason}
@@ -285,7 +288,8 @@ const customerWords = {
   blocked: 'Blocked',
   block: 'Block',
   unblock: 'Unblock',
-  effect: 'They can still log in and finish a booking in progress, but cannot send new requests.',
+  effect:
+    'They can still log in and finish a booking in progress, but cannot send new requests. Other accounts with the same number are stopped too.',
   remove:
     'Their name, number, email and password are removed now. Booking details and photos are removed too, or as soon as the booking is remitted. Items and money records stay. If they are blocked, their number still cannot register.',
 }
@@ -300,7 +304,7 @@ export function Customers({ requests }) {
   const number = digits(words)
   const found = (list ?? []).filter(
     (c) =>
-      (!blockedOnly || c.blockedAt) &&
+      (!blockedOnly || c.blockedAt || c.sameNumber) &&
       ((c.name + ' ' + c.email).toLowerCase().includes(words) ||
         (number.length > 2 && digits(c.phone).includes(number)))
   )

@@ -240,7 +240,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
         FROM sessions s JOIN users u ON u.id=s.userId WHERE token=? AND expires>?`).get(req.cookies.session, now());
       if (!row) return;
       const { expires, blocked, ...user } = row;
-      req.user = { ...user, blocked: !!blocked };
+      req.user = { ...user, blocked: !!blocked || (user.role === 'customer' && blockedNumbers().has(phoneKey(user.phone))) };
       // Every use extends the sign-in. Saved at most once an hour, because screens refresh every few seconds.
       const until = now() + signInTime(user.role) * 1000;
       if (until - expires >= 3600000) {
@@ -249,6 +249,9 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
       }
     }
   });
+  // Numbers of blocked and suspended accounts. Another account with the same number is stopped too.
+  const blockedNumbers = () => new Set(db.prepare("SELECT phone FROM users JOIN user_blocks ON userId=id WHERE phone<>''")
+    .all().map(u => phoneKey(u.phone)));
   const auth = role => ({ preHandler: async req => {
     check(req.user, 'Please sign in.', 401);
     check(!role || req.user.role === role);
@@ -276,8 +279,7 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
     const schema = credentials.extend({ name: string(80), phone });
     const { password, ...input } = schema.parse(body);
     // An admin may still make a rider account with such a number.
-    check(role !== 'customer' || (!db.prepare('SELECT phone FROM users JOIN user_blocks ON userId=id').all()
-      .some(u => phoneKey(u.phone) === phoneKey(input.phone)) &&
+    check(role !== 'customer' || (!blockedNumbers().has(phoneKey(input.phone)) &&
       !config('blockedPhones').hashes.includes(await phoneHash(input.phone))),
     'This phone number cannot be used for a new account. Please contact PASA-BUY.');
     const user = { id: randomUUID(), role, ...input };
@@ -364,7 +366,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
   app.get('/api/staff', admin, async () => ({
     riders: accounts('rider'),
   }));
-  app.get('/api/customers', admin, async () => ({ customers: accounts('customer') }));
+  app.get('/api/customers', admin, async () => {
+    const numbers = blockedNumbers();
+    return { customers: accounts('customer').map(c => ({ ...c, sameNumber: !c.blockedAt && numbers.has(phoneKey(c.phone)) })) };
+  });
   app.put('/api/staff/:id', admin, async ({ user, params, body }) => {
     const input = z.object({ phone }).parse(body);
     const { changes } = db.prepare("UPDATE users SET phone=? WHERE id=? AND role='rider'").run(input.phone, params.id);
@@ -423,6 +428,10 @@ export async function buildApp({ dbPath = local('data/pasa-buy.sqlite'), now = D
         const saved = config('blockedPhones');
         saved.hashes = [...new Set([...saved.hashes, hash])];
         db.prepare("UPDATE config SET value=? WHERE key='blockedPhones'").run(JSON.stringify(saved));
+        // The number is gone after this, so its other accounts are blocked by themselves.
+        for (const other of accounts('customer')) {
+          if (other.id !== id && phoneKey(other.phone) === phoneKey(phone)) block(user, other.id, 'Same number as a deleted blocked account.');
+        }
       }
       deleteAccount(db, target, now());
       record(user, 'user.delete', { id, role });

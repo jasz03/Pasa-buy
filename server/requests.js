@@ -138,6 +138,11 @@ export function transitionRequest(request, action, body, user, { quoted, setting
     });
     setFee(request, quoted.fee, quoted.extras);
   };
+  // The rider answered the customer's change with "already paid", but the purchase is not recorded yet.
+  const lastAsk = request.listAsks?.at(-1);
+  const saidPaid = status === 'confirmed' && lastAsk?.decision === 'paid' && lastAsk.agreedId === request.agreed.id;
+  const notSaidPaid = () => requireCondition(!saidPaid,
+    'The rider already paid for the food. The purchase must be recorded first.', 409);
   const closeCancelAsk = (decision, reply) => {
     (request.cancelAsks ??= []).push({ ...request.cancelAsk, decision, reply, decidedAt: now });
     request.cancelAsk = null;
@@ -168,6 +173,7 @@ export function transitionRequest(request, action, body, user, { quoted, setting
         requireCondition(body.repaid === true,
           'Confirm that the new rider paid the first rider for the food.', 400);
       } else if (mayHavePaid(request)) {
+        notSaidPaid();
         requireCondition(body.notPaid === true, 'Call the first rider and confirm that they have not paid for the food. ' +
           'If they paid, the purchase must be recorded before you move the booking.', 409);
       }
@@ -241,8 +247,7 @@ export function transitionRequest(request, action, body, user, { quoted, setting
       const change = { id: randomUUID(), at: now, items };
       if (status === 'confirmed') {
         // The rider may be paying right now, so the agreed list stays until they answer.
-        const last = request.listAsks?.at(-1);
-        requireCondition(last?.decision !== 'paid' || last.agreedId !== listId,
+        requireCondition(!saidPaid,
           'Your rider already paid for the food, so the list can no longer change.', 409);
         request.listAsk = { ...change, agreedId: listId };
         break;
@@ -333,6 +338,7 @@ export function transitionRequest(request, action, body, user, { quoted, setting
         'This request can no longer be cancelled.', 409);
       if (status !== 'open') request.cancelReason = reasonInput.parse(body).reason;
       if (mayHavePaid(request)) {
+        notSaidPaid();
         requireCondition(body.notPaid === true, 'Call the rider first and confirm that they have not paid for the food. ' +
           'If they paid, do not cancel: the purchase must be recorded.', 409);
         request.notPaid = true;

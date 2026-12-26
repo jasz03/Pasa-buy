@@ -629,6 +629,38 @@ test('the phone number of a blocked account cannot register again until it is un
   await register('09175550001');
 });
 
+test('blocking a customer stops every account with the same number', async t => {
+  const { admin, client, password } = await setup(t);
+  const person = async (name, phone) => {
+    const call = client();
+    call.id = (await call('/register', { name, email: name + '@test.test', password, phone })).user.id;
+    return call;
+  };
+  const can = (call, status) => call('/request-quotes', delivery, status);
+  const ben = await person('ben', '0917 555 0001'), same = await person('same', '+63 917 555 0001'), ana = await person('ana', '09175550002');
+  const quote = await can(same, 200);
+  await admin('/users/' + ben.id + '/block', { reason: 'Fake orders' });
+  await can(ben, 403);
+  await can(same, 403);
+  // Also with a price from before the block.
+  await same('/requests', { quoteId: quote.id, requestText: '1 Burger' }, 403);
+  await can(ana, 200);
+  const flags = async () => Object.fromEntries((await admin('/customers')).customers.map(c => [c.name, [!!c.blockedAt, c.sameNumber]]));
+  let now = await flags();
+  assert.deepEqual([now.ben, now.same, now.ana], [[true, false], [false, true], [false, false]]);
+  assert.equal((await same('/state')).user.blocked, true);
+  await admin('/users/' + ben.id + '/unblock', {});
+  await can(same, 200);
+  // Deleting the blocked account does not free the other one.
+  await admin('/users/' + ben.id + '/block', { reason: 'Fake orders' });
+  await admin('/users/' + ben.id + '/delete', {});
+  await can(same, 403);
+  now = await flags();
+  assert.deepEqual([now.same, now.ana], [[true, false], [false, false]]);
+  await admin('/users/' + same.id + '/unblock', {});
+  await can(same, 200);
+});
+
 test('a suspended rider is logged out, cannot return and gets no bookings', async t => {
   const { admin, rider, rider2, buyer, send, act, client, password } = await setup(t);
   const second = (await admin('/state')).riders.find(x => x.name === 'Second Rider');
@@ -1097,7 +1129,7 @@ async function personalBooking({ admin, rider, send, act }, buyer, end = 'delive
   if (end === 'cancel') return act(admin, r, 'cancel', { reason: 'secret-reason' });
   await act(admin, r, 'decline-cancel', { reason: 'secret-reason' });
   await act(buyer, r, 'approve', { proposalId: proposal.id });
-  await act(rider, r, 'purchase', { prices: [9000, 6000], receipt: 'OR-7', photo });
+  await act(end === 'fail' ? admin : rider, r, 'purchase', { reason: 'secret-reason', prices: [9000, 6000], receipt: 'OR-7', photo });
   if (end === 'deliver') return act(rider, r, 'deliver', { cash: 30000 });
   await act(rider, r, 'fail', { reason: 'refused', note: 'secret-reason', photo });
   return act(admin, r, 'settle');
@@ -1368,6 +1400,10 @@ test('a change of an agreed list waits until the rider says if the food is paid'
   now = await act(rider, paid, 'keep-list');
   assert.deepEqual([now.status, now.agreed, now.listAsk], ['confirmed', paid.agreed, null]);
   assert.match((await act(buyer, paid, 'change-list', wish(paid), 409)).error, /already paid/);
+  // The rider's answer counts more than a tick by the admin.
+  for (const action of ['cancel', 'reassign']) {
+    assert.match((await act(admin, paid, action, { reason: 'Mistake', notPaid: true }, 409)).error, /rider already paid/i);
+  }
   assert.equal((await act(rider, paid, 'purchase', buy)).food, 24000);
   await act(rider, paid, 'deliver', { cash: 30000 });
 
