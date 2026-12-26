@@ -304,13 +304,19 @@ Check the amount before you record it. Each booking can be remitted once.
 
 **Revenue** shows PASA-BUY's share of the delivery fees for the dates you choose. **Export CSV** saves the list for a spreadsheet. Food is never revenue. Food repaid for failed deliveries is shown separately and is not subtracted.
 
+**Trial report** counts the bookings sent in the dates you choose:
+
+- **Requests**, **Accepted**, **Completed** and **Failed**.
+- **Usual time from request to delivery:** the middle value, so half of the deliveries were faster.
+- **Repeat customers:** people with 2 or more completed deliveries in those dates.
+
 ## People
 
 **Add a rider:** open **People**, **Riders**. Fill in "Add a rider" and tap **Create rider**. Customers see this mobile number after the rider accepts.
 
 **Suspend a rider:** tap **Suspend** and type the reason. The rider is logged out at once. You cannot suspend a rider who has a booking in progress. **Reactivate** lets the rider log in again.
 
-**Block a customer:** open **Customers**, tap **Block** and type the reason. The customer can finish a current booking but cannot send new requests. **Unblock** removes the block. After that, the next failed delivery that is the customer's fault blocks the account again.
+**Block a customer:** open **Customers**, tap **Block** and type the reason. The customer can finish a current booking but cannot send new requests. Other accounts with the same mobile number are stopped too; a family that shares one number is stopped together. **Unblock** removes the block. After that, the next failed delivery that is the customer's fault blocks the account again.
 
 **Delete an account:** open the person under **Riders** or **Customers**, tap **Delete**, tick the box and tap **Delete account**. This cannot be undone. You cannot delete an account with a booking in progress or an open problem report, or a rider with an unpaid balance. Items and money records stay. The number of a blocked customer or suspended rider still cannot register.
 

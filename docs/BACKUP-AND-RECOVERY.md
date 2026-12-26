@@ -45,6 +45,40 @@ Then follow section 3 with the new file, and delete any extra copy: it holds per
 
 If the app says the backup key is missing, put the saved key back. The app does not make a new key while older copies exist. If the key is truly lost, move the old `.enc` files out of the folder and a new key is made; the old files can never be opened.
 
+## Test a restore
+
+Do this once before the trial, and again every few months. Run it in PowerShell in the project folder. It opens the newest encrypted copy in a temporary folder, upgrades it as a real start would, counts the records and deletes it. The live database is not opened or changed.
+
+```powershell
+@'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { backupOptions, decrypt, readKey } from './server/backup.js';
+import { openDatabase } from './server/db.js';
+
+const { copyDir, keyFile } = backupOptions();
+const name = readdirSync(copyDir).filter(f => f.endsWith('.sqlite.enc')).sort().at(-1);
+const folder = mkdtempSync(join(tmpdir(), 'pasa-restore-'));
+try {
+  const file = join(folder, 'test.sqlite');
+  writeFileSync(file, decrypt(readFileSync(join(copyDir, name)), readKey(keyFile)));
+  const db = await openDatabase(file);
+  const count = table => db.prepare('SELECT count(*) AS n FROM ' + table).get().n;
+  console.log('Backup:', name);
+  console.log('Integrity:', db.prepare('PRAGMA integrity_check').get().integrity_check);
+  console.log('Database version:', db.prepare('SELECT max(id) AS id FROM schema_migrations').get().id);
+  console.log('Accounts:', count('users'), 'Bookings:', count('requests'), 'Remittances:', count('remittances'));
+  db.close();
+  console.log('RESTORE TEST PASSED');
+} finally { rmSync(folder, { recursive: true, force: true }); }
+'@ | node --env-file-if-exists=.env --input-type=module -
+```
+
+It must end with `RESTORE TEST PASSED`, and the number of bookings must look right. To prove that your **saved** key works, compare it with the text in `data/backup-key.txt`: all 64 characters must be the same.
+
+The commands were rehearsed on 26 December 2026 with invented data. The owner's real copy has not been tested yet.
+
 ## Error log
 
 Server errors go to `data/errors.log`, one per line, with time, route, booking ID, message and code location. Request bodies, web addresses and users are never written, and quoted text, emails and long numbers in messages are hidden. At 1 MB the file becomes `errors.log.old`. Admins see the last 24 hours in the dashboard.

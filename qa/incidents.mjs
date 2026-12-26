@@ -283,13 +283,32 @@ try {
   await shot(admin, 'admin-recorded')
   await rider.reload()
   await shown(rider, 'You are online')
+  // The trial report agrees with the bookings of this check.
+  await click(admin, 'Money')
+  await click(admin, 'Trial report')
+  const { requests: all } = await (await admin.request.get(url + '/api/state')).json()
+  const having = (status) => String(all.filter((r) => r.status === status).length)
+  const tile = (name) => admin.locator('.stats > div', { hasText: name }).locator('strong').innerText()
+  assert.equal(await tile('Requests'), String(all.length))
+  assert.equal(await tile('Completed'), having('completed'))
+  assert.equal(await tile('Failed'), having('failed'))
+  await shown(admin, 'Usual time from request to delivery')
+  await shot(admin, 'admin-trial-report')
+  await admin.getByLabel('Report period').selectOption('custom')
+  await admin.getByLabel('From', { exact: true }).fill('2020-01-01')
+  await admin.getByLabel('To', { exact: true }).fill('2020-01-02')
+  await shown(admin, 'No deliveries yet')
+  assert.equal(await tile('Requests'), '0')
   await admin.setViewportSize({ width: 320, height: 800 })
+  await fits(admin)
+  await shot(admin, 'admin-trial-report-320')
   for (const tab of [
     'Home',
     'Bookings',
     'Cancelled or failed',
     'Money',
     'Revenue',
+    'Trial report',
     'Settings',
     'Fees',
   ]) {

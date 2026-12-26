@@ -22,6 +22,20 @@
 | 7. Speed and capacity | Ready for a trial | Fast up to about 1,000 past bookings; slow at 5,000 |
 | 8. Hosting and maps | Not ready | No permanent address; the current link is for testing only |
 
+## Check of H1 to H5 on 26 December 2026
+
+Checked against the newer features too: menu photos, the changed list, and steps recorded by an admin.
+
+| Problem | Before this check | Now | Evidence |
+|---|---|---|---|
+| H1 Admin lockout | Fixed | Fixed | "ten failed sign-ins pause one account for one address only", "one IPv6 network cannot get more tries". The live admin email is still the public default: change it |
+| H2 Store distance | Fixed | Fixed | "the store must be near Trento Poblacion": 9.99 km accepted, 10.01 km, Davao and Manila refused |
+| H3 Blocked customer returns | Partly fixed: a second account with the same number could still order | Fixed | "blocking a customer stops every account with the same number" |
+| H4 Rider's food money | Partly fixed: an admin could cancel after the rider answered "already paid" | Fixed | "a change of an agreed list waits until the rider says if the food is paid" |
+| H5 Privacy | Fixed | Fixed | "90 days after a booking the personal details are gone everywhere", which includes the changed list, photos and typed reasons |
+
+**Known limit:** the hidden old menu orders (M5) do not follow H2 and H4. No screen leads there, but a person with technical skill can still send one.
+
 ## Top five fixes
 
 1. **Permanent HTTPS address and automatic start** (C1, H6). Without it there is no service.
@@ -184,11 +198,11 @@ Measured on your computer, with the test program on the same computer.
 - *Reproduce:* pin the store in Manila or Davao City and deliver to Trento. The fee was ₱45 both times.
 - *Fix:* refuse a store pin farther than a set distance. **You must choose the distance.** Later, use the fee by road distance.
 
-**H3. A blocked customer can return at once.** *Fixed on 23 December 2026 for the same number. A different number still works.*
+**H3. A blocked customer can return at once.** *Fixed on 23 December 2026 for new accounts, and on 26 December 2026 for accounts that already used the number. A different number still works.*
 - *Reproduce:* block a customer, then register with another email and the **same** phone number. The new account got a quote. Four accounts were made with one number.
 - *Fix:* refuse a number that belongs to a blocked account, and warn the admin about repeated numbers. This does not stop somebody who uses another number; call new customers during the trial.
 
-**H4. A rider can lose the food money.** *Fixed on 23 December 2026 for cancellations and for moving a booking to another rider.*
+**H4. A rider can lose the food money.** *Fixed on 23 December 2026 for cancellations and for moving a booking to another rider. On 26 December 2026 also when the rider already answered "already paid" to a changed list.*
 - *Reproduce:* the customer agrees, the rider pays in the store, and the admin approves a cancellation before the rider records the purchase. Recording is then refused, and the app has no record that the rider is owed.
 - *Fix:* before a cancellation after agreement, ask the rider "Did you already pay?" and wait for the answer, or make the admin confirm that they called the rider. **You must decide who pays if the food was bought.** Until then, the admin must always call the rider first.
 

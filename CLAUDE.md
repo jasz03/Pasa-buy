@@ -12,7 +12,7 @@ It is not a restaurant marketplace. The customer pins the actual store to buy fr
 
 Account rules:
 
-- A customer is blocked automatically after 2 failed deliveries that were their fault (reason "Other" does not count). A blocked customer can finish a current booking but cannot send new requests. After an unblock, the next such failure blocks again. The phone number of a blocked or suspended account cannot register.
+- A customer is blocked automatically after 2 failed deliveries that were their fault (reason "Other" does not count). A blocked customer can finish a current booking but cannot send new requests. After an unblock, the next such failure blocks again. The phone number of a blocked or suspended account cannot register, and other customer accounts with that number cannot send requests either (decided 26 December 2026).
 - A suspended rider is logged out and cannot log in. A rider with an active booking cannot be suspended.
 - Forgotten password: the admin calls the registered number, then gives a one-time code that works for 30 minutes. An admin's email and password are changed only on the server computer (`npm.cmd run admin`).
 - 10 wrong passwords or codes pause that account for 15 minutes, only for the network address that sent them.
@@ -38,7 +38,7 @@ Account rules:
 
 The customer can change a copy of the list from acceptance until the purchase is recorded (`change-list`). Before the agreement, the rider checks the changed list and sends it for approval again. After the agreement, the agreed list stays and the rider sees "Do not buy yet" until they answer: not paid (the new list needs a new agreement) or already paid (the agreed list stays, and it cannot be changed again by the customer).
 
-An admin can move an accepted booking to another free rider. Before purchase it can also open again for everyone, and an agreed list stays agreed. After the customer agreed, the admin must confirm that the first rider has not paid; if they paid, they record the purchase first. After purchase the new rider first pays the old rider the receipt amount in cash, and earns the rider share on delivery.
+An admin can move an accepted booking to another free rider. Before purchase it can also open again for everyone, and an agreed list stays agreed. After the customer agreed, the admin must confirm that the first rider has not paid; if they paid, they record the purchase first. When the rider already answered "already paid" to a changed list, the server refuses to cancel or move that booking until the purchase is recorded. After purchase the new rider first pays the old rider the receipt amount in cash, and earns the rider share on delivery.
 When a rider cannot use their phone, an admin can record the purchase (only after the customer agreed) or the delivery for them, with a reason. The photo is optional then, and the money still belongs to the rider.
 Admins see a warning when no rider accepts (10 min), when a step takes too long (30 min) or when every rider passed. Both times can be changed under Fees.
 
@@ -76,6 +76,7 @@ Node 24.7+, Fastify, built-in SQLite, React, Vite, Leaflet. One server serves th
 | `server/geoapify.js` | Address of a pin and road routes from the Geoapify free plan; daily cap and cache |
 | `shared/attention.js` | When a booking needs the admin |
 | `shared/service.js` | Problem types; why the service is closed |
+| `shared/report.js` | Trial report: requests, accepted, completed, failed, delivery time, repeat customers |
 | `shared/route.js` | Store distance limit; distance off a route and distance left; next turn and when to speak it |
 | `src/net.js` | All calls to the server: time limit, safe repeats, polling, unsent draft |
 | `src/Tracking.jsx` | Rider navigation with turns and voice; live rider location for the customer and admin |
@@ -152,7 +153,8 @@ Start `node qa/serve.mjs` (port 3100) before `qa/browser.mjs`, `qa/customer.mjs`
 - `docs/handoffs/OPENCODE-HANDOFF.md`: latest state and next task
 - `docs/DISTANCE-FEE-DECISIONS.md`: distance fee decisions, map services and key, phone testing over HTTPS
 - `docs/DELIVERY-AREAS.md`: mapped, missing and unverified areas
-- `docs/GO-LIVE.md`: phone tests, start by itself, address, monitor and trial checklist
+- `docs/GO-LIVE.md`: costs, public IP check, start by itself, address, monitor and trial checklist
+- `docs/PHONE-TEST-CHECKLIST.md`: test on real phones on Trento roads
 - `docs/BACKUP-AND-RECOVERY.md`: automatic backups, backup key, restore, error log
 - `docs/DASHBOARD-DESIGN.md`: approved design of the rider and admin screens; both parts are built
 - `docs/FEATURE-ROADMAP.md`: planned features by stage; build only the stages the owner approved

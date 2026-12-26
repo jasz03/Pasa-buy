@@ -14,6 +14,7 @@ import AdminHome from './AdminHome'
 import Bookings from './Bookings'
 import Rider from './Rider'
 import { day } from '../shared/earnings'
+import { durationText, trialReport } from '../shared/report'
 import './operations.css'
 
 const totals = (orders) => {
@@ -56,7 +57,7 @@ function Metrics({ entries }) {
       {entries.map(([title, value, hint]) => (
         <div key={title}>
           <span>{title}</span>
-          <strong>{money(value)}</strong>
+          <strong>{value}</strong>
           <small>{hint}</small>
         </div>
       ))}
@@ -64,7 +65,8 @@ function Metrics({ entries }) {
   )
 }
 
-function Revenue({ orders, now }) {
+// The days of a report: a list to choose from, and a test for one time.
+function usePeriod(now) {
   const [range, setRange] = useState('all')
   const [from, setFrom] = useState(day(now))
   const [to, setTo] = useState(day(now))
@@ -72,11 +74,40 @@ function Revenue({ orders, now }) {
     range === 'all' ? '' : range === 'custom' ? from : day(now - (Number(range) - 1) * 86400000)
   const end = range === 'custom' ? to : day(now)
   const invalidRange = range === 'custom' && (!from || !to || to < from)
-  const completed = (invalidRange ? [] : orders)
-    .filter((o) => o.status === 'completed' && day(o.completedAt) >= start && day(o.completedAt) <= end)
+  const inRange = (time) => !invalidRange && day(time) >= start && day(time) <= end
+  const picker = (
+    <>
+      <select aria-label="Report period" value={range} onChange={(e) => setRange(e.target.value)}>
+        <option value="all">All time</option>
+        <option value="1">Today</option>
+        <option value="7">Last 7 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="custom">Custom dates</option>
+      </select>
+      {range === 'custom' && (
+        <>
+          <label>
+            From
+            <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label>
+            To
+            <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+          </label>
+        </>
+      )}
+    </>
+  )
+  const warning = invalidRange && <p className="warning">Choose a valid start and end date.</p>
+  return { inRange, picker, warning }
+}
+
+function Revenue({ orders, now }) {
+  const { inRange, picker, warning } = usePeriod(now)
+  const completed = orders
+    .filter((o) => o.status === 'completed' && inRange(o.completedAt))
     .sort((a, b) => b.completedAt - a.completedAt)
   const sum = totals(completed)
-  const inRange = (time) => !invalidRange && day(time) >= start && day(time) <= end
   const lost = orders
     .filter((o) => o.failure?.settledAt && inRange(o.failure.settledAt))
     .reduce((total, o) => total + o.food, 0)
@@ -88,37 +119,19 @@ function Revenue({ orders, now }) {
           <p>Completed orders only · Philippine time</p>
         </div>
         <div className="ops-range">
-          <select aria-label="Report period" value={range} onChange={(e) => setRange(e.target.value)}>
-            <option value="all">All time</option>
-            <option value="1">Today</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="custom">Custom dates</option>
-          </select>
-          {range === 'custom' && (
-            <>
-              <label>
-                From
-                <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-              </label>
-              <label>
-                To
-                <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
-              </label>
-            </>
-          )}
+          {picker}
           <button className="soft" disabled={!completed.length} onClick={() => exportReport(completed)}>
             <Download size={17} /> Export CSV
           </button>
         </div>
       </div>
-      {invalidRange && <p className="warning">Choose a valid start and end date.</p>}
+      {warning}
       <Metrics
         entries={[
-          ['Platform revenue', sum.platform, 'Share of delivery charges'],
-          ['Rider pay', sum.riderPay, 'Excludes food recovery'],
-          ['Food recovery', sum.food, 'Personal advances repaid'],
-          ['Net COD collected', sum.total, 'Cash received less change'],
+          ['Platform revenue', money(sum.platform), 'Share of delivery charges'],
+          ['Rider pay', money(sum.riderPay), 'Excludes food recovery'],
+          ['Food recovery', money(sum.food), 'Personal advances repaid'],
+          ['Net COD collected', money(sum.total), 'Cash received less change'],
         ]}
       />
       {lost > 0 && (
@@ -142,11 +155,59 @@ function Revenue({ orders, now }) {
   )
 }
 
+function Trial({ requests, now }) {
+  const { inRange, picker, warning } = usePeriod(now)
+  const r = trialReport(requests, inRange)
+  const going = r.requests - r.completed - r.failed - r.cancelled
+  return (
+    <>
+      <div className="ops-header">
+        <div>
+          <h2>Trial report</h2>
+          <p>Bookings by the day they were sent · Philippine time</p>
+        </div>
+        <div className="ops-range">{picker}</div>
+      </div>
+      {warning}
+      <Metrics
+        entries={[
+          ['Requests', r.requests, r.cancelled + ' cancelled · ' + going + ' still open'],
+          ['Accepted', r.accepted, 'By a rider, also if cancelled later'],
+          ['Completed', r.completed, 'Delivered and paid'],
+          ['Failed', r.failed, 'Food bought but not delivered'],
+        ]}
+      />
+      <div>
+        <div className="row rule">
+          <span>Usual time from request to delivery</span>
+          <b>{r.time === null ? 'No deliveries yet' : durationText(r.time)}</b>
+        </div>
+        {r.time !== null && (
+          <div className="row rule">
+            <span>Slowest delivery</span>
+            <b>{durationText(r.slowest)}</b>
+          </div>
+        )}
+        <div className="row rule">
+          <span>Repeat customers (2 or more deliveries)</span>
+          <b>
+            {r.repeat} of {r.customers}
+          </b>
+        </div>
+      </div>
+      <p>
+        The usual time is the middle one: half of the deliveries were faster. Old menu orders are not
+        counted.
+      </p>
+    </>
+  )
+}
+
 // Each menu item, and the tools inside it.
 const menu = {
   Home: [House],
   Bookings: [ShoppingBag],
-  Money: [HandCoins, 'Remittance', 'Revenue'],
+  Money: [HandCoins, 'Remittance', 'Revenue', 'Trial report'],
   People: [Users, 'Riders', 'Customers'],
   Settings: [Settings, 'Service', 'Fees', 'Zones', 'Alerts', 'Old orders', 'Old menu'],
 }
@@ -239,6 +300,7 @@ function Admin({ state, refresh, error }) {
           <Remittance riderId={target} pick={(target) => go({ page, tool, target })} />
         )}
         {tool === 'Revenue' && <Revenue orders={[...orders, ...requests.map(asOrder)]} now={now} />}
+        {tool === 'Trial report' && <Trial requests={requests} now={now} />}
         {tool === 'Riders' && <Riders />}
         {tool === 'Customers' && <Customers requests={requests} />}
         {tool === 'Service' && <Service service={state.service} refresh={refresh} />}

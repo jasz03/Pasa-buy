@@ -1,12 +1,20 @@
 # PASA-BUY — Agent handoff
 
-**Last updated:** 23 December 2026
+**Last updated:** 26 December 2026
 **Branch:** `main` (remote `origin` on GitHub; push only when the owner asks)
-**Latest code commit:** `fix(requests): let the admin record a step when the rider's phone is dead`
+**Latest code commit:** `feat(admin): add the trial report`
 
 Read [PERSONAL-SHOPPING.md](../PERSONAL-SHOPPING.md) first: section 2.7 describes the flow, section 3 the status and section 4 the open owner decisions. Then read [PROJECT-STATUS.md](../PROJECT-STATUS.md) section 13 and [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
 
-## Latest change: an admin finishes a booking for a rider with a dead phone
+## Latest change: preparation of the invited trial
+
+- H1 to H5 were checked again, see [AUDIT.md](../AUDIT.md). Two gaps were fixed. **H3:** `blockedNumbers()` in `server/app.js` also stops existing customer accounts with a blocked number; the owner decided this. Deleting a blocked account blocks its twins by themselves, because the number is gone afterwards. **H4:** `saidPaid` in `server/requests.js` refuses `cancel` and `reassign` after the rider answered "already paid" for the current agreed list.
+- **Trial report** under Money: `trialReport()` in `shared/report.js`, counted by the day a request was sent. Nothing new is stored. No migration.
+- [GO-LIVE.md](../GO-LIVE.md) now has the costs, the public IP check and both address ways. New: [PHONE-TEST-CHECKLIST.md](../PHONE-TEST-CHECKLIST.md) and "Test a restore" in [BACKUP-AND-RECOVERY.md](../BACKUP-AND-RECOVERY.md).
+- **Still open, all for the owner:** public IP check, address, autostart, real test restore, phone tests, admin email. The live database is at migration 8 and will be upgraded to 12 at the next start, so back it up first.
+- The GitHub repository is public. Push only when the owner asks.
+
+## Before that: an admin finishes a booking for a rider with a dead phone
 
 - Audit problem M1. `purchase` and `deliver` now also accept an admin, who must give a `reason`. It is saved in `recorded` with the admin's name, shown in the timeline, and never sent to the customer or rider.
 - All other rules stay: the customer must have agreed, no price above the agreed one, and the money belongs to the rider. The receipt photo is optional for an admin; without one `purchase.photo` is `false`.
